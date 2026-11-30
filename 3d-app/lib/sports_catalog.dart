@@ -135,7 +135,9 @@ class GarmentTile {
     this.trackStyle,
     this.fabric,
     String? look,
+    this.rowSpan = 1,
   }) : fit = 'exact',
+       hideNote = false,
        future = null,
        _look = look,
        _image = image;
@@ -148,6 +150,8 @@ class GarmentTile {
     this.trackStyle,
     this.fabric,
     String? look,
+    this.rowSpan = 1,
+    this.hideNote = false,
   }) : fit = 'nearest',
        _look = look,
        _image = image;
@@ -161,9 +165,19 @@ class GarmentTile {
       trackStyle = null,
       fabric = null,
       _look = null,
+      rowSpan = 1,
+      hideNote = false,
       _image = image;
 
   final String name, description, fit;
+
+  /// Rows the tile takes in the chooser (2: the Football Full kit, double
+  /// height in the first column, client 2026-11-30; config/catalog.php rowSpan).
+  final int rowSpan;
+
+  /// Hides the "3D preview uses ..." line (Football's Training bibs, client
+  /// 2026-11-30; config/catalog.php hideNote).
+  final bool hideNote;
 
   /// The app's garment name (null: coming soon).
   final String? garment;
@@ -1867,6 +1881,7 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Shirt and shorts, designed together.',
       'Full Kit',
       look: 'fbKitModel',
+      rowSpan: 2,
     ),
     GarmentTile(
       'Training tee',
@@ -1887,6 +1902,7 @@ const _sportTiles = <String, List<GarmentTile>>{
       future: 'bibs',
       image: 'bibs',
       look: 'bibsModel',
+      hideNote: true,
     ),
     GarmentTile('Club polo', 'Smart polo for coaches and travel.', 'Polo'),
     GarmentTile(

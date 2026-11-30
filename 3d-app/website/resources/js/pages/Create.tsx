@@ -239,19 +239,19 @@ export function GarmentSelection({ catalog, draft, onSelect, onNext, onBack }: {
       {soon && <span className="soon-badge">COMING SOON</span>}
       <img src={tileArt(t)} className={t.image && t.image !== t.garment ? 'tile-photo' : undefined} alt="" loading="lazy" decoding="async" onError={e => { const fallback = garmentArt(t.garment ?? 'jersey'); if (!e.currentTarget.src.endsWith(fallback)) e.currentTarget.src = fallback; }} />
       <strong>{t.name}</strong>{described && <small>{t.description}</small>}
-      {uses && described && <em className="tile-note">3D preview uses {uses.toLowerCase()}</em>}
+      {uses && described && !t.hideNote && <em className="tile-note">3D preview uses {uses.toLowerCase()}</em>}
     </>;
     // Names only: the description (and which 3D garment the preview uses) moves to the tooltip.
     const tip = described ? undefined : [t.description, uses && `3D preview uses ${uses.toLowerCase()}`, soon && 'Coming soon'].filter(Boolean).join(' · ');
     return soon ? <div key={t.name} className="garment-tile soon" aria-disabled="true" data-tile={t.name} title={tip}>{body}</div>
-      : <button key={`${plain ? 'more' : 'tile'}-${t.name}`} type="button" className={`garment-tile${selected ? ' selected' : ''}`} onClick={() => pick(t, plain)} onDoubleClick={onNext} aria-pressed={selected} data-tile={t.name} title={tip}>{body}</button>;
+      : <button key={`${plain ? 'more' : 'tile'}-${t.name}`} type="button" className={`garment-tile${selected ? ' selected' : ''}${!plain && t.rowSpan === 2 ? ' tall' : ''}`} onClick={() => pick(t, plain)} onDoubleClick={onNext} aria-pressed={selected} data-tile={t.name} title={tip}>{body}</button>;
   };
   return <section className={`showroom garment-step${described ? '' : ' names-only'}`} data-sport={sport?.id}>
     <div className={`showroom-bg dim${backdrop !== 'stadium-stage' ? ' own-backdrop' : ''}`} style={{ backgroundImage: `url(${media(`showroom/${backdrop}.webp`)})` }} />
     <div className="glow-panel garment-panel">
       <div className="step-heading"><span className="step-number">2</span><div><h1>{typedSport ? `${title} uniforms & teamwear` : sport ? (sport.id === 'headwear' || sport.id === 'jackets' ? title : `${title} ${sport.group === 'apparel' ? 'teamwear' : 'uniforms & teamwear'}`) : 'Select garment'}</h1><p>{subtitle}</p></div></div>
       {!catalog ? <div className="empty-state"><LoaderCircle className="spin" /> Loading garments…</div> : <>
-        <div className="garment-tiles" role="group" aria-label={`${title} garments`}>{tiles.map(t => tile(t))}
+        <div className={`garment-tiles${tiles.some(t => t.rowSpan === 2) ? ' has-tall' : ''}`} role="group" aria-label={`${title} garments`}>{tiles.map(t => tile(t))}
           <button type="button" className={`garment-tile garment-tile-custom${customOpen ? ' selected' : ''}`} aria-pressed={customOpen} aria-controls="garment-custom" data-tile="Custom" onClick={() => { setCustomOpen(true); if (customName(customText)) typeGarment(customText); }} title={described ? undefined : 'Type your own garment'}>
             {customOpen && <span className="tile-check"><Check size={14} /></span>}
             <span className="garment-custom-icon" aria-hidden="true"><PenLine size={34} /></span>

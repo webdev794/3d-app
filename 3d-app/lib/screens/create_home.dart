@@ -2752,7 +2752,7 @@ class GarmentScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (uses != null && described)
+                    if (uses != null && described && !t.hideNote)
                       Text(
                         '3D preview uses ${uses.toLowerCase()}',
                         textAlign: TextAlign.center,
@@ -2892,7 +2892,65 @@ class GarmentScreen extends StatelessWidget {
     );
   }
 
-  SliverGrid _grid(List<Widget> children, {bool described = true}) =>
+  /// [tall]: indexes of double-height tiles (rowSpan 2: the Football Full
+  /// kit, client 2026-11-30); they take the first column over two rows and
+  /// the others fill round them with no holes.
+  Widget _grid(
+    List<Widget> children, {
+    bool described = true,
+    Set<int> tall = const {},
+  }) {
+    if (tall.isEmpty) return _plainGrid(children, described: described);
+    final gap = described ? 12.0 : 10.0, ratio = described ? .68 : .92;
+    // Dense placement on 2 columns.
+    final used = <(int, int)>{}, at = <(int, int)>[];
+    for (var i = 0; i < children.length; i++) {
+      var r = 0;
+      if (tall.contains(i)) {
+        while (used.contains((r, 0)) || used.contains((r + 1, 0))) {
+          r++;
+        }
+        used.addAll([(r, 0), (r + 1, 0)]);
+        at.add((r, 0));
+      } else {
+        var col = 0;
+        while (used.contains((r, col))) {
+          col++;
+          if (col == 2) {
+            col = 0;
+            r++;
+          }
+        }
+        used.add((r, col));
+        at.add((r, col));
+      }
+    }
+    final rows = used.fold(0, (m, p) => p.$1 + 1 > m ? p.$1 + 1 : m);
+    return SliverToBoxAdapter(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = (box.maxWidth - gap) / 2, h = w / ratio;
+          return SizedBox(
+            height: rows * h + (rows - 1) * gap,
+            child: Stack(
+              children: [
+                for (var i = 0; i < children.length; i++)
+                  Positioned(
+                    left: at[i].$2 * (w + gap),
+                    top: at[i].$1 * (h + gap),
+                    width: w,
+                    height: tall.contains(i) ? 2 * h + gap : h,
+                    child: children[i],
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  SliverGrid _plainGrid(List<Widget> children, {bool described = true}) =>
       SliverGrid.count(
         crossAxisCount: 2,
         mainAxisSpacing: described ? 12 : 10,
@@ -3023,7 +3081,10 @@ class GarmentScreen extends StatelessWidget {
                               chosen.garment == t.garment,
                         ),
                       _customTile(context, described: described),
-                    ], described: described),
+                    ], described: described, tall: {
+                      for (var i = 0; i < tiles.length; i++)
+                        if (tiles[i].rowSpan == 2) i,
+                    }),
                   ),
                   if (more.isNotEmpty)
                     SliverToBoxAdapter(

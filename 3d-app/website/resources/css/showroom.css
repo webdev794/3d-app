@@ -596,6 +596,11 @@ button.kit-shot:hover{border-color:#00d9ed88}
 .garment-tile.soon{opacity:.6}
 .garment-tile.soon .soon-badge{top:12px}
 .garment-tiles-more{margin-top:16px}
+/* A double-height tile (catalog rowSpan 2, the Football Full kit, client 2026-11-30): the row becomes a grid, the tile
+   takes the first column over two rows and the others flow round it (dense, so no holes at any width). */
+.garment-tiles.has-tall{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-flow:row dense}
+.garment-tiles.has-tall>.garment-tile.tall{grid-column:1;grid-row:span 2}
+.garment-tile.tall img{flex:1;min-height:0;aspect-ratio:auto;object-fit:contain}
 .garment-more{display:inline-flex;align-items:center;gap:4px;margin:16px auto 0;padding:6px 10px;border:0;border-radius:8px;background:none;color:#29d8f0;font-size:15px}
 .garment-more svg{transition:transform .2s}.garment-more svg.is-open{transform:rotate(90deg)}
 .garment-more:hover,.garment-more:focus-visible{color:#fff;text-decoration:underline;text-underline-offset:4px}
