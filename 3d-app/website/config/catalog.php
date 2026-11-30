@@ -410,17 +410,18 @@ $sports = [
         $tile('Puffer vest', 'Quilted puffer vest for cold match days.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('pufferVest')],
     ]],
     ['id' => 'football', 'name' => 'Football', 'description' => 'Own the pitch, from first whistle to last.', 'group' => 'sports', 'tiles' => [
-        $tile('Football jersey', 'Lightweight match shirt for the pitch.', 'jersey') + ['design' => $look('scJersey')],
-        $tile("Women's football jersey", "Fitted women's football jersey with a V-neck.", 'jersey', 'jersey') + ['design' => $look('womenFootballJersey')],
-        $tile("Women's football shorts", "Fitted women's football shorts with split hems.", 'shorts', 'shorts') + ['design' => $look('womenFootballShorts')],
-        $tile('Football shorts', 'Light shorts that move with you.', 'shorts') + ['design' => $look('footballShorts')],
-        $tile('Full kit', 'Shirt and shorts, designed together.', 'fullkit') + ['design' => $look('fbKitModel'), 'rowSpan' => 2], // double height (client 2026-11-30)
-        $tile('Training tee', 'Breathable tee for training and warm-ups.', 'tee'),
-        $tile("Women's tee", 'Fitted tee for training and warm-ups.', 'tee', 'women-tee') + ['design' => $look('womenTee')],
-        $near('Training bibs', 'Pull-over bibs for drills and small-sided games.', 'singlet', 'bibs', 'bibs') + ['design' => $look('bibsModel'), 'hideNote' => true], // no preview note (client 2026-11-30)
-        $tile('Club polo', 'Smart polo for coaches and travel.', 'polo'),
-        $tile('Track jacket', 'Full-zip jacket for the bench and travel.', 'trackjacket'),
-        $tile('Football socks', 'Match socks with team bands.', 'socks'),
+        // (CLIENTUI3 2026-11-30, the client: Football's own tile pictures, garment-fb-*.webp.)
+        $tile('Football jersey', 'Lightweight match shirt for the pitch.', 'jersey', 'fb-jersey') + ['design' => $look('scJersey')],
+        $tile("Women's football jersey", "Fitted women's football jersey with a V-neck.", 'jersey', 'fb-women-jersey') + ['design' => $look('womenFootballJersey')],
+        $tile("Women's football shorts", "Fitted women's football shorts with split hems.", 'shorts', 'fb-women-shorts') + ['design' => $look('womenFootballShorts')],
+        $tile('Football shorts', 'Light shorts that move with you.', 'shorts', 'fb-shorts') + ['design' => $look('footballShorts')],
+        $tile('Full kit', 'Shirt and shorts, designed together.', 'fullkit', 'fb-kit') + ['design' => $look('fbKitModel'), 'rowSpan' => 2], // double height (client 2026-11-30)
+        $tile('Training tee', 'Breathable tee for training and warm-ups.', 'tee', 'fb-tee'),
+        $tile("Women's tee", 'Fitted tee for training and warm-ups.', 'tee', 'fb-women-tee') + ['design' => $look('womenTee')],
+        $near('Training bibs', 'Pull-over bibs for drills and small-sided games.', 'singlet', 'bibs', 'fb-bibs') + ['design' => $look('bibsModel'), 'hideNote' => true], // no preview note (client 2026-11-30)
+        $tile('Club polo', 'Smart polo for coaches and travel.', 'polo', 'fb-polo'),
+        $tile('Track jacket', 'Full-zip jacket for the bench and travel.', 'trackjacket', 'fb-trackjacket'),
+        $tile('Football socks', 'Match socks with team bands.', 'socks', 'fb-socks'),
     ]],
     ['id' => 'basketball', 'name' => 'Basketball', 'description' => 'Court-ready looks for a different kind of game.', 'group' => 'sports', 'tiles' => [
         // (BBTILES 2026-11-18, the client: the singlet pictures were the wrong mockup and the black garments were lost on the

@@ -1849,25 +1849,27 @@ const _sportTiles = <String, List<GarmentTile>>{
       look: 'pufferVest',
     ),
   ],
+  // CLIENTUI3 2026-11-30 (the client): Football's own tile pictures, garment-fb-*.webp.
   'football': [
     GarmentTile(
       'Football jersey',
       'Lightweight match shirt for the pitch.',
       'Jersey',
       look: 'scJersey',
+      image: 'fb-jersey',
     ),
     GarmentTile(
       "Women's football jersey",
       "Fitted women's football jersey with a V-neck.",
       'Jersey',
-      image: 'jersey',
+      image: 'fb-women-jersey',
       look: 'womenFootballJersey',
     ),
     GarmentTile(
       "Women's football shorts",
       "Fitted women's football shorts with split hems.",
       'Shorts',
-      image: 'shorts',
+      image: 'fb-women-shorts',
       look: 'womenFootballShorts',
     ),
     GarmentTile(
@@ -1875,6 +1877,7 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Light shorts that move with you.',
       'Shorts',
       look: 'footballShorts',
+      image: 'fb-shorts',
     ),
     GarmentTile(
       'Full kit',
@@ -1882,17 +1885,19 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Full Kit',
       look: 'fbKitModel',
       rowSpan: 2,
+      image: 'fb-kit',
     ),
     GarmentTile(
       'Training tee',
       'Breathable tee for training and warm-ups.',
       'Training Tee',
+      image: 'fb-tee',
     ),
     GarmentTile(
       "Women's tee",
       'Fitted tee for training and warm-ups.',
       'Training Tee',
-      image: 'women-tee',
+      image: 'fb-women-tee',
       look: 'womenTee',
     ),
     GarmentTile.nearest(
@@ -1900,17 +1905,18 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Pull-over bibs for drills and small-sided games.',
       'Singlet',
       future: 'bibs',
-      image: 'bibs',
+      image: 'fb-bibs',
       look: 'bibsModel',
       hideNote: true,
     ),
-    GarmentTile('Club polo', 'Smart polo for coaches and travel.', 'Polo'),
+    GarmentTile('Club polo', 'Smart polo for coaches and travel.', 'Polo', image: 'fb-polo'),
     GarmentTile(
       'Track jacket',
       'Full-zip jacket for the bench and travel.',
       'Track jacket',
+      image: 'fb-trackjacket',
     ),
-    GarmentTile('Football socks', 'Match socks with team bands.', 'Socks'),
+    GarmentTile('Football socks', 'Match socks with team bands.', 'Socks', image: 'fb-socks'),
   ],
   // BBTILES 2026-11-18 (the client): every Basketball tile has its own
   // picture, garment-bb-*.webp, on a light grey-blue studio backdrop; the
