@@ -21,6 +21,7 @@ Search each file for `MODEL-PAINTER`.
 - `viewer/src/tripomesh.js`:
   - delete the line `import { areaMapTag } ...`
   - put back `const decoded = new Map();` in place of the `decodedAll` line
+  - delete the line `if (typeof window !== 'undefined' && window.__mpGeoSink ...` (after the `geometry.setAttribute('inner', ...)` line)
 - `viewer/src/main.js`:
   - delete the line `import { useAreaMaps, areaMapTag } ...`
   - delete the line `await useAreaMaps(design);`

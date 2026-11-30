@@ -429,6 +429,21 @@ for (let v = 0; v < V; v++) if (!outside[v]) {
   // (no outside cloth facing it (deep inside): its own key, plain)
   pair[v * 2] = pair[v * 2 + 1] = key[v]; S[v] = 0.01; field[v] = -1;
 }
+// (`collarAbove` { depth } (FIXER6 2026-11-30, the raglan tees' back neck band: bits of the body's colour along its top fold and
+// inside it when Secondary is changed): every point, outside or turned in, above the collar's main foot line (the longest closed
+// one) and within `depth` metres of it is the collar's, so the band is one colour up over its fold and down its inside. Off
+// unless set.)
+if (settings.collarAbove && linesC.length) {
+  const main = linesC.filter((l) => l.closed).sort((a2, b2) => b2.len - a2.len)[0], dep = settings.collarAbove.depth ?? 0.03; let n2 = 0;
+  if (main) for (let v = 0; v < V; v++) {
+    if (pair[v * 2] === COLLAR && pair[v * 2 + 1] === COLLAR) continue;
+    const p = P3(v); let bi = -1, bd = dep; main.C.forEach((q, i) => { const d = Math.hypot(...sub(p, q)); if (d < bd) { bd = d; bi = i; } });
+    if (bi < 0 || p[1] < main.C[bi][1] + 0.001) continue;
+    if (outside[v] && dC[v] < -0.002 && p[1] < main.C[bi][1] + 0.005) continue;
+    pair[v * 2] = pair[v * 2 + 1] = COLLAR; S[v] = 0.01; field[v] = -1; n2++;
+  }
+  report.push(`collar band above its foot line: ${n2} points`);
+}
 // (evenCuffs: a cuff's colour only within its even band (on the sleeve's own cloth, no deeper than its width and a little):
 // anywhere else (a stray bit of its parts up the sleeve or on the body by the underarm) the print.)
 const evenList = [...evenRings];
@@ -822,6 +837,14 @@ D.stitches = stitches.length ? stitches : undefined; if (!stitches.length) delet
 // (`data`: fields copied into the data as they are, e.g. { insideCloth: true } (main.js: the cloth's inside drawn as cloth,
 // no form arms, the edge light only at the outline); MODELQ5 2026-11-18)
 if (settings.data) Object.assign(D, settings.data);
+// (`innerFree` [keys] (FIXER6 2026-11-30, the raglan long sleeve's back neck band: darker blotches on its top fold, the
+// viewer's facing rule (tripomesh.js innerOf) marking some of the fold's points as the inside and some not): data `inner` =
+// that same facing rule, except points showing one of these keys (their own side of the line) are never the inside: the band all one even look. Off unless set.)
+if (settings.innerFree) {
+  const free = new Set(settings.innerFree.map((k) => keys.indexOf(k) + 1).filter((k) => k > 0)), sd = new Uint8Array(Buffer.from(D.side, 'base64')), inn = new Uint8Array(m.n); let k2 = 0, k3 = 0;
+  for (let i = 0; i < m.n; i++) { const nz = m.nor[i * 3 + 2]; if (!(sd[i] & 1 ? nz > 0.5 : nz < -0.5)) continue; if (free.has(out[i * 3 + 2] >= 128 ? out[i * 3] : out[i * 3 + 1])) { k3++; continue; } inn[i] = 1; k2++; }
+  D.inner = Buffer.from(inn).toString('base64'); report.push(`inside points ${k2}; ${k3} of ${settings.innerFree.join(', ')} kept outside`);
+}
 D.partKeys = keys; D.piece = Buffer.from(out).toString('base64'); D.pieceTri = Buffer.from(Uint8Array.from(tris)).toString('base64');
 if (settings.data) Object.assign(D, settings.data);
 fs.writeFileSync(path.join(here, `tripo-${name}.js`), `window.TRIPO_MESHES=window.TRIPO_MESHES||{};window.TRIPO_MESHES[${JSON.stringify(name)}]=${JSON.stringify(D)};\n`);

@@ -526,6 +526,21 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   })(new Uint8Array(bytes(M.data.piece))) : new Uint8Array(bytes(M.data.piece))) : null;
   const pieceOf = (i) => [pieceData[i * 3], pieceData[i * 3 + 1], (pieceData[i * 3 + 2] - 128) * 0.4];
   let PC = pieceData ? Array.from({ length: n * 3 }, (_, k) => pieceOf((k / 3) | 0)[k % 3]) : null;
+  // (The polo's cuff ribs (its 'trim' pieces at the sleeve ends) their own part 'zone:cuffStripe|trim' (PRESETS2 2026-11-30,
+  // the Polo 06 preset's cyan cuff ring): the trim's colour as before unless a design sets zoneColors.cuffStripe; the
+  // buttons' rims (the same trim, at the middle) keep the trim colour.)
+  let ownKeys = null;
+  if (PC && name === 'polo-shirt') {
+    const keys = M.data.partKeys ?? [], tk = keys.indexOf('trim') + 1, nk = keys.length + 1;
+    if (tk && keys.length < 8) {
+      let hit = 0;
+      for (let i = 0; i < n; i++) {
+        if (Math.abs(M.pos[i * 3]) < 0.17 || M.pos[i * 3 + 1] < 0.3) continue;
+        for (const j of [0, 1]) if (PC[i * 3 + j] === tk || keys[PC[i * 3 + j] - 1] === 'collar') { PC[i * 3 + j] = nk; hit++; }
+      }
+      if (hit) ownKeys = [...keys, 'zone:cuffStripe|trim'];
+    }
+  }
   let band = bandsOf(M);
   if ((triPart || pieceData) && band) { const off = new Set(M.data.partBands ?? []); band = band.map((b) => (off.has(b) ? 0 : b)); if (!band.some(Boolean)) band = null; }
   // (A model split into pieces: its points still go through the half check below (a triangle with corners on both the front
@@ -671,6 +686,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   if (PC && PC.length === (pos.length / 3) * 3) geometry.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from(PC), 3));
   // (Its cloth wound inward drawn plain, in the inside's colour: innerOf, main.js addRelief.)
   geometry.setAttribute('inner', new THREE.BufferAttribute(innerOf(M, pos, index), 1));
+  if (typeof window !== 'undefined' && window.__mpGeoSink && !insideGroup) window.__mpGeoSink(name, geometry, index.length === M.idx.length); // MODEL-PAINTER
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   const points = geometry.getAttribute('position').array, side = new Uint8Array(points.length / 3);
@@ -687,7 +703,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     collar.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from({ length: m * 3 }, (_, k) => (k % 3 === 2 ? 0 : collarKey)), 3));
     if (UB) collar.setAttribute('uvBody', new THREE.BufferAttribute(collar.getAttribute('uv').array.slice(), 2));
   }
-  return { geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill };
+  return { geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill };
 }
 
 /**

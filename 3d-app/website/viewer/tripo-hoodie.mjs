@@ -116,12 +116,18 @@ parts.forEach((p) => {
     for (let x = mn[0]; x <= mx[0]; x++) for (let y = mn[1]; y <= mx[1]; y++) for (let z = mn[2]; z <= mx[2]; z++) { const kk = gk(x, y, z); (grid.get(kk) ?? grid.set(kk, []).get(kk)).push(id); }
   }
 });
+// (`prefer` { role: metres } (POCKET2 2026-11-30, the Polo with pocket's collar: the body's part runs on under the collar, a
+// hair nearer than the collar's own part at its points, so single points of the collar took the body's colour): a part of
+// that role wins outright where it lies within that distance of the point (a point of the collar itself; the body's cloth
+// beside the collar's edge lies further from it and keeps its own part); `preferWhere` (x y z, placed, metres): only at points that pass it (the
+// collar's front points, not the inside of the back neck). Unset: as before.)
+const PREFER = Object.fromEntries(Object.entries(settings.prefer ?? {}).map(([r, m2]) => [RI(r), m2])), preferAt = new Function('x', 'y', 'z', `return (${settings.preferWhere ?? 'true'});`);
 const role = new Int16Array(V).fill(-1); let far = 0;
 for (let v = 0; v < V; v++) {
   const p = P3(v), c = p.map((x) => Math.floor(x / G)), pn = N3(v);
-  let best = -1, bd = Infinity;
+  let best = -1, bd = Infinity; const pref = preferAt(...p);
   for (let r = 1; r <= 3 && best < 0; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let d = -r; d <= r; d++) for (const id of grid.get(gk(c[0] + a, c[1] + b, c[2] + d)) ?? []) {
-    const q = closestOnTri(p, ...TR[id].tri), dd = Math.hypot(...sub(q, p)) + (dot(TR[id].n, pn) < 0 ? 0.02 : 0); if (dd < bd) { bd = dd; best = id; }
+    const q = closestOnTri(p, ...TR[id].tri), e0 = Math.hypot(...sub(q, p)), dd = e0 + (dot(TR[id].n, pn) < 0 ? 0.02 : 0) - (pref && PREFER[TR[id].role] != null && e0 <= PREFER[TR[id].role] ? 1 : 0); if (dd < bd) { bd = dd; best = id; }
   }
   if (best < 0 || bd > (settings.far ?? 0.03) + 0.02) { far++; continue; }
   role[v] = TR[best].role;
@@ -558,6 +564,7 @@ for (let t = 0; t < A.T; t++) {
   const vf = live.find((v) => field[v] === f); const a = pair[vf * 2], b = pair[vf * 2 + 1];
   tris.push(t & 255, (t >> 8) & 255, (t >> 16) & 255, a, b, ...c.map((v) => q(valueIn(v, f))));
 }
+const looseTo = new Map(); // (`looseBits`: a loose bit's point -> the cloth point under it; their inside as that cloth's)
 // (no specks: a patch of fewer than `speck` triangles of one colour inside another takes that colour)
 {
   const own = new Map(); for (let j = 0; j < tris.length; j += 8) own.set(tris[j] | (tris[j + 1] << 8) | (tris[j + 2] << 16), j);
@@ -586,6 +593,34 @@ for (let t = 0; t < A.T; t++) {
       tris.splice(j, 8, t & 255, (t >> 8) & 255, (t >> 16) & 255, mid, mid, q(0.01), q(0.01), q(0.01)); corners++;
     }
     report.push(`lone corners made one colour: ${corners}`);
+  }
+  // (`looseBits` (FIXER6 2026-11-30, raglan hoodie: a row of black flecks across the yellow sleeves at y 0.4): the model's own
+  // loose bits (separate shells of fewer than this many triangles, not joined to the cloth) took the body print, as nothing
+  // beside them had another colour; each triangle of such a bit lying in the cloth (within `looseNear` metres of it, default 4 mm)
+  // takes the colour of the cloth it sits on (the nearest triangle of a big
+  // shell, by distance to its face), and is inside or not as that cloth (data `inner`); bits in a plain colour (cord ends) are left alone. Shape untouched. Off unless set.)
+  if (settings.looseBits) {
+    looseTo.clear();
+    const shell = new Int32Array(A.T).fill(-1), sizes = [], NEAR = settings.looseNear ?? 0.004, R = Math.ceil(NEAR / 0.01) + 1;
+    for (let s0 = 0; s0 < A.T; s0++) { if (shell[s0] >= 0) continue; const id = sizes.length, comp = [s0]; shell[s0] = id; for (let i = 0; i < comp.length; i++) for (const u of adjT[comp[i]]) if (shell[u] < 0) { shell[u] = id; comp.push(u); } sizes.push(comp.length); }
+    const shownAt = (t) => { const j = own.get(t); if (j === undefined) return colourOf(A.F[t * 3]); const sv = (tris[j + 5] + tris[j + 6] + tris[j + 7]) / 3 - 128; return sv >= 0 ? tris[j + 3] : tris[j + 4]; };
+    const mid = (t) => [0, 1, 2].map((a2) => (A.P[A.F[t * 3] * 3 + a2] + A.P[A.F[t * 3 + 1] * 3 + a2] + A.P[A.F[t * 3 + 2] * 3 + a2]) / 3), GC = 0.01, cell = new Map(), ck = (x, y, z) => `${Math.floor(x / GC)},${Math.floor(y / GC)},${Math.floor(z / GC)}`;
+    for (let t = 0; t < A.T; t++) if (sizes[shell[t]] >= settings.looseBits) { const k = ck(...mid(t)); (cell.get(k) ?? cell.set(k, []).get(k)).push(t); }
+    const want = new Map(), off = new Set();
+    for (let t = 0; t < A.T; t++) {
+      if (sizes[shell[t]] >= settings.looseBits || off.has(shell[t])) continue;
+      if (plainK.has(shownAt(t))) { off.add(shell[t]); continue; }
+      const c2 = mid(t), g = c2.map((x) => Math.floor(x / GC)); let best = -1, bd = NEAR;
+      for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) for (let dz = -R; dz <= R; dz++) for (const u of cell.get(`${g[0] + dx},${g[1] + dy},${g[2] + dz}`) ?? []) { const d = Math.hypot(...sub(closestOnTri(c2, P3(A.F[u * 3]), P3(A.F[u * 3 + 1]), P3(A.F[u * 3 + 2])), c2)); if (d < bd) { bd = d; best = u; } }
+      if (best >= 0) { want.set(t, shownAt(best)); for (let k = 0; k < 3; k++) if (!looseTo.has(A.F[t * 3 + k])) looseTo.set(A.F[t * 3 + k], A.F[best * 3]); }
+    }
+    let bitTris = 0; const bits = new Set();
+    for (const [t, K] of want) {
+      if (off.has(shell[t])) continue; bitTris++; bits.add(shell[t]);
+      const j = own.get(t), row = [t & 255, (t >> 8) & 255, (t >> 16) & 255, K, K, q(0.01), q(0.01), q(0.01)]; if (j !== undefined) tris.splice(j, 8, ...row); else { own.set(t, tris.length); tris.push(...row); }
+    }
+    { const keep = new Set(); for (const [t] of want) if (!off.has(shell[t])) for (let k = 0; k < 3; k++) keep.add(A.F[t * 3 + k]); for (const v of [...looseTo.keys()]) if (!keep.has(v)) looseTo.delete(v); }
+    report.push(`loose bits coloured as the cloth under them: ${bits.size} bits, ${bitTris} triangles (${off.size} plain-colour bits left alone)`);
   }
   report.push(`triangles by two pieces ${mixed}; specks ${fixed}`);
 }
@@ -707,10 +742,25 @@ if (settings.snapsFrom) {
 // (data `inner`, tripomesh.js innerOf) only where the viewer's own facing test says so AND this tool's rays find no way out
 // (not `outside`): cloth of the sleeves whose normals turn against their half (folds, the model's own winding) but that is
 // plainly the outside stays in its colour, never the inside's plain dark. Off unless set.)
+// (`looseBits`: each loose bit's points inside or not as the cloth under them, not by their own odd facing)
+const looseInner = (inn) => { if (!looseTo.size) return; const first = new Int32Array(V).fill(-1); for (let i = 0; i < m.n; i++) if (first[A.weld[i]] < 0) first[A.weld[i]] = i; for (let i = 0; i < m.n; i++) { const c = looseTo.get(A.weld[i]); if (c !== undefined && first[c] >= 0) inn[i] = inn[first[c]]; } };
 if (settings.innerOutside) {
   const nor = new Int8Array(new Uint8Array(Buffer.from(D.nor, 'base64')).buffer), sd = new Uint8Array(Buffer.from(D.side, 'base64')), inn = new Uint8Array(m.n); let k2 = 0;
   for (let i = 0; i < m.n; i++) { const l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1, nz = nor[i * 3 + 2] / l; if (!outside[A.weld[i]] && (sd[i] & 1 ? nz > 0.5 : nz < -0.5)) { inn[i] = 1; k2++; } }
+  looseInner(inn);
   D.inner = Buffer.from(inn).toString('base64'); report.push(`inside points (facing in and no way out): ${k2}`);
+}
+// (`innerAbove` (FIXER6 2026-11-27, item 159: the varsity's back print showed inside the neck): the inside marked per point (data
+// `inner`, tripomesh.js innerOf, which then draws it in the inside's one plain colour) by the viewer's own facing test, and also
+// every point above this height whose rays find no way out (not `outside`): the neck's inside, its normals turned upward, which
+// the facing test missed; `innerMaxX`: only within that far from the middle (the arms hanging beside the body keep their
+// colour). `innerRadial`: there also every point whose normal turns in towards the body's upright middle (cosine below minus this):
+// the inside back seen up through the neck, which the rays find a way out of. Off unless set.)
+if (settings.innerAbove != null) {
+  const nor = new Int8Array(new Uint8Array(Buffer.from(D.nor, 'base64')).buffer), sd = new Uint8Array(Buffer.from(D.side, 'base64')), inn = new Uint8Array(m.n); let k2 = 0, k3 = 0;
+  for (let i = 0; i < m.n; i++) { const v = A.weld[i], l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1, nz = nor[i * 3 + 2] / l; const facingIn = sd[i] & 1 ? nz > 0.5 : nz < -0.5; if (facingIn || (A.P[v * 3 + 1] > settings.innerAbove && Math.abs(A.P[v * 3]) < (settings.innerMaxX ?? 9) && !plainK.has(colourOf(v)) && (!outside[v] || (settings.innerRadial != null && (() => { const zc = (D.lo[2] + D.hi[2]) / 2, rx = A.P[v * 3], rz = A.P[v * 3 + 2] - zc, rl = Math.hypot(rx, rz) || 1, nn = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; return (nor[i * 3] * rx + nor[i * 3 + 2] * rz) / (rl * nn) < -settings.innerRadial; })())))) { inn[i] = 1; k2++; if (!facingIn) k3++; } }
+  looseInner(inn);
+  D.inner = Buffer.from(inn).toString('base64'); report.push(`inside points: ${k2} (${k3} above ${settings.innerAbove} with no way out)`);
 }
 if (settings.data) Object.assign(D, settings.data);
 D.partKeys = keys; D.piece = Buffer.from(out).toString('base64'); D.pieceTri = Buffer.from(Uint8Array.from(tris)).toString('base64');

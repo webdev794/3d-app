@@ -17,7 +17,8 @@ export function decodeModel(D) {
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) pos[i] = D.lo[i % 3] + (q[i] / 65535) * (D.hi[i % 3] - D.lo[i % 3]);
   for (let i = 0; i < n; i++) { const x = nn[i * 3], y = nn[i * 3 + 1], z = nn[i * 3 + 2], l = Math.hypot(x, y, z) || 1; nor[i * 3] = x / l; nor[i * 3 + 1] = y / l; nor[i * 3 + 2] = z / l; }
-  return { n, T: I.length / 3, pos, nor, idx: I, own: { partKeys: [...(D.partKeys ?? [])], piece: D.piece ?? null, pieceTri: D.pieceTri ?? null, triPart: D.triPart ?? null } };
+  const inner = typeof D.inner === 'string' ? b64(D.inner) : null;
+  return { n, T: I.length / 3, pos, nor, idx: I, inner, own: { partKeys: [...(D.partKeys ?? [])], piece: D.piece ?? null, pieceTri: D.pieceTri ?? null, triPart: D.triPart ?? null } };
 }
 
 /** A painting session on one model: its state per point, the ops (undo / redo), the output. */
@@ -72,9 +73,18 @@ export class AreaMap {
     // with parts per triangle only, every point is "touched": its line is made fresh from the labels
     this.base = { sh, ot, ds };
     this.orig = { sh: sh.slice(), ot: ot.slice(), ds: ds.slice() };
+    // (27 Nov: triangles turned round / points unmarked as inside where the user painted; see the viewer hook)
+    const ids3 = (str) => { const u = str ? b64(str) : new Uint8Array(0), out = []; for (let e = 0; e + 2 < u.length; e += 3) out.push(u[e] | (u[e + 1] << 8) | (u[e + 2] << 16)); return out; };
+    this.baseFlip = ids3(src.flipTri); this.baseUn = ids3(src.uninner);
     this.ops = []; this.cursor = 0;
     this.baseTouched = new Uint8Array(n).fill(this.raw ? 0 : 1);
     this.replay();
+  }
+  /** The triangles turned round and the points unmarked as inside, as of now (undo / redo included). */
+  fixes() {
+    const flip = new Set(this.baseFlip), un = new Set(this.baseUn);
+    for (let k = 0; k < this.cursor; k++) { for (const t of this.ops[k].flip ?? []) flip.add(t); for (const i of this.ops[k].un ?? []) un.add(i); }
+    return { flip, un };
   }
   /** Back to the model's own Tripo areas (as the viewer shows them without a map). */
   resetTo(src) { this.load(src); }
@@ -161,6 +171,7 @@ export class AreaMap {
     }
     let triPart = null;
     if (this.lipTri && this.lipTri.some(Boolean)) triPart = toB64(this.lipTri);
-    return { partKeys: [...this.keys], piece: toB64(piece), pieceTri: toB64(Uint8Array.from(tri)), triPart, _piece: piece, _tri: Uint8Array.from(tri) };
+    const { flip, un } = this.fixes(), pack = (set) => { const a = [...set].sort((x, y) => x - y), u = new Uint8Array(a.length * 3); a.forEach((v, j) => { u[j * 3] = v & 255; u[j * 3 + 1] = (v >> 8) & 255; u[j * 3 + 2] = v >> 16; }); return a.length ? toB64(u) : null; };
+    return { partKeys: [...this.keys], piece: toB64(piece), pieceTri: toB64(Uint8Array.from(tri)), triPart, flipTri: pack(flip), uninner: pack(un), _piece: piece, _tri: Uint8Array.from(tri), _flip: flip, _un: un };
   }
 }

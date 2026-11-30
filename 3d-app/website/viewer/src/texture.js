@@ -2556,7 +2556,9 @@ export class KitPainter {
     // (The netball dress: the "3" mark above the wordmark's right end, a little smaller, as on the client's dress; both
     // 2-2.5 cm lower since NDF, clear of the yoke's seam: NDT.)
     // (The shooting shirt: small, above the wordmark on the left chest, as its picture.)
-    const crest = shoot ? SHOOT_MARKS.crest : nflCrest ? { side: 'front', x: 0, y: 0.632 } : stacked ? { side: 'front', x: 0, y: 0.577 } : isDress(this.kind) ? { side: 'front', x: 0.047, y: 0.681 } : hoodie || track ? { side: 'front', x: 0.105, y: 0.575 } : pocket ? { side: 'front', x: (POCKET.x0 + POCKET.x1) / 2, y: (POCKET.bottom + POCKET.top - POCKET.hem) / 2 } : { side: 'front', x: 0.105, y: 0.6 };
+    // (A ready-made model with its own pocket (data ownPocket, the Polo with pocket, POCKET2 2026-11-27): the "3" mark on the other
+    // chest, just above the wordmark (as the tiles' own marks), never on the pocket.)
+    const crest = shoot ? SHOOT_MARKS.crest : nflCrest ? { side: 'front', x: 0, y: 0.632 } : stacked ? { side: 'front', x: 0, y: 0.577 } : isDress(this.kind) ? { side: 'front', x: 0.047, y: 0.681 } : hoodie || track ? { side: 'front', x: 0.105, y: 0.575 } : pocket && this.model?.ownPocket ? { side: 'front', x: -0.105, y: 0.605 } : pocket ? { side: 'front', x: (POCKET.x0 + POCKET.x1) / 2, y: (POCKET.bottom + POCKET.top - POCKET.hem) / 2 } : { side: 'front', x: 0.105, y: 0.6 };
     // (FX3: the compression top's '3' mark a little wider, as the picture's: 85 px against 77.)
     const crestK = nflCrest ? 0.38 : stacked ? 0.95 : 1;
     if (this._logo) this.markImage(design, 'crest', crest, this._logo, nflCrest ? 0.045 : pocket ? 0.075 : 0.07, nflCrest ? 0.045 : pocket ? 0.075 : 0.07);
@@ -2643,7 +2645,11 @@ export class KitPainter {
       // area's own colour (design.parts) or its solid colour (design.zones 'Solid'), else null: the cloth's print shows there.)
       // (a left / right sleeve piece (the Zip-up polo, MODELQ5 2026-11-19): its own part colour, else the design's Sleeves area)
       const areaOf = (name) => (name === 'leftSleeve' || name === 'rightSleeve' ? 'sleeves' : name);
-      const areaHex = (name) => solid(own(name), null) ?? (design.zones?.[areaOf(name)] === 'Solid' ? solid(this.zoneFill(design, ownPatternInk(design) ? 'patternColor' : 'secondary'), design.secondary) : null);
+      const areaHex1 = (name) => solid(own(name), null) ?? (design.zones?.[areaOf(name)] === 'Solid' ? solid(this.zoneFill(design, ownPatternInk(design) ? 'patternColor' : 'secondary'), design.secondary) : null);
+      // (A chain of areas (MODELQ8 2026-11-27, the American football jersey's model: 'area:yoke|sleeves' its shoulder caps,
+      // 'area:stripe|yoke|sleeves' its armhole stripe and sleeve ends): the first that is set; a name may also be a colour of
+      // the look's own (design.zoneColors, the Practice jersey's 'stripe').)
+      const areaHex = (name) => { for (const a of name.split('|')) { const h = areaHex1(a) ?? (name.includes('|') && HEX.test(design.zoneColors?.[a] ?? '') ? design.zoneColors[a] : null); if (h) return h; } return null; };
       // (A chain of colours (HOODIE 2026-11-19, the pullover hoodie's model: 'plain:zone:rib|main' its rib bands,
       // 'zone:pocket|print' its pocket): the first set of 'zone:<name>' (that colour area), 'main', 'secondary', 'accent' or
       // '#rrggbb'; 'print' (or none set): the cloth's print shows there. 'plain:': one plain colour all over (main.js).)

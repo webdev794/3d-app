@@ -1,5 +1,5 @@
 {
-  "about": "Raglan hoodie (raglan-hoodie-textured.glb, MODELQ7 2026-11-23, card 43498): coloured from the same garment split into parts by Tripo (raglan-hoodie-parts.glb) by viewer/tripo-hoodie.mjs, settings as the zip hoodie: the body the print; the sleeves (21 +x, 33 -x) the Left / Right sleeve areas; the hood (8) one plain colour (Hood, else Main), its lining (17) the Lining colour, else Main; the cords (20) the Cord colour, else Secondary; the cuffs (32 split at the middle, 30, 31) and hem (10, 18) the Rib colour, else Main, even bands; our own zip down the centre front (zipLine). The raglan seam piping (24) and pocket lines (25, 27, 29) count as the body.",
+  "about": "Raglan hoodie (raglan-hoodie-textured.glb, MODELQ7 2026-11-23, card 43498): coloured from the same garment split into parts by Tripo (raglan-hoodie-parts.glb) by viewer/tripo-hoodie.mjs, settings as the zip hoodie: the body the print; the sleeves (21 +x, 33 -x) the Left / Right sleeve areas; the hood (8) one plain colour (Hood, else Main), its lining (17) the Lining colour, else Main; the cords (20) the Cord colour, else Secondary; the cuffs (32 split at the middle, 30, 31) and hem (10, 18) the Rib colour, else Main, even bands; our own zip down the centre front (zipLine). The raglan seam piping (24) and pocket lines (25, 27, 29) count as the body. POCKET2 30 Nov: strictCorners (no lone-corner flecks along the raglan seams: black flecks on the yellow sleeves, yellow flecks on the back).",
   "hoodieParts": {
     "glb": "../../../tripo/raglan-hoodie-parts.glb",
     "roles": {
@@ -78,7 +78,7 @@
         "dir": "out",
         "beyond": "sleeveL",
         "margin": 0.04,
-        "wide": 2.0,
+        "wide": 2,
         "first": true,
         "endSpan": 4,
         "width": 0.06
@@ -88,7 +88,7 @@
         "dir": "out",
         "beyond": "sleeveR",
         "margin": 0.04,
-        "wide": 2.0,
+        "wide": 2,
         "first": true,
         "endSpan": 4,
         "width": 0.06
@@ -201,7 +201,8 @@
     "island": 60,
     "speck": 8,
     "data": {
-      "insideCloth": true, "ownSleeves": true
+      "insideCloth": true,
+      "ownSleeves": true
     },
     "bodyEdge": [
       [
@@ -243,6 +244,15 @@
         ]
       }
     ],
-    "innerOutside": true
+    "innerOutside": true,
+    "looseBits": 1000,
+    "looseNear": 0.03,
+    "armSplit": {
+      "regions": [
+        "sleeveL",
+        "sleeveR"
+      ]
+    },
+    "strictCorners": true
   }
 }

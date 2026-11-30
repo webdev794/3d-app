@@ -48,6 +48,7 @@
         "key": "part:leftSleeve"
       }
     ],
+    "collarMainLine": true, "collarAbove": { "depth": 0.05 }, "innerFree": ["collar"],
     "shareDist": 0.1,
     "sleeveSteps": 40
   }

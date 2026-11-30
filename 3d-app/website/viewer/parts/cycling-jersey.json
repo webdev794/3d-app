@@ -1,5 +1,5 @@
 {
-  "about": "Cycling jersey (cycling-jersey-textured.glb, HOODIE/MODELQ6 2026-11-20, first version): coloured from the same garment split into parts by Tripo (cycling-jersey-parts.glb) by viewer/tripo-hoodie.mjs: the body, side panels and rear pockets the print; the raglan sleeves the Left / Right sleeve areas (else the print); the stand collar the Collar colour (else the trim); the sleeve grippers and the hem band the Rib colour (else Main); our own front zip down the centre from the collar to the hem (zipLine, main.js; tape in the Collar colour). Stitch lines beside the raglan seams and the bands.",
+  "about": "Cycling jersey (cycling-jersey-textured.glb, HOODIE/MODELQ6 2026-11-20, first version): coloured from the same garment split into parts by Tripo (cycling-jersey-parts.glb) by viewer/tripo-hoodie.mjs: the body, side panels and rear pockets the print; the raglan sleeves the Left / Right sleeve areas (else the print); the stand collar the Collar colour (else the trim); the sleeve grippers and the hem band the Rib colour (else Main); our own front zip down the centre from the collar to the hem (zipLine, main.js; tape in the Collar colour). Stitch lines beside the raglan seams and the bands. (CLIENTOPS 2026-11-30, item 182: the stand collar one even band from its top fold (a ring, dir up) instead of the Tripo part border, so its lower edge is straight where it meets the shoulders.)",
   "hoodieParts": {
     "glb": "../../../tripo/cycling-jersey-parts.glb",
     "roles": {
@@ -45,23 +45,12 @@
       }
     ],
     "order": [
-      "collar",
       "cuffL",
       "cuffR",
       "sleeveL",
       "sleeveR"
     ],
     "regions": {
-      "collar": {
-        "roles": [
-          "collar"
-        ],
-        "key": "collar",
-        "own": true,
-        "steps": 30,
-        "sigma": 0.012,
-        "oneSide": true
-      },
       "cuffL": {
         "roles": [
           "cuffL"
@@ -111,12 +100,17 @@
         ],
         "margin": 0.03,
         "first": true
+      },
+      "collar": {
+        "key": "collar",
+        "dir": "up",
+        "first": true,
+        "margin": 0.02
       }
     },
     "plain": {},
     "plainKeys": [
-      "plain:zone:rib|main@cuff",
-      "collar"
+      "plain:zone:rib|main@cuff"
     ],
     "zipLine": {
       "top": 1.0

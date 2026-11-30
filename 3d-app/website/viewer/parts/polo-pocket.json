@@ -1,5 +1,5 @@
 {
-  "about": "Polo with pocket (polo-pocket-textured-2.glb, POCKET2 2026-11-27) coloured from polo-pocket-parts-2.glb (8 parts) by viewer/tripo-hoodie.mjs: body with both sleeves (7), the small shoulder bit (19), the back-neck tape (22) and the hem band (16) the print; the collar with its button placket (5) the Collar colour, its foot one smooth line; the chest pocket (12) the Chest pocket colour else the trim colour, its top band (20) the collar piping colour else the trim colour, each with one smooth border; the cuffs (6, one part: split at x = 0, + the wearer's left) even 17 mm bands from their openings (part:leftCuff / part:rightCuff). Stitch lines at the collar foot and cuffs. Data ownPocket: the made pocket polo's printed pocket is not printed on the model.",
+  "about": "Polo with pocket (polo-pocket-textured-2.glb, POCKET2 2026-11-27) coloured from polo-pocket-parts-2.glb (8 parts) by viewer/tripo-hoodie.mjs: body with both sleeves (7), the small shoulder bit (19), the back-neck tape (22) and the hem band (16) the print; the collar with its button placket (5) the Collar colour, its foot one smooth line; the chest pocket (12) the Chest pocket colour else the trim colour, its top band (20) the body colour (user item 211, 30 Nov: the cyan band spilled past the model's band line; the user's fallback); the cuffs (6, one part: split at x = 0, + the wearer's left) even 17 mm bands from their openings (part:leftCuff / part:rightCuff). Stitch lines at the collar foot and cuffs. The collar part wins outright within 3 mm on the front half (prefer / preferWhere z > 0) and the collar line is measured only within 10 mm of it (regions.collar.reach), so no body points show on the collar and no collar colour runs past its edge (POCKET2 30 Nov). Data ownPocket: the made pocket polo's printed pocket is not printed on the model.",
   "hoodieParts": {
     "glb": "../../../tripo/polo-pocket-parts-2.glb",
     "roles": {
@@ -21,7 +21,6 @@
     ],
     "order": [
       "collar",
-      "pocketBand",
       "pocket"
     ],
     "regions": {
@@ -30,13 +29,8 @@
           "collar"
         ],
         "key": "collar",
-        "own": true
-      },
-      "pocketBand": {
-        "roles": [
-          "pocketBand"
-        ],
-        "key": "zone:collarPiping|trim"
+        "own": true,
+        "reach": 0.01
       },
       "pocket": {
         "roles": [
@@ -92,6 +86,10 @@
       "insideCloth": true,
       "ownPlacket": true,
       "ownPocket": true
-    }
+    },
+    "prefer": {
+      "collar": 0.003
+    },
+    "preferWhere": "z > 0"
   }
 }
