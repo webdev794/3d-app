@@ -48,22 +48,26 @@ document.body.innerHTML = `
   <div class="row"><select id="addArea"></select><button id="addBtn" title="Add this area to the model">Add</button></div>
   <div class="row"><input id="pickColour" type="color" value="#1e90ff" title="Any colour"><button id="addColour" title="Paint in exactly this colour; it covers the print, specks and patches">Add colour</button></div>
   <h2>Tool</h2>
+  <button id="drag" title="On: left-drag moves the model on the screen (up, down, left, right). Nothing is painted. Right-drag turns it in any mode.">Drag: OFF (painting)</button>
+  <div class="row" id="dragRow" hidden><button id="dragMove" class="on" title="Left-drag moves the model">Move</button><button id="dragTurn" title="Left-drag turns the model">Turn</button></div>
+  <button id="resetView" title="Back to the middle, front view">Reset view</button>
+  <p class="note">Right-drag: turn. Wheel: zoom at the mouse. Arrow keys: move the model.</p>
   <div class="tools" id="tools">
-    <button data-tool="move" title="Turn the model (also: right mouse button, any tool)">Turn</button>
     <button data-tool="brush" class="on">Brush</button>
     <button data-tool="line" title="Click the start, then the end: a straight band">Line</button>
     <button data-tool="lasso" title="Click points round an outline (or drag freehand); close on the first point or double-click; then Fill">Outline</button>
     <button data-tool="fill" title="Click inside a closed outline: the whole area there takes the picked area">Fill</button>
     <button data-tool="erase" title="Paint the model's own Tripo areas back">Eraser</button>
   </div>
-  <label>Width <b id="wv"></b><input id="width" type="range" min="0" max="1000" value="380"></label>
-  <label class="check"><input id="mirror" type="checkbox" checked> Mirror left / right</label>
+  <label>Width <b id="wv"></b> <small>(keys + / -)</small></label>
+  <div class="row"><button id="wMinus" title="Smaller (key -)">−</button><input id="width" type="range" min="0" max="1000" value="380"><button id="wPlus" title="Bigger (key +)">+</button></div>
   <div class="row" id="lassoRow" hidden><button id="lassoFill" class="primary">Fill outline</button><button id="lassoCancel">Cancel</button></div>
   <div class="row"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button></div>
   <h2>Preview</h2>
   <p class="note">As the site shows this tile.</p>
   <label class="check"><input id="edges" type="checkbox"> Show area edges</label>
   <button id="real">Check in the real viewer</button>
+  <button id="siteView" title="A small window with the site's own viewer (zips, stripes and other extras), updated after each stroke, turned to the nearest of Front / Back / Left / Right">Show site view: OFF</button>
   <h2>Save</h2>
   <p id="status" class="note"></p>
   <button id="save" class="primary">Save map for this tile</button>
@@ -87,14 +91,16 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color('#1b1f24');
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 20);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = false; controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+// (user 1 Dec: zoom at the mouse, move the model anywhere on the screen even close up)
+controls.zoomToCursor = true; controls.screenSpacePanning = true; controls.minDistance = 0.05; controls.maxDistance = 10;
 controls.addEventListener('change', () => { depthDirty = true; draw(); });
 const PAL = 16;
 const material = new THREE.ShaderMaterial({
   side: THREE.DoubleSide,
-  uniforms: { pal: { value: Array.from({ length: PAL }, () => new THREE.Color()) }, edges: { value: 0 }, palPrint: { value: new Array(PAL).fill(0) }, printMap: { value: null }, site: { value: 0 }, hasPrint: { value: 0 }, insideCol: { value: new THREE.Color(0.3, 0.3, 0.3) } },
+  uniforms: { pal: { value: Array.from({ length: PAL }, () => new THREE.Color()) }, edges: { value: 0 }, palPrint: { value: new Array(PAL).fill(0) }, printMap: { value: null }, site: { value: 0 }, hasPrint: { value: 0 }, insideCol: { value: new THREE.Color(0.3, 0.3, 0.3) }, hi: { value: -1 } },
   vertexShader: `attribute vec3 piece; attribute vec2 puv; attribute float vin; varying vec3 vP; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vIn;
     void main() { vP = piece; vUv = puv; vIn = vin; vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `uniform vec3 pal[${PAL}]; uniform float palPrint[${PAL}]; uniform float edges, site, hasPrint; uniform sampler2D printMap; uniform vec3 insideCol;
+  fragmentShader: `uniform vec3 pal[${PAL}]; uniform float palPrint[${PAL}]; uniform float edges, site, hasPrint; uniform sampler2D printMap; uniform vec3 insideCol; uniform float hi;
     varying vec3 vP; varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying float vIn;
     void main() {
       int a = int(vP.x + 0.5), b = int(vP.y + 0.5);
@@ -102,7 +108,9 @@ const material = new THREE.ShaderMaterial({
       vec3 cA = pal[min(a, ${PAL - 1})], cB = pal[min(b, ${PAL - 1})];
       if (site > 0.5 && hasPrint > 0.5) { vec3 pr = texture2D(printMap, vUv).rgb; if (palPrint[min(a, ${PAL - 1})] > 0.5) cA = pr; if (palPrint[min(b, ${PAL - 1})] > 0.5) cB = pr; }
       vec3 col = mix(cB, cA, side);
-      if (edges > 0.5 && a != b) col = mix(col, vec3(0.05), 1.0 - smoothstep(0.6, 1.6, abs(vP.z) / w));
+      // (user 1 Dec: edges bright and thick enough on dark cloth; the picked area flashes yellow)
+      if (hi > -0.5 && float(side >= 0.5 ? a : b) == hi) col = mix(col, vec3(1.0, 0.85, 0.0), 0.65);
+      if (edges > 0.5 && a != b) col = mix(col, vec3(1.0, 0.92, 0.1), 1.0 - smoothstep(1.5, 3.0, abs(vP.z) / w));
       vec3 n = normalize(vN), v = normalize(vV); if (!gl_FrontFacing) n = -n;
       float l = 0.38 + 0.62 * max(dot(n, normalize(v + vec3(0.25, 0.5, 0.0))), 0.0);
       // (the site look: as the site draws them, cloth marked as inside and any triangle showing its back are the inside's plain colour)
@@ -190,6 +198,10 @@ function kitColourFor(key, [main, second, acc]) {
   if (!key) return main;
   if (key === 'lip') return main; if (key === 'inside') return new THREE.Color(main).multiplyScalar(0.9).getStyle();
   const chain = key.replace(/^plain:/, '').split('@')[0].split('|');
+  // (1 Dec: a 'zone:<name>' the tile colours (the jacket's zip, stripes, sides): that colour, as the site)
+  const zc = tile?.design?.zoneColors ?? {};
+  for (const c of chain) { if (c.startsWith('zone:') && /^#[0-9a-f]{6}$/i.test(zc[c.slice(5)] ?? '')) return zc[c.slice(5)]; if (c === 'print') break; }
+  if (/^(part|area):/.test(key)) { const pc = tile?.design?.parts?.[key.slice(5).split('|')[0]]?.colour; if (/^#[0-9a-f]{6}$/i.test(pc ?? '')) return pc; }
   if (/^#[0-9a-f]{6}$/i.test(key)) return key;
   if (hexOf(key)) return hexOf(key);
   if (key === 'plain:main') return main;
@@ -286,7 +298,7 @@ const worldPerPx = (vz) => (2 * vz * Math.tan(THREE.MathUtils.degToRad(camera.fo
 const widthMm = () => { const t = +$('#width').value / 1000; return Math.round(2 * Math.pow(400 / 2, t) * 10) / 10; }; // 2 mm .. 400 mm
 const showWidth = () => { $('#wv').textContent = `${widthMm()} mm`; };
 let area = 0; // the picked area's number (0 the body)
-const mirrorOn = () => $('#mirror').checked;
+const mirrorOn = () => false; // (user 1 Dec: the mirror option removed)
 const mirrorLabel = (L) => { if (L <= 0) return L; const k = map.keys[L - 1], m = MIRROR_KEY(k); return m === k ? L : map.keyIndex(m); };
 
 /** A shape op from a distance function f(x, y, z, nx, ny, nz) -> mm (+ inside, -Infinity unseen): every point near it. */
@@ -339,11 +351,12 @@ function projAll(mx) {
 }
 function strokeBegin(label, p, cx, cy) {
   const n = M.n;
-  stroke = { label, pts: [[cx, cy]], rpx: circlePx(p), snap: map.snapshot(), best: new Float32Array(n).fill(Infinity), bestM: mirrorOn() ? new Float32Array(n).fill(Infinity) : null, proj: projAll(1), projM: mirrorOn() ? projAll(-1) : null, ops: [] };
+  const sp = toScreen(p.x, p.y, p.z);
+  stroke = { label, pts: [[cx, cy]], rpx: circlePx(p), reachPx: circlePx(p) + MAXD / 1000 / worldPerPx(sp ? sp[2] : 1), snap: map.snapshot(), best: new Float32Array(n).fill(Infinity), bestM: mirrorOn() ? new Float32Array(n).fill(Infinity) : null, proj: projAll(1), projM: mirrorOn() ? projAll(-1) : null, ops: [] };
   strokeSegment([cx, cy], [cx, cy]);
 }
 function strokeSegment(a, b) {
-  const reach = stroke.rpx + 80;
+  const reach = stroke.reachPx;
   const run = (proj, best) => {
     for (let i = 0; i < best.length; i++) {
       const px = proj[i * 3]; if (px !== px) continue;
@@ -375,11 +388,18 @@ function fixesFor(op) {
   readDepth();
   const { T, idx, pos, n } = M, painted = new Uint8Array(n), D = depth, cp = camera.position;
   if (op.type === 'fill') for (const v of op.region) painted[v] = 1; else for (let k = 0; k < op.idx.length; k++) if (op.s[k] > 0) painted[op.idx[k]] = 1;
-  const visible = (x, y, z) => {
+  const visible = (x, y, z, strict = false) => {
     const sc = toScreen(x, y, z); if (!sc) return false;
     const px = Math.round(sc[0] * D.sx), py = D.h - 1 - Math.round(sc[1] * D.sy); let m = Infinity;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const X = px + a, Y = py + b; if (X >= 0 && Y >= 0 && X < D.w && Y < D.h) m = Math.min(m, D.z[Y * D.w + X]); }
-    return sc[2] <= m + 0.004 + sc[2] * 0.003;
+    return sc[2] <= m + (strict ? 0.0015 + 1.5 * worldPerPx(sc[2]) : 0.004 + sc[2] * 0.003);
+  };
+  const backShowing = (t) => {
+    if (flipNow.has(t)) return false;
+    const v = [0, 1, 2].map((j) => idx[t * 3 + j]), P = (i, c) => pos[i * 3 + c], e1 = [0, 1, 2].map((c) => P(v[1], c) - P(v[0], c)), e2 = [0, 1, 2].map((c) => P(v[2], c) - P(v[0], c));
+    const f = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], fl = Math.hypot(...f) || 1;
+    const c = [0, 1, 2].map((k) => (P(v[0], k) + P(v[1], k) + P(v[2], k)) / 3), to = [cp.x - c[0], cp.y - c[1], cp.z - c[2]], tl = Math.hypot(...to) || 1;
+    return (f[0] * to[0] + f[1] * to[1] + f[2] * to[2]) / fl / tl < -0.15 && visible(...c, true);
   };
   const flip = [], un = [];
   const H = op.hit, under = (x, y, z) => {
@@ -399,9 +419,24 @@ function fixesFor(op) {
     const P = (i, c) => pos[i * 3 + c], e1 = [0, 1, 2].map((c) => P(v[1], c) - P(v[0], c)), e2 = [0, 1, 2].map((c) => P(v[2], c) - P(v[0], c));
     const f = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], fl = Math.hypot(...f) || 1;
     const c = [0, 1, 2].map((k) => (P(v[0], k) + P(v[1], k) + P(v[2], k)) / 3), to = [cp.x - c[0], cp.y - c[1], cp.z - c[2]], tl = Math.hypot(...to) || 1;
-    if ((f[0] * to[0] + f[1] * to[1] + f[2] * to[2]) / fl / tl < -0.15 && visible(...c)) flip.push(t);
+    if ((f[0] * to[0] + f[1] * to[1] + f[2] * to[2]) / fl / tl < -0.15 && visible(...c, true)) flip.push(t);
   }
-  if (M.inner) for (let i = 0; i < n; i++) if (painted[i] && M.inner[i] === 1 && visible(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])) un.push(i);
+  // (1 Dec, user 762/763: a whole panel wound the other way (the Training singlet's back: 952 triangles) is the model's
+  //  own make, not a speck: only small islands (<= 40 triangles) of back-showing cloth are turned round.)
+  if (flip.length) {
+    const cand = new Set(flip), seenT = new Set(), keep = [];
+    for (const t0 of flip) {
+      if (seenT.has(t0)) continue;
+      const comp = [t0]; seenT.add(t0);
+      for (let q = 0; q < comp.length && comp.length <= 40; q++) {
+        const t = comp[q];
+        for (let k = 0; k < 3; k++) { const v = idx[t * 3 + k]; for (let j = map.vtStart[v]; j < map.vtStart[v + 1]; j++) { const u = map.vt[j]; if (seenT.has(u)) continue; if (cand.has(u) || backShowing(u)) { seenT.add(u); comp.push(u); } } }
+      }
+      if (comp.length <= 40) for (const t of comp) if (cand.has(t)) keep.push(t);
+    }
+    flip.length = 0; flip.push(...keep);
+  }
+  if (M.inner) for (let i = 0; i < n; i++) if (painted[i] && M.inner[i] === 1 && visible(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], true)) un.push(i);
   if (flip.length) op.flip = flip; if (un.length) op.un = un;
   return op;
 }
@@ -453,7 +488,7 @@ function lassoFill() {
 function local(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
-  if (!map || e.button !== 0 || tool === 'move') return;
+  if (!map || e.button !== 0 || dragOn) return;
   const [cx, cy] = local(e);
   if (tool === 'lasso') {
     if (lasso?.closed) { lassoFill(); return; }
@@ -507,8 +542,36 @@ function undo() { if (map?.undo()) { changed(); refresh(); } }
 function redo() { if (map?.redo()) { changed(); refresh(); } }
 $('#undo').onclick = undo; $('#redo').onclick = redo;
 $('#lassoFill').onclick = lassoFill; $('#lassoCancel').onclick = () => { lasso = null; $('#lassoRow').hidden = true; draw(); };
-$('#tools').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tool = b.dataset.tool; for (const x of $('#tools').children) x.classList.toggle('on', x === b); lineStart = null; if (tool !== 'lasso') { lasso = null; $('#lassoRow').hidden = true; } canvas.style.cursor = tool === 'move' ? 'grab' : 'crosshair'; controls.mouseButtons.LEFT = tool === 'move' ? THREE.MOUSE.ROTATE : null; draw(); };
+$('#tools').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tool = b.dataset.tool; for (const x of $('#tools').children) x.classList.toggle('on', x === b); lineStart = null; if (tool !== 'lasso') { lasso = null; $('#lassoRow').hidden = true; } if (dragOn) setDrag(false); draw(); };
 $('#width').oninput = () => { showWidth(); draw(); }; showWidth();
+// (user 1 Dec) brush size in steps: the - / + buttons and keys
+const stepWidth = (d) => { const w = $('#width'); w.value = String(Math.max(0, Math.min(1000, +w.value + d * 50))); showWidth(); draw(); };
+$('#wMinus').onclick = () => stepWidth(-1); $('#wPlus').onclick = () => stepWidth(1);
+addEventListener('keydown', (e) => { if (e.target.closest?.('input[type=text], input[type=color], textarea, select')) return; if (e.key === '+' || e.key === '=') { e.preventDefault(); stepWidth(1); } if (e.key === '-' || e.key === '_') { e.preventDefault(); stepWidth(-1); } });
+// (user 1 Dec) Drag: on = left-drag MOVES the model on the screen (or turns it, with "Turn"); right-drag turns in any mode;
+// nothing is painted while it is on. Off = painting with the tool.
+let dragOn = false, dragTurn = false;
+function setDrag(on) {
+  dragOn = on; const b = $('#drag'); b.classList.toggle('on', on); b.textContent = on ? 'Drag: ON (moving the view, no painting)' : 'Drag: OFF (painting)';
+  $('#dragRow').hidden = !on;
+  controls.mouseButtons = { LEFT: on ? (dragTurn ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN) : null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+  $('#dragMove').classList.toggle('on', !dragTurn); $('#dragTurn').classList.toggle('on', dragTurn);
+  canvas.style.cursor = on ? (dragTurn ? 'grab' : 'move') : 'crosshair'; stroke = null; lineStart = null; draw();
+}
+$('#dragMove').onclick = () => { dragTurn = false; setDrag(true); };
+$('#dragTurn').onclick = () => { dragTurn = true; setDrag(true); };
+$('#resetView').onclick = () => setView('front');
+// arrow keys: move the model in steps (a tenth of the view), any mode
+addEventListener('keydown', (e) => {
+  if (!geo || e.target.closest?.('input[type=text], textarea, select')) return;
+  const d = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
+  e.preventDefault();
+  const dist = camera.position.distanceTo(controls.target), step = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.2;
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const mv = right.multiplyScalar(d[0] * step).add(up.multiplyScalar(d[1] * step));
+  camera.position.add(mv); controls.target.add(mv); controls.update(); depthDirty = true; draw();
+});
+$('#drag').onclick = () => setDrag(!dragOn);
 $('#edges').onchange = () => { colours(); draw(); };
 $('#views').onclick = (e) => { const v = e.target.dataset.view; if (v) setView(v); };
 function setView(v) {
@@ -518,6 +581,8 @@ function setView(v) {
 }
 
 // ---------- areas list
+let flashT = 0;
+function flashArea(L) { material.uniforms.hi.value = L; draw(); clearTimeout(flashT); flashT = setTimeout(() => { material.uniforms.hi.value = -1; draw(); }, 1500); }
 function areasUI() {
   const box = $('#areas'); box.innerHTML = '';
   const items = [[0, '']].concat(map.keys.map((k, i) => [i + 1, k])).filter(([, k]) => k !== 'lip');
@@ -525,7 +590,7 @@ function areasUI() {
     const b = document.createElement('button'); b.className = 'area' + (L === area ? ' on' : '');
     const sw = showsPrint(k) ? 'repeating-linear-gradient(45deg,#888 0 3px,#bbb 3px 6px)' : kitColourFor(k, [tile?.design?.main ?? '#ffffff', tile?.design?.secondary ?? '#222222', tile?.design?.accent ?? '#888888']);
     b.innerHTML = `<i style="background:${sw}"></i>${nameOf(k)}<small>${k ? (showsPrint(k) ? 'print' : '') : 'the print'}</small>`;
-    b.onclick = () => { area = L; areasUI(); }; box.appendChild(b);
+    b.onclick = () => { area = L; areasUI(); flashArea(L); }; box.appendChild(b);
   }
   const add = $('#addArea'); add.innerHTML = '';
   for (const [k, nm] of AREA_NAMES) if (k && !map.keys.includes(k)) add.add(new Option(nm, k));
@@ -543,7 +608,7 @@ $('#addBtn').onclick = () => { const k = $('#addArea').value; if (!k || map.keys
 
 // ---------- tiles, models, saved maps
 const status = (t, bad = false) => { $('#status').textContent = t; $('#status').classList.toggle('bad', bad); };
-const changed = () => { dirty = true; status('Not saved yet.'); };
+const changed = () => { dirty = true; status('Not saved yet.'); clearTimeout(changed.t); changed.t = setTimeout(() => siteAfterStroke(), 400); };
 let saved = {}; // key -> file
 const keyOfTile = () => `${model}|${tile?.name ?? ''}`;
 async function api(path, init = {}) {
@@ -598,13 +663,22 @@ async function loadSite() {
     const w = f.contentWindow;
     for (let i = 0; i < 900 && !w.document?.body?.classList.contains('ready'); i++) await new Promise((r) => setTimeout(r, 100));
     w.__modelPainterPreview = { model: '-', data: {} };
-    w.__mpGeoSink = (name, g, ok) => { if (ok && g.index) siteGeo[name] = { uv: g.getAttribute('uv').array.slice(), idx: g.index.array.slice(), inner: g.getAttribute('inner')?.array.slice() ?? null }; };
+    w.__mpGeoSink = (name, g) => { if (g.index) siteGeo[name] = { uv: g.getAttribute('uv').array.slice(), pos: g.getAttribute('position').array.slice(), idx: g.index.array.slice(), inner: g.getAttribute('inner')?.array.slice() ?? null }; };
     await w.viewer.setDesign({ ...tile.design, layers: tile.design?.layers ?? [] });
     if (my !== siteReq) return;
     const G = siteGeo[model];
-    if (!G || G.idx.length !== M.T * 3) { status('Site look: this model’s print could not be read; the areas show in the tile’s colours.'); return; }
+    if (!G) { status('Site look: this model’s print could not be read; the areas show in the tile’s colours.'); return; }
     const uv = new Float32Array(M.T * 6), inner = new Float32Array(M.T * 3);
-    for (let c = 0; c < M.T * 3; c++) { const v = G.idx[c]; uv[c * 2] = G.uv[v * 2]; uv[c * 2 + 1] = G.uv[v * 2 + 1]; inner[c] = G.inner ? G.inner[v] : 0; }
+    if (G.idx.length === M.T * 3) for (let c = 0; c < M.T * 3; c++) { const v = G.idx[c]; uv[c * 2] = G.uv[v * 2]; uv[c * 2 + 1] = G.uv[v * 2 + 1]; inner[c] = G.inner ? G.inner[v] : 0; }
+    else {
+      // (1 Dec: the viewer cut or reordered this model (a neck cut, an inside group): each corner takes the print place of the
+      //  viewer's point at the same place)
+      const key = (x, y, z) => `${Math.round(x * 2e4)},${Math.round(y * 2e4)},${Math.round(z * 2e4)}`, at = new Map(), gp = G.pos;
+      for (let v = 0; v < gp.length / 3; v++) { const k = key(gp[v * 3], gp[v * 3 + 1], gp[v * 3 + 2]); if (!at.has(k)) at.set(k, v); }
+      let miss = 0;
+      for (let c = 0; c < M.T * 3; c++) { const i = M.idx[c], v = at.get(key(M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2])); if (v === undefined) { miss++; continue; } uv[c * 2] = G.uv[v * 2]; uv[c * 2 + 1] = G.uv[v * 2 + 1]; inner[c] = G.inner ? G.inner[v] : 0; }
+      if (miss > M.T * 1.5) { status('Site look: this model’s print could not be read; the areas show in the tile’s colours.'); return; }
+    }
     const img = new Image(); img.src = w.viewer.textureDataUrl(); await img.decode();
     if (my !== siteReq) return;
     const tex = new THREE.Texture(img); tex.colorSpace = THREE.NoColorSpace; tex.needsUpdate = true;
@@ -660,8 +734,27 @@ $('#real').onclick = () => {
   if (!f.src) { f.src = `${VIEWER}index.html?host=modelpainter&still&v=${encodeURIComponent(ctx.viewerVersion ?? '')}`; addEventListener('message', (e) => { try { const m = JSON.parse(e.data); if (m.host === 'modelpainter' && m.type === 'ready') send(); } catch { /* not ours */ } }); }
   else send();
 };
+// (user 1 Dec) "Show site view": the real viewer docked small beside the painting; after each stroke it gets the map;
+// its view follows the painter's turn (the nearest of Front / Back / Left / Right: the viewer has those views only).
+let siteOn = false, siteViewNow = '', siteT = 0;
+function siteSync() {
+  if (!siteOn || !map) return;
+  clearTimeout(siteT); siteT = setTimeout(() => {
+    const w = $('#realFrame').contentWindow; if (!w?.viewer) return;
+    const d = new THREE.Vector3().subVectors(camera.position, controls.target).normalize();
+    const v = Math.abs(d.x) > Math.abs(d.z) ? (d.x > 0 ? 'Left' : 'Right') : (d.z > 0 ? 'Front' : 'Back');
+    if (v !== siteViewNow) { siteViewNow = v; w.viewer.setView(v); }
+  }, 300);
+}
+$('#siteView').onclick = () => {
+  siteOn = !siteOn; $('#siteView').textContent = `Show site view: ${siteOn ? 'ON' : 'OFF'}`; $('#siteView').classList.toggle('on', siteOn);
+  $('#realBox').classList.toggle('docked', siteOn);
+  if (siteOn) { siteViewNow = ''; $('#real').onclick(); setTimeout(siteSync, 1500); } else $('#realClose').onclick();
+};
+controls.addEventListener('change', siteSync);
+const siteAfterStroke = () => { if (siteOn) { const w = $('#realFrame').contentWindow; if (w?.viewer) { w.__modelPainterPreview = { model, data: { ...mapData(), id: `preview${Date.now()}` } }; w.viewer.setDesign(tile.design).then(() => { siteViewNow = ''; siteSync(); }); } } };
 $('#realBox').onclick = (e) => { const v = e.target.dataset.rv; if (v) $('#realFrame').contentWindow.viewer?.setView(v); };
-$('#realClose').onclick = () => { $('#realBox').hidden = true; const f = $('#realFrame'); f.removeAttribute('src'); f.src = ''; f.removeAttribute('src'); };
+$('#realClose').onclick = () => { if (siteOn) { siteOn = false; $('#siteView').textContent = 'Show site view: OFF'; $('#siteView').classList.remove('on'); $('#realBox').classList.remove('docked'); } $('#realBox').hidden = true; const f = $('#realFrame'); f.removeAttribute('src'); f.src = ''; f.removeAttribute('src'); };
 addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- start: the admin page sends the tiles and the sign-in
@@ -672,5 +765,5 @@ async function start(c) {
 }
 addEventListener('message', (e) => { if (e.origin !== location.origin) return; let m = e.data; if (typeof m === 'string') { try { m = JSON.parse(m); } catch { return; } } if (m?.type === 'modelpainter-init' && !ctx) start(m); });
 if (window.parent !== window) window.parent.postMessage(JSON.stringify({ type: 'modelpainter-hello' }), location.origin);
-window.__painter = { get map() { return map; }, setView, get M() { return M; }, refresh, pick, readDepth, toScreen, get model() { return model; }, get siteReady() { return !!siteData; }, get flips() { return flipNow.size; }, get camera() { return camera; } };
+window.__painter = { get target() { return controls.target.toArray().map((v) => v.toFixed(4)).join(','); }, get dist() { return +camera.position.distanceTo(controls.target).toFixed(3); }, get dragOn() { return dragOn; }, get map() { return map; }, setView, get M() { return M; }, refresh, pick, readDepth, toScreen, get model() { return model; }, get siteReady() { return !!siteData; }, get flips() { return flipNow.size; }, get camera() { return camera; } };
 size();

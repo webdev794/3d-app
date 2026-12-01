@@ -4224,9 +4224,14 @@ class _ArtworkSheetState extends State<_ArtworkSheet> {
             ),
             if (widget.preview != null) ...[
               const SizedBox(height: 10),
+              // A big, sharp preview of the whole picture (client 1201).
               SizedBox(
-                height: 120,
-                child: Image.memory(widget.preview!, fit: BoxFit.contain),
+                height: MediaQuery.sizeOf(context).height * .42,
+                child: Image.memory(
+                  widget.preview!,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
               ),
             ],
             const SizedBox(height: 12),

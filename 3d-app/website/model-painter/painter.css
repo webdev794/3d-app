@@ -31,3 +31,12 @@ button:disabled { opacity: .45; cursor: default; }
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; min-width: 320px; }
 dialog menu { display: flex; justify-content: flex-end; gap: 6px; padding: 0; margin: 12px 0 0; }
 #copyList { max-height: 50vh; overflow: auto; }
+
+#drag{width:100%;margin:0 0 8px;font-weight:600}
+#drag.on{background:#f3a712;color:#111;border-color:#f3a712}
+#wMinus,#wPlus{flex:0 0 32px;font-size:18px;padding:0}
+#resetView{width:100%;margin:0 0 6px}
+#dragRow button.on{background:#f3a712;color:#111}
+#siteView{width:100%;margin-top:6px}
+#siteView.on{background:#f3a712;color:#111}
+#realBox.docked{left:auto!important;top:auto!important;right:12px!important;bottom:12px!important;width:38%!important;height:46%!important;border:2px solid #f3a712;border-radius:8px;overflow:hidden;z-index:5}

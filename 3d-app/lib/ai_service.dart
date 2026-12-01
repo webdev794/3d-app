@@ -2391,10 +2391,84 @@ class BriefIntent {
     this.plain = false,
     this.numbers = false,
     this.teamwear = true,
+    this.textWords = const [],
+    this.fontWords = false,
   });
 
   final String garment, fabric, fit, presentation, background;
   final bool plain, numbers, teamwear;
+
+  /// Words the brief wants printed as lettering, not drawn as a picture
+  /// (client 1 Dec: "mantis ... in cool fonts" meant the brand word MANTIS,
+  /// not the insect). [fontWords]: the brief talks about fonts or lettering.
+  final List<String> textWords;
+  final bool fontWords;
+
+  static const _fontPattern =
+      r'\b(fonts?|typefaces?|typography|letter(ing|s|ed)?|lettered|written|'
+      r'spelled|spelt|word ?marks?|words?|text|script|calligraph\w*|graffiti)\b';
+
+  /// The words to print as text: quoted words, words named as a word/text/
+  /// name/brand ("the word mantis", "MANTIS text"), ALL-CAPS words, and with
+  /// font words in the brief, the subject right after "with"/"saying".
+  static List<String> wordsAsText(String brief) {
+    final found = <String>[];
+    void add(String w) {
+      final t = w.trim();
+      if (t.isEmpty || t.length > 40) return;
+      if (!found.any((f) => f.toLowerCase() == t.toLowerCase())) found.add(t);
+    }
+
+    for (final m in RegExp(r'["“”‘’]([^"“”‘’]{1,40})["“”‘’]').allMatches(brief)) {
+      add(m.group(1)!);
+    }
+    final lower = brief.toLowerCase();
+    final fonts = RegExp(_fontPattern).hasMatch(lower);
+    const skip = {
+      'a', 'an', 'the', 'my', 'our', 'small', 'big', 'large', 'little', 'bold',
+      'cool', 'nice', 'front', 'back', 'chest', 'sleeve', 'sleeves', 'and',
+      'on', 'in', 'of', 'logo', 'logos', 'text', 'word', 'words', 'font',
+      'fonts', 'name', 'brand', 'it', 'is', 'not', 'no', 'make', 'black',
+      'white', 'red', 'blue', 'green', 'gold', 'yellow', 'grey', 'gray',
+      'pink', 'purple', 'orange', 'navy', 'gym', 'team', 'club', 'tshirt',
+      't-shirt', 'shirt', 'tee', 'hoodie', 'jersey', 'polo', 'similar', 'to',
+      'design', 'print', 'printed', 'graphic', 'with', 'like', 'style',
+      'colour', 'color', 'cyan', 'teal', 'silver', 'neon', 'dark', 'light',
+    };
+    bool ok(String w) => !skip.contains(w.toLowerCase());
+    // "the word X", "text X", "brand X", "saying X", "that says X".
+    for (final m in RegExp(
+      r'\b(?:word|text|name|brand|wordmark|lettering|saying|says|reads|reading|spell(?:s|ing)?|written)\s+(?:of\s+|is\s+|as\s+)?([a-z0-9][\w&\-]*)',
+      caseSensitive: false,
+    ).allMatches(brief)) {
+      if (ok(m.group(1)!)) add(m.group(1)!);
+    }
+    // "X text", "X wordmark", "X lettering", "X word"; "X logo" only with font words.
+    for (final m in RegExp(
+      r'\b([a-z0-9][\w&\-]*)\s+(text|word ?mark|lettering|word|letters|logo)\b',
+      caseSensitive: false,
+    ).allMatches(brief)) {
+      if (m.group(2)!.toLowerCase() == 'logo' && !fonts) continue;
+      if (ok(m.group(1)!)) add(m.group(1)!);
+    }
+    // ALL-CAPS words of 3+ letters (brand names), except garment/rule words.
+    for (final m in RegExp(r'\b[A-Z][A-Z0-9&]{2,}\b').allMatches(brief)) {
+      final w = m.group(0)!;
+      if (ok(w) && !const {'NOT', 'BUG', 'AND', 'THE', 'WORD', 'FONT', 'FONTS', 'TEXT', 'LOGO', 'NO', 'HD', 'AI', 'USA', 'UK'}.contains(w)) {
+        add(w);
+      }
+    }
+    // With font words: the thing put "with"/"saying" on the garment.
+    if (fonts) {
+      for (final m in RegExp(
+        r'\b(?:with|saying|says|featuring)\s+(?:a\s+|an\s+|the\s+|my\s+|our\s+)?([a-z0-9][\w&\-]*)',
+        caseSensitive: false,
+      ).allMatches(brief)) {
+        if (ok(m.group(1)!)) add(m.group(1)!);
+      }
+    }
+    return found;
+  }
 
   static const garments = {
     'hoodie': r'\bhood(ie|y|ies|ed sweat\w*)\b',
@@ -2481,6 +2555,8 @@ class BriefIntent {
       'french terry', 'denim', 'wool', 'bamboo',
     ];
     return BriefIntent(
+      textWords: wordsAsText(brief),
+      fontWords: RegExp(_fontPattern).hasMatch(b),
       garment: garment,
       fabric: fabric,
       fit: first(fits),
@@ -2589,6 +2665,25 @@ class BriefIntent {
         'this is not a sports jersey: no sublimated sports graphics, no team '
         'name${numbers ? '' : ', no player number'} and no stadium unless the '
         'brief asks',
+      );
+    }
+    if (textWords.isNotEmpty) {
+      final list = textWords
+          .map((w) => '"${w == w.toLowerCase() ? w.toUpperCase() : w}"')
+          .join(', ');
+      final one = textWords.length == 1;
+      rules.add(
+        'TEXT, NOT PICTURES: $list ${one ? 'is a word' : 'are words'} (a brand '
+        'or name) to print as typographic lettering, spelled exactly letter '
+        'for letter in the font style the brief asks for (a stylish, '
+        'custom-looking typeface); never draw ${one ? 'it' : 'them'} as an '
+        'animal, insect, object or illustration in place of the lettering '
+        '(a picture the brief asks for separately is still drawn)',
+      );
+    } else if (fontWords) {
+      rules.add(
+        'any word the brief asks to show in a font or as text is printed '
+        'lettering spelled exactly, not an illustration of its meaning',
       );
     }
     return rules.isEmpty

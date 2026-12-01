@@ -1940,7 +1940,10 @@ async function checkLayout({ id, src, name = 'Print layout', asset = null, drawi
     if (drawing) {
       // Only garment shapes are named front and back (a mock-up's detail panels, a photo's shapes are not); with no
       // clean pair the person is told, and chooses (the check screen will not put a non-garment shape on the kit).
-      const usable = file.found.map(garmentShape);
+      let usable = file.found.map(garmentShape);
+      // (Client 1201: no shape read as a garment: the check screen still opens with the drawn shapes, so the person marks
+      // the front and the back, instead of nothing going on the kit.)
+      if (!usable.some(Boolean)) usable = file.found.map((p) => !p.frame && (p.x1 - p.x0) * (p.y1 - p.y0) > 0.02 * (file.image?.width ?? 1) * (file.image?.height ?? 1));
       // A picture from the host's own AI (`known`: task 9.116) with no garment shape to read: said at once, with no
       // check screen that could only be cancelled (the host keeps the design's colours, crest and lettering).
       if (known && !usable.some(Boolean)) {

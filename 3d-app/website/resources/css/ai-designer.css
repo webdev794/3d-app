@@ -333,3 +333,13 @@
   .aid-dl{padding:0 14px}
   .aid-dl span{display:none}
 }
+/* YOUR DESIGNS: the "Rendering your design…" loader about 1.7x bigger (client 1201). */
+.aid-viewer-art .loader-inline .loader-card{width:min(760px,100%)}
+.aid-viewer-art .loader-inline .loader-card h2{font-size:34px}
+.aid-viewer-art .loader-inline .loader-card>p{font-size:19px;line-height:1.5;margin-bottom:28px}
+.aid-viewer-art .loader-inline .loader-emblem{--ring:280px;margin-bottom:34px}
+.aid-viewer-art .loader-inline .loader-bar{height:7px;margin-bottom:36px}
+.aid-viewer-art .loader-inline .loader-steps{gap:18px}
+.aid-viewer-art .loader-inline .loader-steps li{font-size:22px;gap:16px}
+.aid-viewer-art .loader-inline .loader-steps li>span{width:30px;height:30px}
+@media(max-width:600px){.aid-viewer-art .loader-inline .loader-card h2{font-size:24px}.aid-viewer-art .loader-inline .loader-card>p{font-size:14px}.aid-viewer-art .loader-inline .loader-emblem{--ring:190px}.aid-viewer-art .loader-inline .loader-steps li{font-size:16px}.aid-viewer-art .loader-inline .loader-steps li>span{width:24px;height:24px}}

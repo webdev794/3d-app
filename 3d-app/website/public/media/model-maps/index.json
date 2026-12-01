@@ -1,5 +1,19 @@
 {
     "maps": {
-        "rugby-socks|Rugby League Kit": "rugby-socks/rugby-league-kit-82baa3.json"
+        "cycling-jersey|Cycling jersey": "cycling-jersey/cycling-jersey-c6e85f.json",
+        "football-shirt|Football jersey": "football-shirt/football-jersey-e73afb.json",
+        "rashguard|Compression Top": "rashguard/compression-top-f88331.json",
+        "rugby-socks|Rugby League Kit": "rugby-socks/rugby-league-kit-82baa3.json",
+        "rugby-vneck-jersey|Jersey": "rugby-vneck-jersey/jersey-3cda26.json",
+        "rugby-vneck-jersey|Rugby Kit": "rugby-vneck-jersey/rugby-kit-6df54e.json",
+        "sports-bra|Sports bra": "sports-bra/sports-bra-741b98.json",
+        "training-singlet|Training singlet": "training-singlet/training-singlet-d31595.json",
+        "varsity-hoodie|Hooded varsity jacket": "varsity-hoodie/hooded-varsity-jacket-4958fa.json",
+        "varsity-jacket|Varsity Jacket": "varsity-jacket/varsity-jacket-dac918.json",
+        "varsity-jacket|Varsity jacket": "varsity-jacket/varsity-jacket-fd5602.json",
+        "windbreaker|Windbreaker": "windbreaker/windbreaker-ca6515.json",
+        "women-football-jersey|Women's football jersey": "women-football-jersey/womens-football-jersey-aa4450.json",
+        "women-singlet|Singlet with bib": "women-singlet/singlet-with-bib-af32b1.json",
+        "women-singlet|Women's singlet": "women-singlet/womens-singlet-9a3451.json"
     }
 }

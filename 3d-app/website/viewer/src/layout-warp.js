@@ -340,12 +340,26 @@ function sleevedSides(o) {
       };
       [c.CTr, c.CBr] = two(c.Nr, c.Ur);
       [c.CBl, c.CTl] = two(c.Ul, c.Nl);
+      // A boxy tee with dropped shoulders (client 1201 supporter-tee.pdf): the shoulder turns sharper than the cuff, so a
+      // "cuff" corner lands inside the underarm. The cuff is then the sleeve's outer end: its top and bottom points
+      // within a small reach of the outermost point between the neck and the underarm.
+      const cuff = (a, b, dir) => {
+        let far = -Infinity;
+        for (let k = a; k !== b; k = (k + 1) % n) far = Math.max(far, dir * o[k][0]);
+        const ks = [];
+        for (let k = a; k !== b; k = (k + 1) % n) if (dir * o[k][0] >= far - 0.04 * W) ks.push(k);
+        return [ks[0], ks.at(-1)];
+      };
+      // (A corner far in from the sleeve's outer end is the shoulder, not the cuff.)
+      const outer = (k, dir) => dir * o[k][0] >= (dir > 0 ? x1 : -x0) - 0.15 * W;
+      if (!(outer(c.CTr, 1) && outer(c.CBr, 1))) [c.CTr, c.CBr] = cuff(c.Nr, c.Ur, 1);
+      if (!(outer(c.CTl, -1) && outer(c.CBl, -1))) [c.CBl, c.CTl] = cuff(c.Ul, c.Nl, -1);
     }
   }
   const order = ['Nl', 'Nr', 'CTr', 'CBr', 'Ur', 'Hr', 'Hl', 'Ul', 'CBl', 'CTl'];
   const at = (k, f, lo, hi) => (o[c[k]][f] - (f ? y0 : x0)) / (f ? H : W) >= lo && (o[c[k]][f] - (f ? y0 : x0)) / (f ? H : W) <= hi;
   const found = order.every((k) => c[k] != null) && order.every((k, i) => i === 0 || (c[k] - c.Nl + n) % n > (c[order[i - 1]] - c.Nl + n) % n)
-    && ['Nl', 'Nr'].every((k) => at(k, 1, 0, 0.2)) && ['Hl', 'Hr'].every((k) => at(k, 1, 0.8, 1)) && ['Ul', 'Ur'].every((k) => at(k, 1, 0.1, 0.6))
+    && ['Nl', 'Nr'].every((k) => at(k, 1, 0, 0.2)) && ['Hl', 'Hr'].every((k) => at(k, 1, 0.8, 1)) && ['Ul', 'Ur'].every((k) => at(k, 1, 0.1, 0.65))
     && ['CTl', 'CBl', 'CTr', 'CBr'].every((k) => at(k, 1, 0.02, 0.65)) && at('Ur', 0, 0.55, 0.95) && at('Ul', 0, 0.05, 0.45)
     && o[c.CTr][0] > o[c.Ur][0] && o[c.CBr][0] > o[c.Ur][0] && o[c.CTl][0] < o[c.Ul][0] && o[c.CBl][0] < o[c.Ul][0];
   if (!found) {

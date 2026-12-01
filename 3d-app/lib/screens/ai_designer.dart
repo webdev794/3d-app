@@ -1606,6 +1606,8 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   }
 
   void _generateAgain() {
+    // A change typed in the refine box but not sent yet goes with it too.
+    _keepChange(_change.text);
     final text = _refine.text.trim();
     if (text.length < 10) {
       _say('Tell us a little more: colours, style or your team name.');
@@ -1616,6 +1618,15 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
     c.go(AppScreen.generating);
   }
 
+  /// A change asked for a design is also kept in the brief, so the next four
+  /// designs follow it (client 1 Dec: "MANTIS WORD NOT BUG").
+  void _keepChange(String change) {
+    final t = change.trim();
+    if (t.length < 3 || _refine.text.contains(t)) return;
+    final brief = _refine.text.trimRight();
+    _refine.text = brief.isEmpty ? t : '$brief\nChange: $t';
+  }
+
   /// "Refine this design…": the selected picture changed as described by the
   /// AI image editor (the same as Edit image › Describe), in its own
   /// proportions; ⋯ Undo last refine brings the old one back.
@@ -1623,7 +1634,10 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
     if (c.concepts.isEmpty) return;
     final o = c.concepts[_sel];
     final text = _change.text.trim();
-    if (o.busy) return;
+    if (o.busy) {
+      _say('This design is still being made: send your change when it is ready.');
+      return;
+    }
     if (text.length < 3) {
       _say('Describe the change: for example “make the collar gold”.');
       return;
@@ -1638,7 +1652,12 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
         (o.asset == null
             ? null
             : (await rootBundle.load(o.asset!)).buffer.asUint8List());
-    if (image == null || !mounted) return;
+    if (image == null) {
+      _say('This design has no picture yet: send your change when it is ready.');
+      return;
+    }
+    if (!mounted) return;
+    _keepChange(text);
     _changeFocus.unfocus();
     setState(() => _refineOpen = false);
     final run = c.resultsRun;
@@ -1885,7 +1904,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
                 child: Text(
                   text,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: color),
+                  style: TextStyle(fontSize: big ? 20 : 14, color: color),
                 ),
               ),
             ],
@@ -2336,6 +2355,9 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
                 minLines: 1,
                 maxLines: _refineOpen ? 4 : 1,
                 maxLength: 1000,
+                // The keyboard's Done/Send key sends the change (client 1 Dec).
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _refineSelected(),
                 style: const TextStyle(fontSize: 14.5),
                 scrollPadding: const EdgeInsets.all(120),
                 decoration: const InputDecoration(
@@ -2359,9 +2381,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
               ),
             IconButton.filled(
               tooltip: 'Refine this design',
-              onPressed: canRefine && _change.text.trim().isNotEmpty
-                  ? _refineSelected
-                  : null,
+              onPressed: _change.text.trim().isNotEmpty ? _refineSelected : null,
               style: IconButton.styleFrom(
                 backgroundColor: Palette.cyan,
                 foregroundColor: Colors.black,
@@ -2393,7 +2413,8 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
                   key: const ValueKey('refine-brief'),
                   controller: _refine,
                   minLines: 1,
-                  maxLines: 4,
+                  // Keyboard open: shorter, so the design stays in view.
+                  maxLines: MediaQuery.viewInsetsOf(context).bottom > 0 ? 2 : 4,
                   style: const TextStyle(fontSize: 13.5),
                   scrollPadding: const EdgeInsets.all(120),
                   decoration: const InputDecoration(
@@ -2545,7 +2566,10 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
               : _viewer(primary, sel, wide: false),
         ),
         if (!wide) ...[
-          _others(others, wide: false),
+          // Keyboard open: the other designs step aside so the large design
+          // is not squashed to a thumbnail (client 1 Dec).
+          if (MediaQuery.viewInsetsOf(context).bottom == 0)
+            _others(others, wide: false),
           _controls(primary, sel, hasPicture, wide: false),
         ],
       ],

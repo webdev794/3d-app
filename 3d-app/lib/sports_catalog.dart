@@ -1733,7 +1733,7 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Puffer vest',
       'Quilted puffer vest for the sideline.',
       'Track jacket',
-      image: 'waterproof-jacket',
+      image: 'puffer-vest',
       look: 'pufferVest',
     ),
   ],
@@ -1845,7 +1845,7 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Puffer vest',
       'Quilted puffer vest for cold match days.',
       'Track jacket',
-      image: 'waterproof-jacket',
+      image: 'puffer-vest',
       look: 'pufferVest',
     ),
   ],
@@ -2079,14 +2079,14 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Puffer jacket',
       'Quilted hooded down jacket for cold days.',
       'Track jacket',
-      image: 'waterproof-jacket',
+      image: 'puffer-jacket',
       look: 'pufferJacket',
     ),
     GarmentTile(
       'Puffer vest',
       'Quilted puffer vest for cold days.',
       'Track jacket',
-      image: 'waterproof-jacket',
+      image: 'puffer-vest',
       look: 'pufferVest',
     ),
   ],
@@ -2261,11 +2261,13 @@ const _sportTiles = <String, List<GarmentTile>>{
       image: 'nfl-compression-top',
       look: 'sides',
     ),
-    GarmentTile.soon(
+    // (Client 1201: every garment of the sport opens, none 'coming soon'.)
+    GarmentTile.nearest(
       'Compression Shorts',
       'Supportive base layer shorts.',
-      'compression-shorts',
-      'nfl-compression-shorts',
+      'Shorts',
+      future: 'compression-shorts',
+      image: 'nfl-compression-shorts',
     ),
     GarmentTile(
       'Game Socks',
@@ -2318,7 +2320,7 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Puffer vest',
       'Quilted puffer vest for cold game days.',
       'Track jacket',
-      image: 'waterproof-jacket',
+      image: 'puffer-vest',
       look: 'pufferVest',
     ),
     GarmentTile('Cap', 'Curved brim sports cap.', 'Cap', image: 'nfl-cap'),
@@ -2650,11 +2652,14 @@ const _sportTiles = <String, List<GarmentTile>>{
       image: 'polo',
       look: 'longsleevePolo',
     ),
-    GarmentTile.soon(
+    // (Client 1201: every garment of the sport opens, none 'coming soon'.)
+    GarmentTile.nearest(
       'Cricket pants',
       'Matching long trousers.',
-      'cricket-pants',
-      'track-pants',
+      'Shorts',
+      future: 'cricket-pants',
+      image: 'track-pants',
+      look: 'tpModel',
     ),
     GarmentTile('Training tee', 'Breathable tee for the nets.', 'Training Tee'),
     GarmentTile(
@@ -2806,11 +2811,13 @@ const _sportTiles = <String, List<GarmentTile>>{
       image: 'jersey',
       look: 'mtbJersey',
     ),
-    GarmentTile.soon(
+    // (Client 1201: every garment of the sport opens, none 'coming soon'.)
+    GarmentTile.nearest(
       'Bib shorts',
       'Padded bib shorts for the long ride.',
-      'bib-shorts',
-      'bib-shorts',
+      'Shorts',
+      future: 'bib-shorts',
+      image: 'bib-shorts',
     ),
     GarmentTile(
       'Race singlet',
@@ -2842,11 +2849,14 @@ const _sportTiles = <String, List<GarmentTile>>{
       image: 'jersey',
       look: 'bmxRaceJersey',
     ),
-    GarmentTile.soon(
+    // (Client 1201: every garment of the sport opens, none 'coming soon'.)
+    GarmentTile.nearest(
       'Race pants',
       'Vented pants for the track.',
-      'race-pants',
-      'track-pants',
+      'Shorts',
+      future: 'race-pants',
+      image: 'track-pants',
+      look: 'tpModel',
     ),
     GarmentTile(
       'Full kit',
@@ -3331,7 +3341,7 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Puffer vest',
       'Quilted puffer vest for travel.',
       'Track jacket',
-      image: 'waterproof-jacket',
+      image: 'puffer-vest',
       look: 'pufferVest',
     ),
     GarmentTile('Club cap', 'Cap with your club crest.', 'Cap'),

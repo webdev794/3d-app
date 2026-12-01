@@ -7,6 +7,8 @@ import { baseUrl, setToken } from './api';
 import './viewerLook';
 import '../css/app.css';
 import '../css/showroom.css';
+// The app's small glass bubble on the site's shared buttons, pills, cards and inputs (client 1201).
+import '../css/glass-site.css';
 // Glass bubbles on Home, Create, Orders, Team, Subscriptions, My projects and Signage (only inside .glass-ui); last, so
 // it is drawn over those pages' own button styles.
 import '../css/glass.css';

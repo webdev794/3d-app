@@ -383,7 +383,7 @@ $sports = [
         $tile('Waterproof Jacket', 'Weatherproof jacket with hood.', 'trackjacket', 'rugby-waterproof-jacket') + ['design' => ['trackStyle' => 'hood']],
         $tile('Windbreaker', 'Light stand-collar jacket that keeps the wind out.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('windbreakerJacket')],
         $tile("Women's windbreaker", "Fitted women's windbreaker with a rib collar.", 'trackjacket', 'women-windbreaker') + ['design' => $look('womenWindbreaker')],
-        $tile('Puffer vest', 'Quilted puffer vest for the sideline.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('pufferVest')],
+        $tile('Puffer vest', 'Quilted puffer vest for the sideline.', 'trackjacket', 'puffer-vest') + ['design' => $look('pufferVest')],
     ]],
     ['id' => 'rugby-union', 'name' => 'Rugby Union', 'description' => 'A proud tradition. A kit of your own.', 'group' => 'sports',
         // The client's heading for it: RUGBY UNIFORMS & TEAMWEAR.
@@ -407,7 +407,7 @@ $sports = [
         $tile('Waterproof Jacket', 'Weatherproof jacket with hood.', 'trackjacket', 'rugby-waterproof-jacket') + ['design' => ['trackStyle' => 'hood']],
         $tile('Windbreaker', 'Light stand-collar jacket that keeps the wind out.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('windbreakerJacket')],
         $tile("Women's windbreaker", "Fitted women's windbreaker for cold match days.", 'trackjacket', 'women-windbreaker') + ['design' => $look('womenWindbreaker')],
-        $tile('Puffer vest', 'Quilted puffer vest for cold match days.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('pufferVest')],
+        $tile('Puffer vest', 'Quilted puffer vest for cold match days.', 'trackjacket', 'puffer-vest') + ['design' => $look('pufferVest')],
     ]],
     ['id' => 'football', 'name' => 'Football', 'description' => 'Own the pitch, from first whistle to last.', 'group' => 'sports', 'tiles' => [
         // (CLIENTUI3 2026-11-30, the client: Football's own tile pictures, garment-fb-*.webp.)
@@ -506,7 +506,7 @@ $sports = [
             $tile("Women's tee", 'Fitted tee for training and warm-ups.', 'tee', 'women-tee') + ['design' => $look('womenTee')],
             $tile('Training Shorts', 'Lightweight shorts for practice.', 'shorts', 'nfl-training-shorts'),
             $tile('Compression Top', 'Long-sleeve base layer under the pads.', 'tee', 'nfl-compression-top') + ['design' => $look('sides')],
-            $soon('Compression Shorts', 'Supportive base layer shorts.', 'compression-shorts', 'nfl-compression-shorts'),
+            $near('Compression Shorts', 'Supportive base layer shorts.', 'shorts', 'compression-shorts', 'nfl-compression-shorts'), // (client 1201: every garment of the sport opens, none 'coming soon')
             $tile('Game Socks', 'Knee-high socks with team hoops.', 'socks', 'nfl-socks'),
             $tile('Hoodie', 'Warm hoodie for the sideline.', 'hoodie', 'nfl-hoodie'),
             $tile('Varsity Jacket', 'Letterman jacket for the team.', 'varsity', 'nfl-varsity'),
@@ -514,7 +514,7 @@ $sports = [
             $tile('Waterproof Jacket', 'Weatherproof jacket with hood.', 'trackjacket', 'nfl-waterproof-jacket') + ['design' => ['trackStyle' => 'hood']],
             $tile('Windbreaker', 'Light stand-collar jacket that keeps the wind out.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('windbreakerJacket')],
             $tile("Women's windbreaker", "Fitted women's windbreaker for game days.", 'trackjacket', 'women-windbreaker') + ['design' => $look('womenWindbreaker')],
-            $tile('Puffer vest', 'Quilted puffer vest for cold game days.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('pufferVest')],
+            $tile('Puffer vest', 'Quilted puffer vest for cold game days.', 'trackjacket', 'puffer-vest') + ['design' => $look('pufferVest')],
             $tile('Cap', 'Curved brim sports cap.', 'cap', 'nfl-cap'),
             $tile('Bucket Hat', 'Wide brim bucket hat.', 'bucket-hat', 'nfl-bucket-hat'),
             $tile('Beanie', 'Knitted beanie with a cuff.', 'beanie', 'nfl-beanie'),
@@ -604,7 +604,7 @@ $sports = [
         'prompt' => 'cricket: a one-day cricket shirt with a polo collar (short or long sleeves) and matching long trousers; whites for the long format', 'tiles' => [
             $near('Cricket shirt', 'One-day shirt with a polo collar.', 'polo', 'cricket-shirt'),
             $tile('Long-sleeve polo', 'Long-sleeve raglan polo for the field.', 'polo', 'polo') + ['design' => $look('longsleevePolo')],
-            $soon('Cricket pants', 'Matching long trousers.', 'cricket-pants', 'track-pants'),
+            $near('Cricket pants', 'Matching long trousers.', 'shorts', 'cricket-pants', 'track-pants') + ['design' => $look('tpModel')], // (client 1201)
             $tile('Training tee', 'Breathable tee for the nets.', 'tee'),
             $tile("Women's tee", 'Fitted tee for training and warm-ups.', 'tee', 'women-tee') + ['design' => $look('womenTee')],
             $tile('Hoodie', 'Warm hoodie for the rooms.', 'hoodie', 'team-hoodie'),
@@ -650,7 +650,7 @@ $sports = [
         'prompt' => 'cycling: a close-fitting full-zip cycling jersey with rear pockets, bib shorts', 'tiles' => [
             $tile('Cycling jersey', 'Close-fitting jersey with rear pockets.', 'jersey', 'jersey') + ['design' => $look('cyclingJersey')],
             $tile('MTB jersey', 'Loose long-sleeve jersey for the trails.', 'jersey', 'jersey') + ['design' => $look('mtbJersey')],
-            $soon('Bib shorts', 'Padded bib shorts for the long ride.', 'bib-shorts', 'bib-shorts'),
+            $near('Bib shorts', 'Padded bib shorts for the long ride.', 'shorts', 'bib-shorts', 'bib-shorts'), // (client 1201)
             $tile('Race singlet', 'Sleeveless top for hot rides.', 'singlet') + ['design' => $look('singletModel')],
             $tile("Women's singlet", 'Fitted racerback singlet for hot rides.', 'singlet', 'singlet') + ['design' => $look('womenSinglet')],
             $tile('Club tee', 'Soft tee for the café stop.', 'tee'),
@@ -661,7 +661,7 @@ $sports = [
     ['id' => 'bmx', 'name' => 'BMX', 'description' => 'Loud race jerseys for the gate.', 'group' => 'sports',
         'prompt' => 'BMX and motocross: a loose long-sleeve V-neck race jersey with bold graphics, vented race pants', 'tiles' => [
             $tile('Race jersey', 'Loose long-sleeve jersey with bold graphics.', 'jersey', 'jersey') + ['design' => $look('bmxRaceJersey')],
-            $soon('Race pants', 'Vented pants for the track.', 'race-pants', 'track-pants'),
+            $near('Race pants', 'Vented pants for the track.', 'shorts', 'race-pants', 'track-pants') + ['design' => $look('tpModel')], // (client 1201)
             $tile('Full kit', 'Jersey and shorts, designed together.', 'fullkit') + ['design' => $look('tribalKitModel')],
             $tile('Team tee', 'Soft tee for the pits.', 'tee'),
             $tile('Hoodie', 'Warm hoodie between motos.', 'hoodie', 'team-hoodie'),
@@ -783,7 +783,7 @@ $sports = [
             $tile('Sweatshirt', 'Crew-neck sweatshirt for the sideline.', 'hoodie', 'team-hoodie') + ['design' => $look('sweatshirt')],
             $tile('Varsity jacket', 'Letterman jacket for the club.', 'varsity'),
             $tile('Track jacket', 'Full-zip jacket for travel.', 'trackjacket'),
-            $tile('Puffer vest', 'Quilted puffer vest for travel.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('pufferVest')],
+            $tile('Puffer vest', 'Quilted puffer vest for travel.', 'trackjacket', 'puffer-vest') + ['design' => $look('pufferVest')],
             $tile('Club cap', 'Cap with your club crest.', 'cap'),
         ]],
     ['id' => 'school-leavers', 'name' => 'School Leavers', 'description' => 'Your year, your names, one jersey.', 'group' => 'apparel',
@@ -803,8 +803,8 @@ $sports = [
         'prompt' => 'jackets: a varsity letterman jacket, a quilted hooded puffer jacket and a puffer vest with the club crest', 'tiles' => [
             $tile('Varsity jacket', 'Letterman jacket for the club.', 'varsity'),
             $tile('Hooded varsity jacket', 'Letterman jacket with a hood.', 'varsity') + ['design' => $look('varsityHoodie')],
-            $tile('Puffer jacket', 'Quilted hooded down jacket for cold days.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('pufferJacket')],
-            $tile('Puffer vest', 'Quilted puffer vest for cold days.', 'trackjacket', 'waterproof-jacket') + ['design' => $look('pufferVest')],
+            $tile('Puffer jacket', 'Quilted hooded down jacket for cold days.', 'trackjacket', 'puffer-jacket') + ['design' => $look('pufferJacket')],
+            $tile('Puffer vest', 'Quilted puffer vest for cold days.', 'trackjacket', 'puffer-vest') + ['design' => $look('pufferVest')],
         ]],
 ];
 

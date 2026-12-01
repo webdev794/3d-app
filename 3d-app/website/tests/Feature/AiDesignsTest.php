@@ -160,7 +160,7 @@ class AiDesignsTest extends TestCase
         $directions = $this->postJson('/api/v1/ai/designs', $brief)->assertOk()->json('data.directions');
 
         // The planner is told to vary body colour, layout and boldness, with the dark body for the brief's design only.
-        Http::assertSent(fn (Request $r) => str_contains($json = json_encode($r->data()), 'alternative A has a different main body colour')
+        Http::assertSent(fn (Request $r) => str_contains($json = json_encode($r->data()), 'does alternative A take a different main body colour')
             && str_contains($json, 'alternative B has a different layout: bold panels, a diagonal sash, hoops or stripes')
             && str_contains($json, 'alternative C is clearly bolder or clearly more minimal')
             && str_contains($json, 'applies to the brief\'s design only')

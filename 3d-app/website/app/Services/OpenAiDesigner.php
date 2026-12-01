@@ -59,20 +59,22 @@ class OpenAiDesigner
     public const BRAND_RULES = 'Logos: the club\'s symbol goes on the chest at a normal crest size (about a hand\'s width, on the left chest or centred high on the chest), unless the brief or the client\'s own design places it differently: '
         .'the client\'s own logo when one is attached, otherwise a simple original crest (a shield or roundel in the kit colours, with the team\'s initials when there is a team name). '
         .'Never put a large 3DEEZI logo, the 3DEEZI emblem or the words "AI SPORTSWEAR DESIGNER" on the chest or anywhere on the front. '
-        .'3DEEZI appears only as a small 3DEEZI word mark at the top of the back, just under the collar, and nowhere else on the garment.';
+        .'3DEEZI appears only as a small 3DEEZI word mark at the top of the back, just under the collar, and nowhere else on the garment; '
+        .'when the client attached their own complete garment design or artwork, add NO 3DEEZI word mark, emblem or other mark of ours at all (client 1201).';
 
     /**
      * The three alternatives look clearly different (client 2026-10-21: the BLITZ options were all dark blue with
      * similar layouts), each keeping the client's logo exactly. The dark body preference is for the brief's design only.
      */
     public const VARIETY_RULES = 'The 3 alternatives must look clearly different from the brief\'s design and from each other, while every one keeps the client\'s logo exactly as supplied: '
-        .'alternative A has a different main body colour: the logo\'s secondary colour, or white or a light colour; '
+        .'GARMENT COLOUR (client 1201): when the brief or an attached garment design or artwork gives the garment\'s colour (for example a black tee), every alternative keeps exactly that garment colour and varies only the layout, graphics and details; '
+        .'only when neither gives a garment colour does alternative A take a different main body colour (the logo\'s secondary colour, or white or a light colour); '
         .'alternative B has a different layout: bold panels, a diagonal sash, hoops or stripes instead of all-over graphics; '
         .'alternative C is clearly bolder or clearly more minimal than the others. '
-        .'No two designs share the same body colour and layout. The dark body preference in the colour rules applies to the brief\'s design only, not to the alternatives.';
+        .'No two designs share the same layout. The dark body preference in the colour rules applies to the brief\'s design only, not to the alternatives.';
 
     /** Colours for a direction that sets its own body colour (an alternative): no dark body preference. */
-    public const DIRECTION_COLOUR_RULES = 'Colours: from the client\'s logo or the brief, never from skin tones or tiny logo details, with the body colour the creative direction sets. '
+    public const DIRECTION_COLOUR_RULES = 'Colours: from the client\'s logo or the brief, never from skin tones or tiny logo details, with the body colour the creative direction sets, unless the brief or the client\'s attached garment design or artwork gives the garment\'s colour: then exactly that garment colour, always (client 1201). '
         .'The lettering on the back contrasts clearly with the body, with an outline in the accent colour.';
 
     /** Layouts an alternative can take; anything but all-over graphics replaces the "no flat panels" rule. */
@@ -148,7 +150,78 @@ class OpenAiDesigner
         // Teamwear when the brief names it, or when it names nothing casual (a plain sport brief keeps the jersey style).
         $teamwear = $teamWords || ! ($casualGarment || $casualFabric || $plain || in_array($presentation, ['hanger', 'flat lay', 'folded'], true));
 
-        return compact('garment', 'fabric', 'fit', 'presentation', 'background', 'plain', 'numbers', 'teamwear');
+        $textWords = self::wordsAsText($brief);
+        $fontWords = (bool) preg_match('/'.self::FONT_PATTERN.'/u', $b);
+
+        return compact('garment', 'fabric', 'fit', 'presentation', 'background', 'plain', 'numbers', 'teamwear', 'textWords', 'fontWords');
+    }
+
+    /** Brief words about fonts or lettering (client 1 Dec: "mantis ... in cool fonts" meant the brand word MANTIS, not the insect). */
+    public const FONT_PATTERN = '\b(fonts?|typefaces?|typography|letter(ing|s|ed)?|lettered|written|spelled|spelt|word ?marks?|words?|text|script|calligraph\w*|graffiti)\b';
+
+    /**
+     * The words to print as text (mirrors the app's BriefIntent.wordsAsText): quoted words, words named as a
+     * word/text/name/brand, ALL-CAPS words and, with font words in the brief, the subject right after "with"/"saying".
+     *
+     * @return array<int, string>
+     */
+    public static function wordsAsText(string $brief): array
+    {
+        $found = [];
+        $add = function (string $w) use (&$found): void {
+            $t = trim($w);
+            if ($t === '' || mb_strlen($t) > 40) {
+                return;
+            }
+            foreach ($found as $f) {
+                if (mb_strtolower($f) === mb_strtolower($t)) {
+                    return;
+                }
+            }
+            $found[] = $t;
+        };
+        $skip = ['a', 'an', 'the', 'my', 'our', 'small', 'big', 'large', 'little', 'bold', 'cool', 'nice', 'front', 'back', 'chest', 'sleeve',
+            'sleeves', 'and', 'on', 'in', 'of', 'logo', 'logos', 'text', 'word', 'words', 'font', 'fonts', 'name', 'brand', 'it', 'is', 'not', 'no',
+            'make', 'black', 'white', 'red', 'blue', 'green', 'gold', 'yellow', 'grey', 'gray', 'pink', 'purple', 'orange', 'navy', 'gym', 'team',
+            'club', 'tshirt', 't-shirt', 'shirt', 'tee', 'hoodie', 'jersey', 'polo', 'similar', 'to', 'design', 'print', 'printed', 'graphic', 'with',
+            'like', 'style', 'colour', 'color', 'cyan', 'teal', 'silver', 'neon', 'dark', 'light'];
+        $ok = fn (string $w): bool => ! in_array(mb_strtolower($w), $skip, true);
+        preg_match_all('/["“”‘’]([^"“”‘’]{1,40})["“”‘’]/u', $brief, $m);
+        foreach ($m[1] as $w) {
+            $add($w);
+        }
+        $fonts = (bool) preg_match('/'.self::FONT_PATTERN.'/iu', $brief);
+        preg_match_all('/\b(?:word|text|name|brand|wordmark|lettering|saying|says|reads|reading|spell(?:s|ing)?|written)\s+(?:of\s+|is\s+|as\s+)?([a-z0-9][\w&\-]*)/iu', $brief, $m);
+        foreach ($m[1] as $w) {
+            if ($ok($w)) {
+                $add($w);
+            }
+        }
+        preg_match_all('/\b([a-z0-9][\w&\-]*)\s+(text|word ?mark|lettering|word|letters|logo)\b/iu', $brief, $m, PREG_SET_ORDER);
+        foreach ($m as $x) {
+            if (mb_strtolower($x[2]) === 'logo' && ! $fonts) {
+                continue;
+            }
+            if ($ok($x[1])) {
+                $add($x[1]);
+            }
+        }
+        preg_match_all('/\b[A-Z][A-Z0-9&]{2,}\b/u', $brief, $m);
+        foreach ($m[0] as $w) {
+            if ($ok($w) && ! in_array($w, ['NOT', 'BUG', 'AND', 'THE', 'WORD', 'FONT', 'FONTS', 'TEXT', 'LOGO', 'NO', 'HD', 'AI', 'USA', 'UK'], true)) {
+                $add($w);
+            }
+        }
+        if ($fonts) {
+            preg_match_all('/\b(?:with|saying|says|featuring)\s+(?:a\s+|an\s+|the\s+|my\s+|our\s+)?([a-z0-9][\w&\-]*)/iu', $brief, $m);
+            foreach ($m[1] as $w) {
+                if ($ok($w)) {
+                    $add($w);
+                }
+            }
+        }
+
+        return $found;
     }
 
     /** Brief words, first match wins (mirrored in the app's lib/ai_service.dart BriefIntent). */
@@ -243,6 +316,14 @@ class OpenAiDesigner
         if (! $intent['teamwear']) {
             $rules[] = 'this is not a sports jersey: no sublimated sports graphics, no team name'.($intent['numbers'] ? '' : ', no player number').' and no stadium unless the brief asks';
         }
+        $words = $intent['textWords'] ?? [];
+        if ($words) {
+            $one = count($words) === 1;
+            $list = implode(', ', array_map(fn ($w) => '"'.($w === mb_strtolower($w) ? mb_strtoupper($w) : $w).'"', $words));
+            $rules[] = "TEXT, NOT PICTURES: {$list} ".($one ? 'is a word' : 'are words').' (a brand or name) to print as typographic lettering, spelled exactly letter for letter in the font style the brief asks for (a stylish, custom-looking typeface); never draw '.($one ? 'it' : 'them').' as an animal, insect, object or illustration in place of the lettering (a picture the brief asks for separately is still drawn)';
+        } elseif ($intent['fontWords'] ?? false) {
+            $rules[] = 'any word the brief asks to show in a font or as text is printed lettering spelled exactly, not an illustration of its meaning';
+        }
         $rules = array_values(array_filter($rules));
 
         return $rules ? 'The client\'s brief wins over every default: '.implode('; ', $rules).'.' : '';
@@ -256,7 +337,7 @@ class OpenAiDesigner
                 : 'Keep the design clean and wearable: a solid colour body with at most a tasteful print or small graphic that follows the brief, no all-over sublimated sports graphics. ')
             .($count ? 'Place the client\'s logo where the brief says, or small on the left chest. ' : 'No crest, team name or wordmark on the front unless the brief asks. ')
             .($intent['numbers'] ? 'Show the number the brief asks for. ' : 'No numbers anywhere. ')
-            .'3DEEZI appears only as a small 3DEEZI word mark printed inside the back neck or just under the back collar, and nowhere else.';
+            .'3DEEZI appears only as a small 3DEEZI word mark printed inside the back neck or just under the back collar, and nowhere else; none at all when the client attached their own complete garment design or artwork (client 1201).';
     }
 
     /** What the sport's kits carry on the back (and, with playing positions, on the front), for every planning and image prompt. */
@@ -643,6 +724,7 @@ class OpenAiDesigner
                     : 'Presentation: unless the brief asks for a different layout, angle or background, make one landscape image of premium commercial product photography: '
                         .($fullKit ? 'the front set (the top with its shorts below it) on the left and the back set on the right, side by side, ' : 'the front view on the left and the back view on the right, side by side, ')
                         .'both complete, fully visible and not overlapping, '.$holder.', '))
+            .($view === 'front' ? '' : 'show each side (front and back) as large as the frame allows, edge to edge with only a slim margin, so every print, logo and line of text is big, crisp and sharp (client 1201). ')
             .self::sceneText($scene, $sceneImage, $count, $intent)
             .($team ? 'Photorealistic fabric: fine knit and mesh texture, natural folds, flatlock stitching, a crisp vivid sublimated print. '
                 : 'Photorealistic fabric: '.($intent['fabric'] ?: 'the garment\'s').' texture, natural folds and drape, clean stitching, true to the fit. ')
@@ -652,7 +734,9 @@ class OpenAiDesigner
                 .'If one of them shows a complete garment design, make the garment exactly that design: the same colours, pattern, panels, collar, trims, logos, text and numbers, front and back as shown; '
                 .'do not redesign or simplify it, just turn it into a real 3D garment presented as the brief asks. '
                 .'Reproduce any logos faithfully (the same artwork, colours and lettering) and place them where the brief says, where the design shows them, or in sensible positions (the main logo on the chest at a normal crest size). '
-                .'The last attached image is the 3DEEZI word mark: use it only small at the top of the back, just under the collar, and nowhere else; leave it out when the client\'s design carries its own brand.'
+                .'Keep the garment colour that design shows (or the brief gives) on this design, whatever the creative direction says. '
+                .'The last attached image is the 3DEEZI word mark: use it only small at the top of the back, just under the collar, and nowhere else; '
+                .'when one of the client\'s images is a complete garment design or full artwork, do NOT use the 3DEEZI word mark or any other mark of ours anywhere (client 1201).'
             : 'The attached image is the 3DEEZI word mark: use it only small at the top of the back, just under the collar, and nowhere else; do NOT put 3DEEZI on the chest or anywhere on the front. '
                 .'If the brief gives any wordmark, team, club or brand name, use exactly that text where the brief says. '
                 .($team ? 'With no client logo, the chest carries a simple original crest at a normal crest size.' : 'With no client logo and no text in the brief, the front stays clean.');
@@ -719,7 +803,7 @@ class OpenAiDesigner
         $intent = self::briefIntent($brief);
         $text = "Sport: {$sport}\nGarment: {$garment}\nClient brief: {$brief}\n".self::intentRules($intent, $garment)."\n"
             .($count ? "{$count} image(s) from the client are attached: logos, references or their own finished design.\n" : "No images are attached.\n")
-            .(! $intent['teamwear'] ? 'This brief is not teamwear: every design keeps the brief\'s garment, fabric, fit, presentation and background, and varies only the colourway, a small print or detail and the styling; '
+            .(! $intent['teamwear'] ? 'This brief is not teamwear: every design keeps the brief\'s garment, fabric, fit, presentation and background, and varies only the colourway (never when the brief or the client\'s attached design or artwork gives the garment colour: then every design keeps that colour, client 1201), a small print or detail and the styling; '
                 .'ignore the sportswear defaults below wherever they differ from the brief (no sublimated sports graphics, team names, numbers or stadium unless asked; for layout use "minimal"). ' : '')
             .'You are the art director of a top custom sublimation sportswear brand. The designer is already rendering the brief exactly as written; '
             .'give its editable 3D kit spec in `brief`. Then write exactly 3 clearly different alternative design directions in `directions`, '
@@ -828,7 +912,8 @@ class OpenAiDesigner
     public static function sceneText(string $scene, bool $sceneImage, int $count, ?array $intent = null): string
     {
         return match (true) {
-            $scene === 'stadium' => 'in a dramatic dark setting: a night stadium with floodlights, haze tinted in the kit\'s main colour, a glossy reflective floor and rim lighting (this setting wins over any other presentation note). ',
+            // Auto is always the stadium look now (client 1201: Auto gave a plain white studio); Studio only when picked.
+            $scene === 'stadium' || $scene === 'auto' => 'in a dramatic dark setting: a night stadium with floodlights, haze tinted in the kit\'s main colour, a glossy reflective floor and rim lighting (this setting wins over any other presentation note). ',
             $scene === 'studio' => 'in a clean premium photo studio: a seamless light-grey backdrop, soft even studio lighting and a soft floor shadow (this setting wins over any other presentation note). ',
             $scene === 'custom' && $sceneImage => 'in front of the background shown in attached image '.($count + 1).' (the client\'s background photo, used only as the scene behind the garments, matched in light and perspective; this setting wins over any other presentation note). ',
             // Auto: from the brief (a hanger: a clean wall or studio, not a stadium).

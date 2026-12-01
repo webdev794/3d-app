@@ -957,7 +957,7 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
             {SCENES.map(c => <button key={c.id} type="button" role="radio" aria-checked={scene === c.id} className={`aid-scene-chip${scene === c.id ? ' is-on' : ''}`}
               onClick={() => { setScene(c.id); setScenePanel(c.id === 'custom' || (c.id !== madeScene && options.some(o => o.image))); }}>{c.label}{c.id === 'custom' && <ChevronDown size={14} />}</button>)}
           </div>
-          <span className="aid-scene-note">{scene === 'auto' ? 'Auto: picked from your brief' : scene === 'studio' ? 'Clean studio backdrop' : scene === 'stadium' ? 'Night stadium, floodlights' : sceneFile ? `Your picture: ${sceneFile.name}` : 'Upload your own background'}</span>
+          <span className="aid-scene-note">{scene === 'auto' ? 'Auto: night stadium, floodlights' : scene === 'studio' ? 'Clean studio backdrop' : scene === 'stadium' ? 'Night stadium, floodlights' : sceneFile ? `Your picture: ${sceneFile.name}` : 'Upload your own background'}</span>
           {scenePanel && <div className="aid-scene-panel" role="dialog" aria-label="Background">
             <div className="aid-scene-panel-head"><b>Background</b><button type="button" className="aid-scene-x" onClick={() => setScenePanel(false)} aria-label="Close"><X size={16} /></button></div>
             <div className="aid-scene-tiles">
@@ -1034,7 +1034,7 @@ type ArtworkKind = 'flat' | 'layout' | 'front' | 'allover' | 'garment';
  */
 const flatGarments = ['jersey', 'tee', 'polo', 'pocketpolo', 'nfljersey', 'shooting-shirt', 'singlet', 'netball-dress'];
 /** An artwork file read on the page: the file to keep (AI files as PDF), its type, and a preview picture. */
-type ArtworkFile = { file: File; type: string; name: string; preview: string; wide: boolean; look: ArtworkLook; flat: boolean; panels: number };
+type ArtworkFile = { file: File; type: string; name: string; preview: string; view?: string; wide: boolean; look: ArtworkLook; flat: boolean; panels: number };
 /** What a picture looks like: a photo or mockup (an opaque background, many colours), and its main colour (not its background). */
 type ArtworkLook = { photo: boolean; main: string };
 const plainLook: ArtworkLook = { photo: false, main: '#0b1016' };
@@ -1308,7 +1308,9 @@ export function ConvertPage({ catalog, draft, onChange, requireAuth, onStudio, o
       const wide = (img.naturalWidth || 1) / Math.max(1, img.naturalHeight || 1) > 1.4;
       const look = await artworkLook(preview).catch(() => plainLook);
       const { flat, panels } = await flatGarment(preview).catch(() => ({ flat: false, panels: 2 }));
-      setArt({ file: kept, type, name, preview, wide, look, flat, panels });
+      // A sharper picture for the big preview box (client 1201); the 1200 px one stays for the checks above.
+      const view = type === 'application/pdf' ? await artworkPicture({ file: kept, type }, 2400).catch(() => undefined) : undefined;
+      setArt({ file: kept, type, name, preview, view, wide, look, flat, panels });
       // A photo or mockup of a garment (a background, many colours) is read by the AI; a flat garment (its front, or
       // front and back side by side) goes on the 3D model as drawn (CLIENT598); another wide sheet is most likely a
       // print layout (panels side by side); anything else a single design or logo.
@@ -1463,7 +1465,6 @@ export function ConvertPage({ catalog, draft, onChange, requireAuth, onStudio, o
   };
   const modelName = (g: string) => catalog?.garments.find(c => c.id === g)?.name ?? garmentLabels[g] ?? g;
 
-  if (busy) return <Loader title="Making the AI preview…" subtitle="Reading colours, patterns and lettering from your artwork." steps={['Reading the artwork', 'Finding colours', 'Matching pattern and lettering']} seconds={18} />;
   const kinds: { id: ArtworkKind; label: string; hint: string }[] = [
     ...(isAi ? [{ id: 'garment' as const, label: 'Picture of a garment (mockup / photo)', hint: accessory ? 'A mock-up or artwork sheet of the cap or accessory (front, back, sides). AI reads its colours and logos and puts each logo on its place on the 3D model. Uses AI (a small fee per picture).' : 'A mock-up or photo of the garment, front and back. AI redraws it flat and puts it on the 3D kit, sides, crest and number included. Uses AI (a small fee per picture).' }] : []),
     ...(canFlat ? [{ id: 'flat' as const, label: 'Flat garment (front and back)', hint: 'Your garment drawn or laid flat: its front, or front and back side by side. It goes on the 3D model as it is: the front on the front, the back on the back.' }] : []),
@@ -1475,8 +1476,12 @@ export function ConvertPage({ catalog, draft, onChange, requireAuth, onStudio, o
     <div className="page-heading"><span className="eyebrow"><ImageUp size={14} /> ARTWORK TO 3D</span><h1>Your artwork. <span>On the real 3D kit.</span></h1><p>Upload your vector artwork or picture and it goes straight onto the 3D garment as its print, ready to edit, save and order.</p></div>
     <div className="convert-layout">
       <div className="convert-image"><button className={`convert-drop glow-panel ${art ? 'has-image' : ''}`} onClick={() => input.current?.click()} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void read(f); }}>
-        {art ? <img src={art.preview} alt="Your artwork" /> : <><ImageUp size={34} /><strong>Drop your artwork or click to upload</strong><span>PDF, SVG, AI · PNG, JPG or WEBP · up to 30 MB</span></>}
+        {art ? <img src={art.view ?? art.preview} alt="Your artwork" /> : <><ImageUp size={34} /><strong>Drop your artwork or click to upload</strong><span>PDF, SVG, AI · PNG, JPG or WEBP · up to 30 MB</span></>}
       </button>
+      {/* The 3DEEZI loading sign over the preview while the AI works (client 1201). */}
+      {(busy || placing) && <div className="convert-loading">{busy
+        ? <Loader overlay={false} title="Making the AI preview…" subtitle="Reading colours, patterns and lettering from your artwork." steps={['Reading the artwork', 'Finding colours', 'Matching pattern and lettering']} seconds={18} />
+        : <Loader overlay={false} title="Putting it on the 3D kit…" subtitle="Placing your artwork on the 3D garment." steps={['Reading the artwork', 'Placing it on the garment', 'Opening the 3D Studio']} seconds={kind === 'garment' ? 30 : 8} />}</div>}
       {art && <p className="field-hint">{art.name}{art.type === 'application/pdf' || art.type === 'image/svg+xml' ? ' · vector, printed sharp' : ''}</p>}</div>
       <input ref={input} type="file" hidden accept=".pdf,.svg,.ai,.eps,.png,.jpg,.jpeg,.webp,application/pdf,image/svg+xml,application/postscript,image/png,image/jpeg,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) void read(f); e.target.value = ''; }} />
       <div className="convert-side glow-panel">
@@ -1515,8 +1520,8 @@ export function ConvertPage({ catalog, draft, onChange, requireAuth, onStudio, o
           {kind === 'layout' && <p className="field-hint">The Studio shows each panel it found: check it is the front, back or a sleeve, then put it on.</p>}
           {kind === 'flat' && <p className="field-hint">The Studio shows the front and back it found: check which is which, then put it on.</p>}
           {error && <p className="error-message" role="alert">{error}</p>}
-          <button className="button button-gradient full-width" disabled={!art || placing || missingName} onClick={() => requireAuth(() => void toStudio())}>{placing ? <LoaderCircle className="spin" size={18} /> : <Box size={18} />} PUT IT ON THE 3D KIT</button>
-          {art && isAi && <button className="button button-outline full-width" disabled={placing} onClick={() => requireAuth(() => void convert())}><WandSparkles size={16} /> AI preview picture</button>}</>}
+          <button className="button button-gradient full-width" disabled={!art || placing || busy || missingName} onClick={() => requireAuth(() => void toStudio())}>{placing ? <LoaderCircle className="spin" size={18} /> : <Box size={18} />} PUT IT ON THE 3D KIT</button>
+          {art && isAi && <button className="button button-outline full-width" disabled={placing || busy} onClick={() => requireAuth(() => void convert())}><WandSparkles size={16} /> AI preview picture</button>}</>}
       </div>
     </div>
   </div>;

@@ -6,7 +6,11 @@
 // not the triangles. Painting composes distance fields: every stroke, line and outline is a smooth shape on the cloth.
 // Area numbers: 0 the body (the cloth's print), k the k-th of partKeys.
 
-export const MAXD = 51; // mm: the furthest a stored distance reaches (128 +- 127 * 0.4)
+// (1 Dec, user: straight edges across big triangles) distances are kept out to 300 mm; the stored byte reaches 51 mm
+// (128 +- 127 * 0.4), so a triangle the edge crosses stores its corners scaled into that range (the edge, where the
+// value crosses 0, does not move when all three corners are scaled alike; the viewer needs no change).
+export const MAXD = 300; // mm: how far an edge's distance is followed
+const ENC = 50; // mm: the furthest a stored byte reaches
 const b64 = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
 export const toB64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const qd = (mm) => Math.max(1, Math.min(255, Math.round(128 + mm / 0.4)));
@@ -151,7 +155,12 @@ export class AreaMap {
       const own = this.rawTri.get(t);
       if (untouched && this.raw) { if (own) tri.push(t & 255, (t >> 8) & 255, t >> 16, ...own); continue; }
       const p = c.map((v) => [piece[v * 3], piece[v * 3 + 1]]);
-      if (p.every((q) => q[0] === p[0][0] && q[1] === p[0][1]) && !own) continue;
+      // (one line for all three corners: the shared corner values do, unless the edge crosses a triangle whose corners lie
+      //  beyond the stored range: then its own scaled copy, so the edge stays where it is)
+      if (p.every((q) => q[0] === p[0][0] && q[1] === p[0][1]) && !own) {
+        if (p[0][0] === p[0][1]) continue;
+        const d = c.map((v) => canon(v)[2]); if (!(Math.max(...d.map(Math.abs)) > ENC * 0.95 && Math.min(...d) < 0 && Math.max(...d) > 0)) continue;
+      }
       // the line of the corner nearest a real line; every corner's distance from that line
       let best = c[0], bd = Infinity;
       for (const v of c) { const d = this.sh[v] === this.ot[v] ? MAXD + 1 : this.ds[v]; if (d < bd) { bd = d; best = v; } }
@@ -167,7 +176,8 @@ export class AreaMap {
         if (A === B) return MAXD;
         return this.ot[v] === A ? 2 : this.ot[v] === B ? -2 : 2;
       };
-      tri.push(t & 255, (t >> 8) & 255, t >> 16, A, B, ...c.map((v) => qd(dist(v))));
+      const dv = c.map(dist), big = Math.max(...dv.map(Math.abs)), k = big > ENC ? ENC / big : 1;
+      tri.push(t & 255, (t >> 8) & 255, t >> 16, A, B, ...dv.map((d) => qd(d * k)));
     }
     let triPart = null;
     if (this.lipTri && this.lipTri.some(Boolean)) triPart = toB64(this.lipTri);
