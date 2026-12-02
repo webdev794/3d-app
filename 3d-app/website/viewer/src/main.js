@@ -933,7 +933,7 @@ function buildKit(kind) {
     // (A model with its parts per triangle: the painter paints none of the made garment's trims and gives the parts' colours.)
     // (A collar style laid on the model: its own collar (and a V's cloth) not drawn: addRelief.)
     const mcData = partKind === 'jersey' && mCollar && tripo?.data?.neckRing ? tripo.data : null;
-    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}) };
+    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}) };
     // (A model split into its pieces: its shape, for each part's own look inside its own pieces, PATTERNDND-5 piecepaint.js.)
     if (tripo?.pieces) painter.pieceGeometry = tripo.geometry;
     if (tripo?.geometry?.getAttribute('inner')) painter.innerPlain = true;
@@ -1002,9 +1002,15 @@ function buildKit(kind) {
     // (A collar style on the model (RUGBYJ 2026-11-19): its own collar not drawn from inside either: the collar's inner layer
     // is wound inward, so that layer's outer face is drawn by this material.)
     const mcIn = painter.model?.pieces && painter.model.collarHide ? painter.model.collarHide : null;
-    if (insideLip || mcIn) {
-      inside.customProgramCacheKey = () => `inside-lips${insideLip}${mcIn ? `-mc${mcIn.keys.join('_')}${mcIn.v ? `v${mcIn.v.apexY.toFixed(4)}_${mcIn.v.slope.toFixed(4)}` : ''}` : ''}`;
+    // (A model whose inner cloth layer crosses out through its outer cloth in places (data `insideBehind`, metres, FIXER5
+    // 2026-12-02, item 141: the RU jersey's dot on the back of the right sleeve): its inside drawn that far further back along
+    // each view ray (depth only, nothing moves on screen), so the outer cloth wins where the two layers touch or cross.)
+    const inBehind = +(painter.model?.insideBehind ?? 0);
+    if (insideLip || mcIn || inBehind) {
+      inside.customProgramCacheKey = () => `inside-lips${insideLip}${mcIn ? `-mc${mcIn.keys.join('_')}${mcIn.v ? `v${mcIn.v.apexY.toFixed(4)}_${mcIn.v.slope.toFixed(4)}` : ''}` : ''}${inBehind ? `-behind${inBehind.toFixed(4)}` : ''}`;
       inside.onBeforeCompile = (shader) => {
+        if (inBehind) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+	gl_Position = projectionMatrix * vec4( mvPosition.xyz + normalize( mvPosition.xyz ) * ${inBehind.toFixed(4)}, 1.0 );`);
         if (insideLip) {
           shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float partKey;\nvarying float vPartKey;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPartKey = partKey;');
           shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPartKey;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n\tif ( abs( vPartKey - ${insideLip}.0 ) < 0.5 ) discard;`);

@@ -1406,21 +1406,7 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
         'sides': {'colour': '#fff21a'},
       },
       'zoneColors': {'scJersey': '#fff21a'},
-      'layers': <Map<String, dynamic>>[
-        {
-          'type': 'shape',
-          'id': 'tile-tag',
-          'name': 'Hem tag',
-          'part': 'top',
-          'side': 'front',
-          'x': 0.1,
-          'y': 0.11,
-          'shape': 'rectangle',
-          'w': 0.018,
-          'h': 0.028,
-          'colorFrom': 'secondary',
-        },
-      ],
+      // (FIXER5 2 Dec, user: no yellow tag square low on the front: the 'Hem tag' layer removed.)
     },
     'netballDress': {
       // (Netball has no player numbers: client 2026-10-26.)

@@ -320,8 +320,8 @@ $look = function (string $name, array $extra = []): array {
         // white number on the back with our 3DEEZI wordmark as the line above it and our "3" mark above that (viewer
         // texture.js brandBack), our "3" and wordmark on the front in the usual places; set so the stage renders them as the
         // card's. Nothing from the picture.)
-        'scJersey' => ['main' => '#33496a', 'secondary' => '#fff21a', 'accent' => '#ffffff', 'patternColor' => '#fff21a', 'parts' => ['sides' => ['colour' => '#fff21a']], 'zoneColors' => ['scJersey' => '#fff21a'],
-            'layers' => [['type' => 'shape', 'id' => 'tile-tag', 'name' => 'Hem tag', 'part' => 'top', 'side' => 'front', 'x' => 0.1, 'y' => 0.11, 'shape' => 'rectangle', 'w' => 0.018, 'h' => 0.028, 'colorFrom' => 'secondary']]],
+        'scJersey' => ['main' => '#33496a', 'secondary' => '#fff21a', 'accent' => '#ffffff', 'patternColor' => '#fff21a', 'parts' => ['sides' => ['colour' => '#fff21a']], 'zoneColors' => ['scJersey' => '#fff21a']],
+            // (FIXER5 2 Dec, user: no yellow tag square low on the front: the 'Hem tag' layer removed.)
         'netballDress' => ['number' => '', 'main' => '#30508a', 'secondary' => '#2295dc', 'accent' => '#00d0ff', 'pattern' => 'None', 'patternColor' => '#2295dc',
             'zoneColors' => ['body' => '#30508a', 'panels' => '#2295dc', 'yoke' => '#30508a', 'binding' => '#2295dc']],
     ];
