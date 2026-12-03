@@ -1,5 +1,5 @@
 {
-  "about": "Raglan long-sleeve tee (raglan-longsleeve-textured.glb, RUGBYV 2026-11-20): coloured from the same garment split into parts by Tripo (raglan-longsleeve-parts.glb): body and hem band the print; each raglan sleeve from the neck band to the cuff, cuff included, its Left (+x) / Right (-x) sleeve part (Tripo gives both sleeves as one part, split at the middle); the round neck band the Collar colour, one even width from the neck's fold; linings as the cloth behind them. (Even-width collar off: with it the sleeve tops stopped short of the neck band in a ragged print strip; speck 40 / island 150 take in collar flecks.)",
+  "about": "Raglan long-sleeve tee (raglan-longsleeve-textured.glb, RUGBYV 2026-11-20): coloured from the same garment split into parts by Tripo (raglan-longsleeve-parts.glb): body and hem band the print; each raglan sleeve from the neck band to the cuff, cuff included, its Left (+x) / Right (-x) sleeve part (Tripo gives both sleeves as one part, split at the middle); the round neck band the Collar colour, one even width from the neck's fold; linings as the cloth behind them. (Even-width collar off: with it the sleeve tops stopped short of the neck band in a ragged print strip; speck 40 / island 150 take in collar flecks.) MODELQ8 2026-12-03 (item 171): data ownPiping: the made compression top's raglan piping print (texture.js, Secondary) no longer lands on the body by the front underarms.",
   "glbParts": {
     "glb": "../../../tripo/raglan-longsleeve-parts.glb",
     "keys": {
@@ -38,7 +38,9 @@
     "evenCollar": false,
     "looseBits": 200,
     "data": {
-      "insideCloth": true, "ownSleeves": true
+      "insideCloth": true,
+      "ownSleeves": true,
+      "ownPiping": true
     },
     "twoWayOut": true,
     "keysWhere": [
@@ -48,7 +50,13 @@
         "key": "part:leftSleeve"
       }
     ],
-    "collarMainLine": true, "collarAbove": { "depth": 0.05 }, "innerFree": ["collar"],
+    "collarMainLine": true,
+    "collarAbove": {
+      "depth": 0.05
+    },
+    "innerFree": [
+      "collar"
+    ],
     "shareDist": 0.1,
     "sleeveSteps": 40
   }

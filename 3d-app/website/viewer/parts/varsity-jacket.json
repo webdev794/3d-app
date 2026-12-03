@@ -63,7 +63,7 @@
       }
     },
     "armSplit": { "regions": ["sleeve"] },
-    "innerAbove": 0.4, "innerMaxX": 0.15, "innerRadial": 0.3, "strictCorners": true,
+    "innerAbove": 0.4, "innerMid": { "y": 0.2, "maxX": 0.035, "back": true }, "innerMaxX": 0.15, "innerRadial": 0.3, "strictCorners": true,
     "snapsFrom": {
       "part": "tripo_part_41",
       "oneRow": true

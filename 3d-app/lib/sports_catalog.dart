@@ -1077,6 +1077,8 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'parts': {
         'collar': {'colour': '#0b0d10'},
         'sides': {'colour': '#006fc4'},
+        'leftSleeve': {'colour': '#27282a'},
+        'rightSleeve': {'colour': '#27282a'},
       },
       'zoneColors': {'afJersey': '#ffffff', 'collarStripe': '#0096f0', 'badge': '#27282a'},
       'number': '86',
@@ -1100,8 +1102,8 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'patternColor': '#0096f0',
       'zoneColors': {'afJersey': '#ffffff', 'stripe': '#0090f0', 'vInsert': '#00c0f8'},
       // FX3: black side panels (the picture has none).
+      // (item 214, user 3 Dec: the V-neck band in the Secondary, the under-sleeves too, as the reference.)
       'parts': {
-        'collar': {'colour': '#27282a'},
         'sides': {'colour': '#27282a'},
       },
       'number': '86',
@@ -1287,7 +1289,7 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     'womenTee': {'secondary': '#27282a', 'patternColor': '#00688a', 'zoneColors': {'womenTee': '#27282a', 'labelDark': '#2e3034'}, 'marks': {'top_wordmark': {'y': 0.515, 'scale': 0.55}, 'top_crest': {'y': 0.578, 'scale': 0.75}}},
     'lsTee': {'main': '#f2c01e', 'secondary': '#f2c01e', 'accent': '#27282a', 'patternColor': '#27282a', 'pattern': 'None', 'number': '', 'zoneColors': {'lsTee': '#f2c01e', 'labelDark': '#2e3034', 'brandInk': '#27282a'}, 'marks': {'top_wordmark': {'y': 0.515, 'scale': 0.55}, 'top_crest': {'y': 0.578, 'scale': 0.75}}, 'layers': []},
     'longsleevePolo': {'main': '#14213d', 'secondary': '#ffffff', 'accent': '#00a0d8', 'patternColor': '#00a0d8', 'pattern': 'None', 'number': '', 'zoneColors': {'longsleevePolo': '#ffffff', 'collar': '#ffffff', 'rib': '#14213d'}, 'marks': {'top_wordmark': {'x': 0.09, 'y': 0.6, 'scale': 0.4}, 'top_crest': {'x': -0.09, 'y': 0.6, 'scale': 0.6}, 'top_number': {'hidden': true}, 'top_name': {'hidden': true}}, 'layers': []},
-    'sleevelessHoodie': {'main': '#161616', 'zoneColors': {'sleevelessHoodie': '#ffffff', 'stripe': '#00f6fe'}, 'marks': {'top_crest': {'x': 0, 'y': 0.565, 'scale': 0.85}, 'top_wordmark': {'x': 0, 'y': 0.5, 'scale': 0.6}}},
+    'sleevelessHoodie': {'main': '#161616', 'zoneColors': {'sleevelessHoodie': '#ffffff', 'stripe': '#00f6fe'}, 'marks': {'top_crest': {'x': 0, 'y': 0.5, 'scale': 0.85}, 'top_wordmark': {'x': 0, 'y': 0.435, 'scale': 0.6}}},
     'sweatshirt': {'main': '#161616', 'zoneColors': {'sweatshirt': '#ffffff', 'stripe': '#00f6fe'}, 'marks': {'top_crest': {'x': 0, 'y': 0.565, 'scale': 0.85}, 'top_wordmark': {'x': 0, 'y': 0.5, 'scale': 0.6}}},
     'zipHoodie': {'main': '#27282a', 'secondary': '#16b4f0', 'accent': '#16b4f0', 'patternColor': '#16b4f0', 'number': '', 'zoneColors': {}, 'marks': {}, 'layers': []},
     'womenFootballJersey': {'main': '#1f4fa8', 'secondary': '#ffffff', 'accent': '#ffffff', 'patternColor': '#ffffff', 'pattern': 'None', 'number': '9', 'zoneColors': {'womenFootballJersey': '#ffffff', 'rib': '#ffffff'}, 'marks': {'top_wordmark': {'x': 0.09, 'y': 0.6, 'scale': 0.45}, 'top_crest': {'x': -0.09, 'y': 0.6, 'scale': 0.7}, 'top_number': {'color': '#ffffff'}, 'top_name': {'hidden': true}}, 'layers': []},

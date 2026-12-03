@@ -465,6 +465,16 @@ function innerOf(M, pos, index) {
   return out;
 }
 
+// (A model's loose bits that show as a stray line (data `hideTri`: triangle ids, FIXER7 2026-12-03, item 173: the raglan
+// hoodie's ring of small separate strips lying just off the cloth at pocket height, a dark "thread" all round): not drawn,
+// each such triangle's corners all its first corner's (no area); the model's data stays as it is.)
+function hiddenOf(M) {
+  if (!M.data.hideTri || M.idx.length !== M.data.tris * 3) return M.idx;
+  const ids = new Uint32Array(bytes(M.data.hideTri)), out = M.idx.slice();
+  for (const t of ids) if (t * 3 + 2 < out.length) out[t * 3 + 1] = out[t * 3 + 2] = out[t * 3];
+  return out;
+}
+
 export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) {
   // (Only the dress's V is cut (DRESS_V). The basketball singlet keeps its model's own V whatever is chosen: a round
   // neck cannot be cut from it, its binding is a 2-2.5 cm slab filling its straps' tops: BBSINGLET 2026-11-13.)
@@ -547,7 +557,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // and the back half printed all on one, never smeared across the print), even with none of its own bands printed.)
   if (pieceData && !band) band = new Array(n).fill(0);
   const SW = M.data.swatch ?? BAND_SWATCH, spread = M.data.swatchSpread ?? 0;
-  let pos = M.pos, nor = M.nor, uvs = uv, cols = col, index = M.idx, insideGroup = null, partGroups = null;
+  let pos = M.pos, nor = M.nor, uvs = uv, cols = col, index = hiddenOf(M), insideGroup = null, partGroups = null, uvHalf = null, halfSel = null;
   if (band) {
     // Each point's print: its band's swatch, else its own place on the front or back half. Over the straps' tops (the top
     // 8 cm) the half is the one the cloth faces (its normal forward or back), so the shoulder line there is clean.
@@ -566,13 +576,20 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
       return [m ? 0.5 + (0.5 * (maxX - x)) / span : (0.5 * (x - minX)) / span, (y - minY) / span];
     };
     for (let i = 0; i < n; i++) uv.set(uvOf(i, mode[i]), i * 2);
+    // (RUGBYJ 2026-12-02, item 168: a model whose data gives `halfCut` ({ cut, minX, band }: the tennis/netball dress's strap
+    // tops, where its `halves` put a point on the front when z > cut): a triangle across that cut, all its corners there, is
+    // printed from both halves, the front's place as its uv and the back's as its uvHalf (attribute halfSel 1); the shader
+    // picks per pixel by z (main.js addRelief), so the front and back prints meet on one straight line, not the triangles' steps.)
+    const hc = M.data.halfCut && !PC && !triPart && !alt ? M.data.halfCut : null;
+    const inHc = (v) => M.pos[v * 3 + 1] > top - hc.band && Math.abs(M.pos[v * 3]) > hc.minX && !(M.side[v] & 2);
     // A triangle with corners printed differently: all its corners as most of them are (copies of the others), so none
     // smears across the atlas.
     // (`dropBand`: the model's own neck band left off (a fold-down or wing collar is sewn on at its foot instead: main.js).)
     // (A model's inside bands (its data's `inside`, else band 3) as modes.)
     const insideModes = new Set((M.data.inside ?? [3]).map((b) => b + 1));
-    const all = Array.from(M.idx), idx = dropBand ? all.filter((_, k) => ![0, 1, 2].some((j) => band[all[k - (k % 3) + j]] === 1)) : all;
+    const all = Array.from(index), idx = dropBand ? all.filter((_, k) => ![0, 1, 2].some((j) => band[all[k - (k % 3) + j]] === 1)) : all;
     const P = Array.from(M.pos), N = Array.from(M.nor), U = Array.from(uv), C = Array.from(col), copies = new Map();
+    const UH = hc ? Array.from(uv) : null, HS = hc ? new Array(n).fill(0) : null;
     // (Each triangle's print, for a model whose inside is its own plain material: below.)
     const triMode = new Int8Array(idx.length / 3);
     for (let t = 0; t < idx.length; t += 3) {
@@ -584,17 +601,19 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
       // (A band only where all three corners are on it: its edge on the cloth then never juts out in teeth. The inside's
       // plain colours (a converter's inside bands: `inside`, else band 3) count as cloth here: the binding's inside edge clean too.)
       const cloth = [...count].filter(([m]) => m < 2 || insideModes.has(m));
-      const want = (cloth.length ? cloth : [...count]).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0][0];
+      const hcT = !!hc && on.every((m) => m < 2) && tri.every(inHc);
+      const want = hcT ? 0 : (cloth.length ? cloth : [...count]).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0][0];
       triMode[t / 3] = want;
       for (let k = 0; k < 3; k++) {
         const v = tri[k];
-        if (mode[v] === want) continue;
-        const ck = `${v}:${want}`;
+        if (mode[v] === want && !hcT) continue;
+        const ck = `${v}:${want}${hcT ? 'h' : ''}`;
         if (!copies.has(ck)) {
           copies.set(ck, P.length / 3);
           P.push(M.pos[v * 3], M.pos[v * 3 + 1], M.pos[v * 3 + 2]);
           N.push(M.nor[v * 3], M.nor[v * 3 + 1], M.nor[v * 3 + 2]);
           U.push(...uvOf(v, want));
+          if (UH) { UH.push(...(hcT ? uvOf(v, 1) : uvOf(v, want))); HS.push(hcT ? 1 : 0); }
           if (UB) { UB.push(...uvBOf(v, want < 2 ? want : alt.sB[v] & 1)); SRC.push(v); }
           C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]);
           if (PC) PC.push(...pieceOf(v));
@@ -613,6 +632,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
       insideGroup = [clothTris.length, insideTris.length];
     }
     pos = Float32Array.from(P); nor = Float32Array.from(N); uvs = Float32Array.from(U); cols = Float32Array.from(C);
+    if (UH && HS.some(Boolean)) { uvHalf = Float32Array.from(UH); halfSel = Float32Array.from(HS); }
     index = pos.length / 3 > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx);
   }
   // (The parts in the cloth's own material (MODELQ3 2026-11-16: separate plain materials showed the cloth see-through on a
@@ -683,6 +703,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   geometry.setIndex(new THREE.BufferAttribute(index === M.idx ? M.idx.slice() : index, 1));
   if (insideGroup) { geometry.addGroup(0, insideGroup[0], 0); geometry.addGroup(insideGroup[0], insideGroup[1], 1); }
   if (partKey) geometry.setAttribute('partKey', new THREE.BufferAttribute(partKey, 1));
+  if (uvHalf && uvHalf.length === uvs.length && halfSel.length === pos.length / 3) { geometry.setAttribute('uvHalf', new THREE.BufferAttribute(uvHalf, 2)); geometry.setAttribute('halfSel', new THREE.BufferAttribute(halfSel, 1)); }
   if (PC && PC.length === (pos.length / 3) * 3) geometry.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from(PC), 3));
   // (Its cloth wound inward drawn plain, in the inside's colour: innerOf, main.js addRelief.)
   geometry.setAttribute('inner', new THREE.BufferAttribute(innerOf(M, pos, index), 1));

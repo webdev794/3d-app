@@ -1,5 +1,5 @@
 {
-  "about": "Long-sleeve tee (long-sleeve-t-textured.glb, MODELQ8 2026-11-25, item 176): from long-sleeve-t-parts.glb by viewer/tripo-glbparts.mjs: its hem band (part 4) one plain colour (the Hem band colour, else the Main), everything else the print (the neck band too: its parts are split unevenly). As a model with parts, none of the made compression top's seams are drawn on it (their lines fell ragged across this shape).",
+  "about": "Long-sleeve tee (long-sleeve-t-textured.glb, MODELQ8 2026-11-25, item 176): from long-sleeve-t-parts.glb by viewer/tripo-glbparts.mjs: its hem band (part 4) one plain colour (the Hem band colour, else the Main), everything else the print (the neck band too: its parts are split unevenly). As a model with parts, none of the made compression top's seams are drawn on it (their lines fell ragged across this shape). MODELQ8 2026-12-03 (item 176): data ownPiping (the made compression top's raglan piping and sleeve stripe prints, Secondary, no longer land on this set-in-sleeve tee); its neck band (parts 5 + 7) is the Collar colour as one even band (evenCollar, 9 mm) from the neck's fold.",
   "glbParts": {
     "glb": "../../../tripo/long-sleeve-t-parts.glb",
     "keys": {
@@ -8,9 +8,9 @@
       "tripo_part_2": null,
       "tripo_part_3": null,
       "tripo_part_4": "plain:zone:hemBand|main",
-      "tripo_part_5": null,
+      "tripo_part_5": "collar",
       "tripo_part_6": null,
-      "tripo_part_7": null,
+      "tripo_part_7": "collar",
       "tripo_part_8": null,
       "tripo_part_9": null,
       "tripo_part_10": null,
@@ -37,8 +37,11 @@
     "collarSigma": 0.015,
     "looseBits": 200,
     "data": {
-      "insideCloth": true
+      "insideCloth": true,
+      "ownPiping": true
     },
-    "twoWayOut": true
+    "twoWayOut": true,
+    "collar": "collar",
+    "evenCollar": true
   }
 }

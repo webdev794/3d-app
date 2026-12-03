@@ -302,6 +302,9 @@ function addRelief(target, painter) {
   // through a sleeve's opening): every triangle's inside face drawn by this print too, in its colour and lit as cloth (at
   // least as the light coming in through the opening), never the dark inside material; no edge light on inside faces.)
   const insideCloth = !!lipKey && !!painter.model?.insideCloth;
+  // (A model whose data asks for it (`partForward` { key, m }, FIXER5 2026-12-03, item 202: the polo's placket, with a body
+  // triangle a hair above it in one spot): that part drawn m metres nearer along each view ray (depth only).)
+  const partFwd = painter.model?.keys && painter.model?.partForward && Number.isFinite(+painter.model.partForward.key) && +painter.model.partForward.m > 0 ? { key: +painter.model.partForward.key, m: +painter.model.partForward.m } : null;
   // (A model with both print places by its sleeves' seams (tripomesh.js uvBody, RUGBYJ altUv): the body's fragments printed from
   // the body's place, the sleeves' from theirs: a straight seam under a design picture.)
   const altUv = pieced && !!painter.model?.altUv;
@@ -325,7 +328,11 @@ function addRelief(target, painter) {
   // showed the chest mark and patches): its inside faces plain in the inside's colour too, never the print seen from behind.)
   const backPlain = innerPlain && !!painter.model?.backPlain;
   if (innerPlain) target.userData.insidePlain ??= { value: new THREE.Color(0.5, 0.5, 0.5) };
-  target.customProgramCacheKey = () => (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (altUv ? '-altuv' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '');
+  // (RUGBYJ 2026-12-02, item 168: a model printed from both halves across a straight cut (tripomesh.js uvHalf / halfSel, data
+  // `halfCut`: the dress's strap tops): per pixel the back's place behind the cut (z < cut), the front's in front, one pixel
+  // antialiased.)
+  const halfCut = painter.halfCut && Number.isFinite(+painter.halfCut.cut) ? +painter.halfCut.cut : null;
+  target.customProgramCacheKey = () => (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (altUv ? '-altuv' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '');
   target.onBeforeCompile = (shader) => {
     if (innerPlain) {
       shader.uniforms.insidePlain = target.userData.insidePlain;
@@ -338,6 +345,7 @@ function addRelief(target, painter) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float partKey;\nvarying float vPartKey;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPartKey = partKey;');
+      if (partFwd) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n\tif ( abs( partKey - ${partFwd.key}.0 ) < 0.5 ) gl_Position = projectionMatrix * vec4( mvPosition.xyz - normalize( mvPosition.xyz ) * ${partFwd.m.toFixed(4)}, 1.0 );`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying float vPartKey;\nuniform vec4 partTint[ ${PART_TINTS} ];`)
         .replace('#include <color_fragment>', `#include <color_fragment>\n\tint partAt = int( vPartKey + 0.5 ) - 1;\n\tvec4 partOwn = partAt >= 0 ? partTint[ min( partAt, ${PART_TINTS - 1} ) ] : vec4( 0.0 );\n\tif ( partOwn.w > 0.5 ) diffuseColor.rgb = partOwn.rgb;`)
@@ -406,6 +414,18 @@ ${slab.plane ? `	float slabP = dot( vSlabPos, vec3( ${slab.plane.slice(0, 3).map
       const trims = bballTrimLight(painter.frame);
       Object.assign(shader.uniforms, trims.uniforms);
       shader.fragmentShader = `${trims.pars}\n${shader.fragmentShader.replace('#include <opaque_fragment>', `${trims.code}\n#include <opaque_fragment>`)}`;
+    }
+    // (RUGBYJ 2026-12-02, item 168: last, after every other change to the map and glow chunks, which add to their include lines)
+    if (halfCut != null) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 uvHalf;\nattribute float halfSel;\nvarying vec2 vUvHalf;\nvarying vec2 vUvHalfE;\nvarying float vHalfSel;\nvarying float vHalfZ;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvHalfSel = halfSel;\n\tvHalfZ = position.z;\n#ifdef USE_MAP\n\tvUvHalf = ( mapTransform * vec3( uvHalf, 1 ) ).xy;\n#endif\n#ifdef USE_EMISSIVEMAP\n\tvUvHalfE = ( emissiveMapTransform * vec3( uvHalf, 1 ) ).xy;\n#endif');
+      const cutF = halfCut.toFixed(5);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vUvHalf;\nvarying vec2 vUvHalfE;\nvarying float vHalfSel;\nvarying float vHalfZ;')
+        // (the print places switched by name before the chunks, so every later use (the glow, the relief, the fabric mask that
+        // render-quality.js adds after this) reads the same place; the nearer per pixel)
+        .replace('#include <map_fragment>', `\tfloat halfB = vHalfSel > 0.5 && vHalfZ < ${cutF} ? 1.0 : 0.0;\n#ifdef USE_MAP\n\tvec2 hcMapUv = halfB > 0.5 ? vUvHalf : vMapUv;\n#define vMapUv hcMapUv\n#endif\n#ifdef USE_EMISSIVEMAP\n\tvec2 hcEmUv = halfB > 0.5 ? vUvHalfE : vEmissiveMapUv;\n#define vEmissiveMapUv hcEmUv\n#endif\n#include <map_fragment>`);
     }
   };
 }
@@ -933,15 +953,26 @@ function buildKit(kind) {
     // (A model with its parts per triangle: the painter paints none of the made garment's trims and gives the parts' colours.)
     // (A collar style laid on the model: its own collar (and a V's cloth) not drawn: addRelief.)
     const mcData = partKind === 'jersey' && mCollar && tripo?.data?.neckRing ? tripo.data : null;
-    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}) };
+    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
     // (A model split into its pieces: its shape, for each part's own look inside its own pieces, PATTERNDND-5 piecepaint.js.)
     if (tripo?.pieces) painter.pieceGeometry = tripo.geometry;
     if (tripo?.geometry?.getAttribute('inner')) painter.innerPlain = true;
+    if (tripo?.geometry?.getAttribute('uvHalf') && tripo.data?.halfCut) painter.halfCut = tripo.data.halfCut;
     if (mcData && painter.model?.keys) painter.model.collarHide = { keys: [painter.model.keys.indexOf('collar'), painter.model.keys.findIndex((k) => k.startsWith('part:collarBand'))], v: modelCollarV(mcData, mCollar) };
     // (The Rugby League shorts' model: its own waistband, printed from the waist down the made rib's width: texture.js.)
     if (tripo && partKind === 'shorts' && !tripo.partKeys) painter.modelBand = (garment.points?.CF?.[1] ?? 0.35) - garment.rimWidth;
     // (The Rugby League socks on their model: their welt's seam lower, sockprint.js sockTailoring.)
     if (tripo && partKind === 'socks') painter.sockModel = true;
+    // (RUGBYJ 2026-12-03, item 197: the ready-made beanie model has no pom-pom: none of the made beanie's pom-pom print (its
+    // trim fill and yarn strands reached the model's crown as a dotted trim line and light strokes: beanieprint.js).)
+    if (tripo && partKind === 'beanie') painter.noPom = true;
+    // (RUGBYJ 2026-12-03, item 174: the track pants model: its front and back print halves meet along a line that zig-zags over
+    // its triangles near the side seam, so the side stripe's edge there showed big teeth: the stripe reaches over that line on
+    // both pieces (trackpants.js), its two edges each on one half.)
+    if (tripo && model === 'track-pants') painter.pantsModel = true;
+    // (RUGBYJ 2026-12-03, item 181: the netball bib model (Lacrosse pinnie, bibs): no default back name (texture.js): its back is open
+    // there, so only cut bits of it showed on the back neck strip.)
+    if (tripo && model === 'netball-bib') painter.bibModel = true;
     const shape = hq?.geometry ?? tripo?.geometry ?? garment.geometry;
     // (The dress's painter then follows the model's own seams and trims: netballdress.js useDressShape.)
     if (partKind === 'netball-dress') useDressShape(tripo?.layout ?? null);

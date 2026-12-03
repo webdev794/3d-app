@@ -75,7 +75,11 @@ export function paintTrackPants(painter, design, back, trim) {
   for (const dir of [-1, 1]) {
     g.beginPath();
     // (Mostly on the front piece, so it shows from the front as on the pictures.)
-    ys.forEach((y, i) => { const x = dir * (pantsSideX(y) - STRIPE[back ? 1 : 0]); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    // (The track pants model draws its stripe itself, as its own piece along the leg's side line (its data `piece`, RUGBYJ
+    // 2026-12-03, item 174): none printed on it.)
+    if (painter.pantsModel) break;
+    const reach = STRIPE;
+    ys.forEach((y, i) => { const x = dir * (pantsSideX(y) - reach[back ? 1 : 0]); i ? g.lineTo(x, y) : g.moveTo(x, y); });
     g.lineTo(dir * 0.75, ys.at(-1));
     g.lineTo(dir * 0.75, ys[0]);
     g.closePath();

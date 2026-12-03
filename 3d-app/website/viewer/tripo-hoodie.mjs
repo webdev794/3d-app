@@ -754,11 +754,13 @@ if (settings.innerOutside) {
 // `inner`, tripomesh.js innerOf, which then draws it in the inside's one plain colour) by the viewer's own facing test, and also
 // every point above this height whose rays find no way out (not `outside`): the neck's inside, its normals turned upward, which
 // the facing test missed; `innerMaxX`: only within that far from the middle (the arms hanging beside the body keep their
-// colour). `innerRadial`: there also every point whose normal turns in towards the body's upright middle (cosine below minus this):
+// colour). `innerMid` { y, maxX } (FIXER6 2026-11-30, item 207: the varsity's open front showed light cloth below 0.4): also
+// from that lower height within maxX of the middle (the front opening, not the pocket slits beside it); `back`: and all the back half's cloth there (the inside back seen
+// through the opening). `innerRadial`: there also every point whose normal turns in towards the body's upright middle (cosine below minus this):
 // the inside back seen up through the neck, which the rays find a way out of. Off unless set.)
 if (settings.innerAbove != null) {
   const nor = new Int8Array(new Uint8Array(Buffer.from(D.nor, 'base64')).buffer), sd = new Uint8Array(Buffer.from(D.side, 'base64')), inn = new Uint8Array(m.n); let k2 = 0, k3 = 0;
-  for (let i = 0; i < m.n; i++) { const v = A.weld[i], l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1, nz = nor[i * 3 + 2] / l; const facingIn = sd[i] & 1 ? nz > 0.5 : nz < -0.5; if (facingIn || (A.P[v * 3 + 1] > settings.innerAbove && Math.abs(A.P[v * 3]) < (settings.innerMaxX ?? 9) && !plainK.has(colourOf(v)) && (!outside[v] || (settings.innerRadial != null && (() => { const zc = (D.lo[2] + D.hi[2]) / 2, rx = A.P[v * 3], rz = A.P[v * 3 + 2] - zc, rl = Math.hypot(rx, rz) || 1, nn = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; return (nor[i * 3] * rx + nor[i * 3 + 2] * rz) / (rl * nn) < -settings.innerRadial; })())))) { inn[i] = 1; k2++; if (!facingIn) k3++; } }
+  for (let i = 0; i < m.n; i++) { const v = A.weld[i], l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1, nz = nor[i * 3 + 2] / l; const facingIn = sd[i] & 1 ? nz > 0.5 : nz < -0.5; if (facingIn || ((A.P[v * 3 + 1] > settings.innerAbove || (settings.innerMid && A.P[v * 3 + 1] > settings.innerMid.y && (Math.abs(A.P[v * 3]) < settings.innerMid.maxX || (settings.innerMid.back && A.P[v * 3 + 2] < (D.lo[2] + D.hi[2]) / 2)))) && Math.abs(A.P[v * 3]) < (settings.innerMaxX ?? 9) && !plainK.has(colourOf(v)) && (!outside[v] || (settings.innerRadial != null && (() => { const zc = (D.lo[2] + D.hi[2]) / 2, rx = A.P[v * 3], rz = A.P[v * 3 + 2] - zc, rl = Math.hypot(rx, rz) || 1, nn = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; return (nor[i * 3] * rx + nor[i * 3 + 2] * rz) / (rl * nn) < -settings.innerRadial; })())))) { inn[i] = 1; k2++; if (!facingIn) k3++; } }
   looseInner(inn);
   D.inner = Buffer.from(inn).toString('base64'); report.push(`inside points: ${k2} (${k3} above ${settings.innerAbove} with no way out)`);
 }

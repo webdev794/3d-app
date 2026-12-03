@@ -49,11 +49,11 @@ const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed
  */
 export function paintBeanie(painter, design, back, trim) {
   const g = painter.ctx;
-  const one = mode(design);
+  const one = mode(design), noPom = one || !!painter.noPom;
   const own = ['beanieCuff', 'beanieStripe', 'beaniePom'];
   painter.paintParts(design, back, { skip: own });
   for (const key of own) {
-    if ((back || one) && key === 'beaniePom') continue;
+    if ((back || noPom) && key === 'beaniePom') continue;
     const style = painter.partStyle(design, key);
     const fill = key === 'beanieStripe' || key === 'beaniePom' ? trim : null;
     if (!style && !fill) continue;
@@ -66,7 +66,7 @@ export function paintBeanie(painter, design, back, trim) {
   }
   painter.side(back);
   // The pom-pom's yarn: short strands of the body colour among the trim colour's, all over the ball.
-  if (!back && !one) {
+  if (!back && !noPom) {
     const yarn = painter.partStyle(design, 'beaniePom')?.own ?? design.main ?? '#111214';
     const rnd = seeded(7);
     g.save();

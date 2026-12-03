@@ -764,7 +764,13 @@ export class KitPainter {
       // (A tile's flat one-colour brand, design.zoneColors.brandInk: the Full kit picture's pale blue, FN6.)
       const flat = HEX.test(design.zoneColors?.brandInk ?? '') ? design.zoneColors.brandInk : null;
       const img = flat ? this.flatInk(this._brandWord, flat) : this._brandWord, w = Math.min(maxWidth, size * 4.2), h = (w * img.height) / img.width;
-      this.mark(design, name, def, (g) => { g.drawImage(img, -w / 2, -h / 2, w, h); return { w, h }; });
+      // (RUGBYJ 2026-12-03, item T4: on a light shirt the wordmark's white "3D" was almost lost: a soft dark shadow close
+      // round it there, so the white reads; the wordmark itself as finalized.)
+      const lum = (() => { const c = HEX.test(design.main ?? '') ? design.main : '#000000'; const v = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16) / 255); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; })();
+      this.mark(design, name, def, (g) => {
+        if (lum > 0.55 && !flat) { const m = g.getTransform(), px = Math.hypot(m.a, m.b); g.save(); g.shadowColor = 'rgba(10,20,40,0.85)'; g.shadowBlur = h * 0.07 * px; g.shadowOffsetX = h * 0.025 * px; g.shadowOffsetY = h * 0.04 * px; g.drawImage(img, -w / 2, -h / 2, w, h); g.drawImage(img, -w / 2, -h / 2, w, h); g.restore(); }
+        g.drawImage(img, -w / 2, -h / 2, w, h); return { w, h };
+      });
       return;
     }
     // A word's look (task 9.146: outline, shadow, 3D block, contour; arch, wave, bridge, slant; letter spacing).
@@ -2595,7 +2601,9 @@ export class KitPainter {
         this.markText(both, 'frontNumber', { side: 'front', x: 0, y: 0.38 }, String(design.number ?? '23'), 0.24, design.accent, 0.3, textOutline, NFL_FONT, NFL_SQUEEZE);
       }
     } else {
-      this.markText(design, 'name', { side: 'back', x: 0, y: 0.6 }, backName, 0.06, design.accent, 0.28, textOutline);
+      // (RUGBYJ 2026-12-03, item 181: the netball bib model (Lacrosse pinnie, bibs): its back is open at that height, so only
+      // cut bits of the name showed on its back neck strip: no name there unless the design places it itself.)
+      if (!this.bibModel || design.marks?.[`${this.partName}_name`]) this.markText(design, 'name', { side: 'back', x: 0, y: 0.6 }, backName, 0.06, design.accent, 0.28, textOutline);
       // (A model's own place for it when the look gives none (data numberAt: the netball bib's model, its open sides and
       // straps: RUGBYJ 2026-11-25, Lacrosse pinnie).)
       const numberAt = !design.marks?.[`${this.partName}_number`] ? this.model?.numberAt : null;
@@ -2649,7 +2657,9 @@ export class KitPainter {
       // (A chain of areas (MODELQ8 2026-11-27, the American football jersey's model: 'area:yoke|sleeves' its shoulder caps,
       // 'area:stripe|yoke|sleeves' its armhole stripe and sleeve ends): the first that is set; a name may also be a colour of
       // the look's own (design.zoneColors, the Practice jersey's 'stripe').)
-      const areaHex = (name) => { for (const a of name.split('|')) { const h = areaHex1(a) ?? (name.includes('|') && HEX.test(design.zoneColors?.[a] ?? '') ? design.zoneColors[a] : null); if (h) return h; } return null; };
+      // (MODELQ8 2026-12-03, item 214: 'secondary' in a chain = the Secondary colour: the American football jersey's under-sleeves
+      // 'area:leftSleeve|secondary': their own part colour, else the Sleeves area's solid colour, else the Secondary.)
+      const areaHex = (name) => { for (const a of name.split('|')) { if (a === 'secondary') return trimHex; const h = areaHex1(a) ?? (name.includes('|') && HEX.test(design.zoneColors?.[a] ?? '') ? design.zoneColors[a] : null); if (h) return h; } return null; };
       // (A chain of colours (HOODIE 2026-11-19, the pullover hoodie's model: 'plain:zone:rib|main' its rib bands,
       // 'zone:pocket|print' its pocket): the first set of 'zone:<name>' (that colour area), 'main', 'secondary', 'accent' or
       // '#rrggbb'; 'print' (or none set): the cloth's print shows there. 'plain:': one plain colour all over (main.js).)
