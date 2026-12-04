@@ -1,23 +1,58 @@
 {
-  "about": "Rugby Union > Jersey (rugby-vneck-jersey-textured.glb, RUGBYV 2026-11-18): coloured from the same garment split into 15 parts by Tripo (rugby-vneck-jersey-parts.glb) by viewer/tripo-glbparts.mjs: the front panel and the hem band the print (yellow Main); the back, side panels and shoulder yoke one piece in the Accent (navy); each sleeve with its cuff and lining its Left / Right sleeve part (navy), each armhole seam one smooth line; the V-neck band the Collar colour (yellow), its foot one smooth line; the neck facing and other linings as the cloth behind them. Stitch lines: the V band's foot, a cuff line and a hem line, drawn by main.js as thin darker strips.",
+  "about": "Rugby Union V-neck jersey NEW model (parts-2, FIXER7 4 Dec): front + front fragments print (yellow Main); back + back fragments accent (navy); sleeves + cuffs their sleeve parts (navy); V collar the collar colour; back-body inside, back-neck tapes = linings; hem band print. Rugby Union > Jersey (rugby-vneck-jersey-textured.glb, RUGBYV 2026-11-18): coloured from the same garment split into 15 parts by Tripo (rugby-vneck-jersey-parts.glb) by viewer/tripo-glbparts.mjs: the front panel and the hem band the print (yellow Main); the back, side panels and shoulder yoke one piece in the Accent (navy); each sleeve with its cuff and lining its Left / Right sleeve part (navy), each armhole seam one smooth line; the V-neck band the Collar colour (yellow), its foot one smooth line; the neck facing and other linings as the cloth behind them. Stitch lines: the V band's foot, a cuff line and a hem line, drawn by main.js as thin darker strips.",
   "glbParts": {
-    "glb": "../../../tripo/rugby-vneck-jersey-parts.glb",
+    "glb": "../../../tripo/rugby-vneck-jersey-parts-2.glb",
     "keys": {
       "tripo_part_0": null,
-      "tripo_part_44": "accent",
-      "tripo_part_15": "collar",
-      "tripo_part_3": null,
-      "tripo_part_48": null,
-      "tripo_part_5": "part:rightSleeve",
-      "tripo_part_9": "part:rightSleeve",
-      "tripo_part_27": "part:leftSleeve",
-      "tripo_part_23": "part:leftSleeve",
-      "tripo_part_31": "part:leftSleeve",
-      "tripo_part_38": null,
+      "tripo_part_6": null,
+      "tripo_part_7": null,
+      "tripo_part_12": null,
+      "tripo_part_13": null,
+      "tripo_part_14": null,
+      "tripo_part_20": null,
+      "tripo_part_22": null,
+      "tripo_part_23": null,
+      "tripo_part_24": null,
+      "tripo_part_25": null,
+      "tripo_part_26": null,
+      "tripo_part_27": null,
+      "tripo_part_29": null,
+      "tripo_part_30": null,
+      "tripo_part_32": null,
+      "tripo_part_33": null,
+      "tripo_part_35": null,
+      "tripo_part_39": null,
+      "tripo_part_40": null,
+      "tripo_part_41": null,
+      "tripo_part_42": null,
+      "tripo_part_44": null,
+      "tripo_part_45": null,
       "tripo_part_47": null,
-      "tripo_part_51": null,
-      "tripo_part_53": null,
-      "tripo_part_55": null
+      "tripo_part_49": null,
+      "tripo_part_1": "accent",
+      "tripo_part_11": "accent",
+      "tripo_part_16": "accent",
+      "tripo_part_21": "accent",
+      "tripo_part_28": "accent",
+      "tripo_part_34": "part:leftSleeve",
+      "tripo_part_36": "accent",
+      "tripo_part_38": "accent",
+      "tripo_part_43": null,
+      "tripo_part_46": null,
+      "tripo_part_48": "accent",
+      "tripo_part_3": "part:rightSleeve",
+      "tripo_part_17": "part:rightSleeve",
+      "tripo_part_8": "part:rightSleeve",
+      "tripo_part_4": "part:leftSleeve",
+      "tripo_part_18": "part:leftSleeve",
+      "tripo_part_9": "part:leftSleeve",
+      "tripo_part_37": "part:leftSleeve",
+      "tripo_part_5": "collar",
+      "tripo_part_2": null,
+      "tripo_part_15": null,
+      "tripo_part_31": "accent",
+      "tripo_part_10": null,
+      "tripo_part_19": null
     },
     "collar": "collar",
     "sleeves": [
@@ -28,10 +63,13 @@
       "accent"
     ],
     "hemBand": {
-      "part": "tripo_part_38",
-      "width": 0.018
+      "part": "tripo_part_10",
+      "width": 0.018,
+      "also": [
+        "tripo_part_19"
+      ]
     },
-    "sigma": 0.015,
+    "sigma": 0.025,
     "reach": 0.03,
     "far": 0.03,
     "island": 60,
@@ -78,8 +116,8 @@
       "rimTop": 0.006
     },
     "liningParts": [
-      "tripo_part_3",
-      "tripo_part_48"
+      "tripo_part_2",
+      "tripo_part_15"
     ],
     "shareSign": 0.2,
     "openKeys": {

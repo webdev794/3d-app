@@ -118,6 +118,8 @@ const key = new Int16Array(V).fill(-1), rawPart = new Int16Array(V).fill(-1); le
 // (`hemBand` (RUGBYV 2026-11-18): each point's height above the bottom fold (the lowest cloth per 5 degrees round the body,
 // smoothed round); the band's part matched only within its width, and every point within it the band's)
 let hemDepth = null, hemPi = -1;
+// (`hemBand.also` (FIXER7 2026-12-04, the new RU V-neck jersey's hem is split in two halves): more hem parts, matched only within the band too)
+const hemAlso = new Set((settings.hemBand?.also ?? []).map((n) => parts.findIndex((p) => p.name === n)));
 if (settings.hemBand) {
   hemPi = parts.findIndex((p) => p.name === settings.hemBand.part);
   if (hemPi < 0) throw new Error(`hemBand: no part ${settings.hemBand.part}`);
@@ -135,7 +137,7 @@ for (let v = 0; v < V; v++) {
   let best = -1, bd = Infinity;
   if (hemDepth && hemDepth[v] < settings.hemBand.width) { key[v] = partKey[hemPi]; continue; }
   for (let r = 1; r <= 3 && best < 0; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let d = -r; d <= r; d++) for (const id of grid.get(gk(c[0] + a, c[1] + b, c[2] + d)) ?? []) {
-    if (hemDepth && TR[id].pi === hemPi) continue;
+    if (hemDepth && (TR[id].pi === hemPi || hemAlso.has(TR[id].pi))) continue;
     // (a triangle facing away from the point's own cloth (the other layer) counts 2 cm further away)
     const q = closestOnTri(p, ...TR[id].tri), dd = Math.hypot(...sub(q, p)) + (dot(TR[id].n, pn) < 0 && !TR[id].two ? 0.02 : 0); if (dd < bd) { bd = dd; best = id; }
   }

@@ -1,25 +1,41 @@
 {
-  "about": "Rash guard (rashguard-parts.glb as the model, HOODIE/MODELQ6 2026-11-20): coloured from its own parts by viewer/tripo-hoodie.mjs: the body the print; the raglan sleeves the Left / Right sleeve areas (else the print), their print places on the made tee's sleeves; the neck band the Collar colour (else the trim colour), the cuff rolls and hem band the trim colour (Secondary), each one even band from its own edge. Stitch lines beside the raglan seams and above the cuffs and hem. (CLIENTOPS 2026-11-26, item 158: no stitch lines along the raglan sleeve seams: they showed as dots on the back shoulders.) (CLIENTOPS 2026-11-27, item 199: data narrowEdge: no stage edge light on its fine hem folds, which showed as white specks.)",
+  "about": "Rash guard (rashguard-parts.glb as the model, HOODIE/MODELQ6 2026-11-20): coloured from its own parts by viewer/tripo-hoodie.mjs: the body the print; the raglan sleeves the Left / Right sleeve areas (else the print), their print places on the made tee's sleeves; the neck band the Collar colour (else the trim colour), the cuff rolls and hem band the trim colour (Secondary), each one even band from its own edge. Stitch lines beside the raglan seams and above the cuffs and hem. (CLIENTOPS 2026-11-26, item 158: no stitch lines along the raglan sleeve seams: they showed as dots on the back shoulders.) (CLIENTOPS 2026-11-27, item 199: data narrowEdge: no stage edge light on its fine hem folds, which showed as white specks.) AFJ 2026-12-04: roles for rashguard-parts-2.glb (31 parts: body halves in 2 layers, raglan sleeves + forearms, collar 18, hem 6, cuffs). AFJ 2026-12-04: no collar stitch line (broke into cyan bits over the back yoke folds); the collar band drawn per pixel (data slab ring, viewer main.js).",
   "hoodieParts": {
-    "glb": "../../../tripo/rashguard-parts.glb",
+    "glb": "../../../tripo/rashguard-parts-2.glb",
     "roles": {
+      "tripo_part_0": "body",
+      "tripo_part_13": "body",
+      "tripo_part_15": "body",
+      "tripo_part_5": "body",
+      "tripo_part_16": "body",
       "tripo_part_17": "body",
-      "tripo_part_26": "body",
-      "tripo_part_9": "collar",
-      "tripo_part_11": "hem",
-      "tripo_part_10": "cuffL",
-      "tripo_part_13": "sleeveR",
-      "tripo_part_2": "sleeveR",
+      "tripo_part_2": "body",
+      "tripo_part_4": "body",
+      "tripo_part_25": "patch",
+      "tripo_part_28": "patch",
+      "tripo_part_30": "patch",
+      "tripo_part_18": "collar",
+      "tripo_part_6": "hem",
+      "tripo_part_26": "cuffL",
+      "tripo_part_27": "cuffL",
+      "tripo_part_8": "cuffL",
+      "tripo_part_11": "cuffR",
+      "tripo_part_29": "cuffR",
+      "tripo_part_24": "cuffR",
+      "tripo_part_22": "cuffR",
+      "tripo_part_10": "cuffR",
       "tripo_part_1": "sleeveL",
-      "tripo_part_23": "sleeveL"
+      "tripo_part_12": "sleeveL",
+      "tripo_part_20": "sleeveL",
+      "tripo_part_21": "sleeveL",
+      "tripo_part_23": "sleeveL",
+      "tripo_part_9": "sleeveL",
+      "tripo_part_3": "sleeveR",
+      "tripo_part_14": "sleeveR",
+      "tripo_part_7": "sleeveR",
+      "tripo_part_19": "sleeveR"
     },
-    "split": [
-      {
-        "part": "tripo_part_10",
-        "where": "x < 0",
-        "role": "cuffR"
-      }
-    ],
+    "split": [],
     "order": [
       "sleeveL",
       "sleeveR"
@@ -89,10 +105,6 @@
       "seams": [],
       "rings": [
         {
-          "role": "collar",
-          "at": 0.004
-        },
-        {
           "role": "hem",
           "at": 0.004
         },
@@ -140,6 +152,9 @@
     },
     "data": {
       "narrowEdge": true
+    },
+    "plain": {
+      "patch": "plain:main"
     }
   }
 }

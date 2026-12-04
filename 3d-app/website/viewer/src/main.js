@@ -317,9 +317,13 @@ function addRelief(target, painter) {
   // American football jersey's side panels, not its sleeves' undersides by the armpit).)
   // (AFJ 2026-12-04, item 177: `ring` (points of a closed line, the neck opening): the area is every pixel within `hw` of
   // that line, measured per pixel, so a neck band's lower edge is one even smooth line however coarse the triangles are.)
+  // (NECKFIX 2026-12-04, item 222: `segs` (open lines, e.g. the varsity pocket welts): every pixel within `hw` of a line, with square
+  // ends at its first and last point, measured per pixel: one clean band with clean ends however coarse the triangles are.)
   const slab = pieced && painter.model?.slab ? painter.model.slab : null;
   // (RUGBYJ 2026-12-04, item 216: a model's second line (tripomesh.js band2): its key's colour inside it, one pixel antialiased.)
   const band2 = pieced && painter.model?.band2 ? painter.model.band2 : 0;
+  // (RUGBYJ 2026-12-04, item 221: its third, a pair of lines (tripomesh.js band3, the side stripe): drawn under the second.)
+  const band3 = pieced && painter.model?.band3 ? painter.model.band3 : 0;
   // (FIXER5 2026-11-30 item 141: data `tintBlend`: a piece also takes its colour where the print is a blend of the Main and
   // the piece's own colour (a soft print edge), not only where it is the Main.)
   const tintBlend = pieced && !!painter.model?.tintBlend;
@@ -338,7 +342,7 @@ function addRelief(target, painter) {
   // `halfCut`: the dress's strap tops): per pixel the back's place behind the cut (z < cut), the front's in front, one pixel
   // antialiased.)
   const halfCut = painter.halfCut && Number.isFinite(+painter.halfCut.cut) ? +painter.halfCut.cut : null;
-  target.customProgramCacheKey = () => (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (altUv ? '-altuv' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '');
+  target.customProgramCacheKey = () => (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (altUv ? '-altuv' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '');
   target.onBeforeCompile = (shader) => {
     if (innerPlain) {
       shader.uniforms.insidePlain = target.userData.insidePlain;
@@ -363,10 +367,10 @@ function addRelief(target, painter) {
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n\tif ( pieceLip && dot( normal, vViewPosition ) < 0.0 ) normal = - normal;');
       shader.uniforms.pieceMain = target.userData.pieceMain;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;${band2 ? '\nattribute float band2;\nvarying float vBand2;' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${altUv ? '\nattribute vec2 uvBody;\nvarying vec2 vUvBody;' : ''}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvPiece = piece;${band2 ? '\n\tvBand2 = band2;' : ''}${mcHide ? '\n\tvMcPos = position;' : ''}${slab ? '\n\tvSlabPos = position;' : ''}${altUv ? '\n\t#ifdef USE_MAP\n\tvUvBody = ( mapTransform * vec3( uvBody, 1 ) ).xy;\n\t#endif' : ''}`);
+        .replace('#include <common>', `#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;${band2 ? '\nattribute float band2;\nvarying float vBand2;' : ''}${band3 ? '\nattribute vec2 band3;\nvarying vec2 vBand3;' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${altUv ? '\nattribute vec2 uvBody;\nvarying vec2 vUvBody;' : ''}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvPiece = piece;${band2 ? '\n\tvBand2 = band2;' : ''}${band3 ? '\n\tvBand3 = band3;' : ''}${mcHide ? '\n\tvMcPos = position;' : ''}${slab ? '\n\tvSlabPos = position;' : ''}${altUv ? '\n\t#ifdef USE_MAP\n\tvUvBody = ( mapTransform * vec3( uvBody, 1 ) ).xy;\n\t#endif' : ''}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${band2 ? '\nvarying float vBand2;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${band2 ? '\nvarying float vBand2;' : ''}${band3 ? '\nvarying vec2 vBand3;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 	int pieceA = int( vPiece.x + 0.5 ) - 1, pieceB = int( vPiece.y + 0.5 ) - 1;
 	float pieceSide = pieceA == pieceB ? 1.0 : clamp( 0.5 + vPiece.z / max( fwidth( vPiece.z ), 1e-4 ), 0.0, 1.0 );${altUv ? '\n#ifdef USE_MAP\n\tif ( ( pieceSide >= 0.5 ? pieceA : pieceB ) < 0 ) diffuseColor = vec4( diffuse, opacity ) * texture2D( map, vUvBody );\n#endif' : ''}${mcHide ? `
@@ -378,12 +382,21 @@ function addRelief(target, painter) {
 	vec3 pieceRep = ( pieceTA.rgb * pieceFA * pieceSide + pieceTB.rgb * pieceFB * ( 1.0 - pieceSide ) ) / max( pieceF, 1e-3 );
 	float pieceFull = mix( step( 1.5, pieceTB.w ), step( 1.5, pieceTA.w ), pieceSide );
 	float pieceW = pieceF * max( pieceFull, 1.0 - smoothstep( 0.05, 0.16, ${tintBlend ? '( pieceA != pieceB && pieceFA * pieceFB > 0.5 && abs( vPiece.z ) < 20.0 ? pieceSegD( diffuseColor.rgb, pieceMain, pieceRep ) : distance( diffuseColor.rgb, pieceMain ) )' : 'distance( diffuseColor.rgb, pieceMain )'} ) );
-	diffuseColor.rgb = mix( diffuseColor.rgb, pieceRep, pieceW );${band2 ? `
+	diffuseColor.rgb = mix( diffuseColor.rgb, pieceRep, pieceW );${band3 ? `
+	vec4 b3T = partTint[ ${band3 - 1} ];
+	vec2 b3A = clamp( 0.5 + vBand3 / max( fwidth( vBand3 ), vec2( 1e-4 ) ), 0.0, 1.0 );
+	float b3W = b3A.x * b3A.y * step( 0.5, b3T.w );
+	diffuseColor.rgb = mix( diffuseColor.rgb, b3T.rgb, b3W );
+	pieceW = max( pieceW, b3W );` : ''}${band2 ? `
 	vec4 b2T = partTint[ ${band2 - 1} ];
 	float b2W = clamp( 0.5 + vBand2 / max( fwidth( vBand2 ), 1e-4 ), 0.0, 1.0 ) * step( 0.5, b2T.w );
 	diffuseColor.rgb = mix( diffuseColor.rgb, b2T.rgb, b2W );
 	pieceW = max( pieceW, b2W );` : ''}${slab ? `
-${slab.ring ? `	const vec3 slabRing[ ${slab.ring.length} ] = vec3[ ${slab.ring.length} ]( ${slab.ring.map((q) => `vec3( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );
+${slab.segs ? `	float slabIn = 0.0; vec3 slabSP = ${slab.zmin != null ? 'vec3( vSlabPos.xy, 0.0 )' : 'vSlabPos'};
+${slab.segs.map((L) => { const v = (q) => `vec3( ${q.map((x, j) => (slab.zmin != null && j === 2 ? 0 : +x).toFixed(5)).join(', ')} )`, m = L.length - 1; return `	{ float d = 1e3;
+${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa; float st = clamp( dot( slabSP - sa, sab ) / dot( sab, sab ), 0.0, 1.0 ); d = min( d, distance( slabSP, sa + sab * st ) ); }`).join(' ')}
+		float e0 = dot( slabSP - ${v(L[0])}, normalize( ${v(L[1])} - ${v(L[0])} ) ), e1 = dot( ${v(L[m])} - slabSP, normalize( ${v(L[m])} - ${v(L[m - 1])} ) );
+		slabIn = max( slabIn, ${slab.zmin != null ? `step( ${(+slab.zmin).toFixed(4)}, vSlabPos.z ) * ` : ''}clamp( ( ${(+slab.hw).toFixed(4)} - d ) / max( fwidth( d ), 1e-5 ) + 0.5, 0.0, 1.0 ) * clamp( e0 / max( fwidth( e0 ), 1e-5 ) + 0.5, 0.0, 1.0 ) * clamp( e1 / max( fwidth( e1 ), 1e-5 ) + 0.5, 0.0, 1.0 ) ); }`; }).join(' ')}` : slab.ring ? `	const vec3 slabRing[ ${slab.ring.length} ] = vec3[ ${slab.ring.length} ]( ${slab.ring.map((q) => `vec3( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );
 	float slabD = 1e3;
 	for ( int si = 0; si < ${slab.ring.length}; si ++ ) { vec3 sa = slabRing[ si ], sab = slabRing[ ( si + 1 ) % ${slab.ring.length} ] - sa; float st = clamp( dot( vSlabPos - sa, sab ) / max( dot( sab, sab ), 1e-9 ), 0.0, 1.0 ); slabD = min( slabD, distance( vSlabPos, sa + sab * st ) ); }
 	float slabIn = clamp( ( ${(+slab.hw).toFixed(4)} - slabD ) / max( fwidth( slabD ), 1e-5 ) + 0.5, 0.0, 1.0 );` : slab.plane ? `	float slabP = dot( vSlabPos, vec3( ${slab.plane.slice(0, 3).map((v) => (+v).toFixed(4)).join(', ')} ) ) - ${(+slab.plane[3]).toFixed(4)};
@@ -967,7 +980,7 @@ function buildKit(kind) {
     // (A model with its parts per triangle: the painter paints none of the made garment's trims and gives the parts' colours.)
     // (A collar style laid on the model: its own collar (and a V's cloth) not drawn: addRelief.)
     const mcData = partKind === 'jersey' && mCollar && tripo?.data?.neckRing ? tripo.data : null;
-    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.band2 && tripo.geometry?.getAttribute('band2') ? { band2: +tripo.data.band2.key } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
+    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.band2 && tripo.geometry?.getAttribute('band2') ? { band2: +tripo.data.band2.key } : {}), ...(tripo.data?.band3 && tripo.geometry?.getAttribute('band3') ? { band3: +tripo.data.band3.key } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
     // (A model split into its pieces: its shape, for each part's own look inside its own pieces, PATTERNDND-5 piecepaint.js.)
     if (tripo?.pieces) painter.pieceGeometry = tripo.geometry;
     if (tripo?.geometry?.getAttribute('inner')) painter.innerPlain = true;

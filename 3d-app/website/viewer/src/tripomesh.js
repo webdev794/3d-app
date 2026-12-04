@@ -540,6 +540,9 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // distance from its own seam, + inside), drawn by the shader over the pieces (main.js), so where it meets a piece's line
   // (the side stripe's top corners) neither line steps.)
   const B2 = PC && M.data.band2 && !carried ? Array.from(new Uint8Array(bytes(M.data.band2.d)), (v) => (v - 128) * 0.4) : null;
+  // (RUGBYJ 2026-12-04, item 221: a third, a pair of lines per point (data `band3`: { key, f, b }: the track pants' side stripe,
+  // its front and back edges, each straight down the leg whatever the cloth's folds do): its key's colour where both are inside.)
+  const B3 = PC && M.data.band3 && !carried ? ((f, b3) => Array.from({ length: f.length * 2 }, (_, k) => ((k & 1 ? b3 : f)[k >> 1] - 128) * 0.4))(new Uint8Array(bytes(M.data.band3.f)), new Uint8Array(bytes(M.data.band3.b))) : null;
   // (The polo's cuff ribs (its 'trim' pieces at the sleeve ends) their own part 'zone:cuffStripe|trim' (PRESETS2 2026-11-30,
   // the Polo 06 preset's cyan cuff ring): the trim's colour as before unless a design sets zoneColors.cuffStripe; the
   // buttons' rims (the same trim, at the middle) keep the trim colour.)
@@ -713,6 +716,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   if (uvHalf && uvHalf.length === uvs.length && halfSel.length === pos.length / 3) { geometry.setAttribute('uvHalf', new THREE.BufferAttribute(uvHalf, 2)); geometry.setAttribute('halfSel', new THREE.BufferAttribute(halfSel, 1)); }
   if (PC && PC.length === (pos.length / 3) * 3) geometry.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from(PC), 3));
   if (B2 && B2.length === pos.length / 3) geometry.setAttribute('band2', new THREE.BufferAttribute(Float32Array.from(B2), 1));
+  if (B3 && B3.length === (pos.length / 3) * 2) geometry.setAttribute('band3', new THREE.BufferAttribute(Float32Array.from(B3), 2));
   // (Its cloth wound inward drawn plain, in the inside's colour: innerOf, main.js addRelief.)
   geometry.setAttribute('inner', new THREE.BufferAttribute(innerOf(M, pos, index), 1));
   if (typeof window !== 'undefined' && window.__mpGeoSink && !insideGroup) window.__mpGeoSink(name, geometry, index.length === M.idx.length); // MODEL-PAINTER
