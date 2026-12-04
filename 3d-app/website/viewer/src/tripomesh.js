@@ -536,6 +536,10 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   })(new Uint8Array(bytes(M.data.piece))) : new Uint8Array(bytes(M.data.piece))) : null;
   const pieceOf = (i) => [pieceData[i * 3], pieceData[i * 3 + 1], (pieceData[i * 3 + 2] - 128) * 0.4];
   let PC = pieceData ? Array.from({ length: n * 3 }, (_, k) => pieceOf((k / 3) | 0)[k % 3]) : null;
+  // (RUGBYJ 2026-12-04, item 216: a second line of its own per point (data `band2`: { key, d }: the track pants' waistband, its
+  // distance from its own seam, + inside), drawn by the shader over the pieces (main.js), so where it meets a piece's line
+  // (the side stripe's top corners) neither line steps.)
+  const B2 = PC && M.data.band2 && !carried ? Array.from(new Uint8Array(bytes(M.data.band2.d)), (v) => (v - 128) * 0.4) : null;
   // (The polo's cuff ribs (its 'trim' pieces at the sleeve ends) their own part 'zone:cuffStripe|trim' (PRESETS2 2026-11-30,
   // the Polo 06 preset's cyan cuff ring): the trim's colour as before unless a design sets zoneColors.cuffStripe; the
   // buttons' rims (the same trim, at the middle) keep the trim colour.)
@@ -617,6 +621,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
           if (UB) { UB.push(...uvBOf(v, want < 2 ? want : alt.sB[v] & 1)); SRC.push(v); }
           C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]);
           if (PC) PC.push(...pieceOf(v));
+          if (B2) B2.push(B2[v]);
         }
         idx[t + k] = copies.get(ck);
       }
@@ -656,6 +661,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
           P.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
           U.push(U[v * 2], U[v * 2 + 1]); C.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]); key.push(p);
           if (PC) PC.push(PC[v * 3], PC[v * 3 + 1], PC[v * 3 + 2]);
+          if (B2) B2.push(B2[v]);
           if (UB) { UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
         }
         idx[t * 3 + k] = copies.get(ck);
@@ -687,6 +693,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
         if (UB) { UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
         if (K) K.push(K[v]);
         PC.push(T[e + 3], T[e + 4], (T[e + 5 + k] - 128) * 0.4);
+        if (B2) B2.push(B2[v]);
         idx[t * 3 + k] = c;
       }
     }
@@ -705,6 +712,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   if (partKey) geometry.setAttribute('partKey', new THREE.BufferAttribute(partKey, 1));
   if (uvHalf && uvHalf.length === uvs.length && halfSel.length === pos.length / 3) { geometry.setAttribute('uvHalf', new THREE.BufferAttribute(uvHalf, 2)); geometry.setAttribute('halfSel', new THREE.BufferAttribute(halfSel, 1)); }
   if (PC && PC.length === (pos.length / 3) * 3) geometry.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from(PC), 3));
+  if (B2 && B2.length === pos.length / 3) geometry.setAttribute('band2', new THREE.BufferAttribute(Float32Array.from(B2), 1));
   // (Its cloth wound inward drawn plain, in the inside's colour: innerOf, main.js addRelief.)
   geometry.setAttribute('inner', new THREE.BufferAttribute(innerOf(M, pos, index), 1));
   if (typeof window !== 'undefined' && window.__mpGeoSink && !insideGroup) window.__mpGeoSink(name, geometry, index.length === M.idx.length); // MODEL-PAINTER

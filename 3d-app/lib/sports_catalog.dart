@@ -1073,12 +1073,11 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'secondary': '#0096f0',
       'accent': '#0096f0',
       'patternColor': '#0096f0',
-      'zones': solid(['yoke', 'sides']),
+      // AFJ 4 Dec, item 214: caps in the body colour (only the sides solid),
+      // V band + under-sleeves in the Secondary, as the reference 55833.
+      'zones': solid(['sides']),
       'parts': {
-        'collar': {'colour': '#0b0d10'},
         'sides': {'colour': '#006fc4'},
-        'leftSleeve': {'colour': '#27282a'},
-        'rightSleeve': {'colour': '#27282a'},
       },
       'zoneColors': {'afJersey': '#ffffff', 'collarStripe': '#0096f0', 'badge': '#27282a'},
       'number': '86',
@@ -1100,7 +1099,7 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'secondary': '#0096f0',
       'accent': '#0096f0',
       'patternColor': '#0096f0',
-      'zoneColors': {'afJersey': '#ffffff', 'stripe': '#0090f0', 'vInsert': '#00c0f8'},
+      'zoneColors': {'afJersey': '#ffffff'},
       // FX3: black side panels (the picture has none).
       // (item 214, user 3 Dec: the V-neck band in the Secondary, the under-sleeves too, as the reference.)
       'parts': {

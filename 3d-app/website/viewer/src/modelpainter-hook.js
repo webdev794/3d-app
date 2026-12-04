@@ -75,10 +75,13 @@ export async function useAreaMaps(design) {
       if (map && map.model === name && map.count === D.count && typeof map.piece === 'string') {
         D.__mpOwn ??= Object.fromEntries([...FIELDS, ...DERIVED].map((f) => [f, D[f]]));
         for (const f of FIELDS) D[f] = Object.prototype.hasOwnProperty.call(map, f) ? map[f] : D.__mpOwn[f];
+        // (AFJ 2026-12-04: the model's own per-pixel area (data `slab`) belongs to its own pieces: not under a painted map.)
+        D.__mpOwn.slab ??= D.slab ?? null; D.slab = Object.prototype.hasOwnProperty.call(map, 'slab') ? map.slab : undefined;
         Object.assign(D, derived(D.__mpOwn, map, D));
         on.push(`${name}:${map.id ?? ''}`);
       } else if (D.__mpOwn) {
         for (const f of [...FIELDS, ...DERIVED]) D[f] = D.__mpOwn[f];
+        if (D.__mpOwn.slab !== undefined) D.slab = D.__mpOwn.slab ?? undefined;
         delete D.__mpOwn;
       }
     }
