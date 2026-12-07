@@ -40,11 +40,11 @@ export default function PartsPanel({ design, selected, spot, onSelect, edit, pre
     const t = setTimeout(() => setFlash(false), 1600);
     return () => clearTimeout(t);
   }, [focus, selected]);
-  const available = partsOf(design.garment);
+  const available = partsOf(design.garment, design.zoneColors);
   const key = selected && available.includes(selected) ? selected : null;
   const style: PartStyle = (key && design.parts?.[key]) || {};
   // What the part follows in the kit's colours while it has none of its own.
-  const follows = key === 'sides' || key === 'shortsSides' || ribPart(key ?? 'front') ? 'secondary' : 'main';
+  const follows = key !== 'innerNeck' && (key === 'sides' || key === 'shortsSides' || ribPart(key ?? 'front')) ? 'secondary' : 'main';
   const kitColour = design[follows];
   const set = (patch: Partial<PartStyle> | null, live = false) => { if (!key) return; const parts = withPart(design.parts, key, patch === null ? null : { ...style, ...patch }); (live ? preview : edit)({ parts }); };
   const objects = (design.layers ?? []).filter(l => l.clip === key);
@@ -88,7 +88,7 @@ export default function PartsPanel({ design, selected, spot, onSelect, edit, pre
       {style.colour
         ? <ColorWheel key={key} value={style.colour} onChange={hex => set({ colour: hex }, true)} onCommit={commit} onDone={onDone} />
         : <p className="field-hint">Follows the kit's {follows === 'main' ? 'Primary' : 'Secondary'} colour <i className="part-swatch" style={{ background: kitColour }} />. Own colour makes this part plain in a colour of its own.</p>}
-      {ribPart(key) ? <p className="field-hint">The {partLabels[key].toLowerCase()} is knitted rib: it takes a colour only.</p> : <>
+      {ribPart(key) ? <p className="field-hint">{key === 'innerNeck' ? 'The inner neck takes a colour only.' : `The ${partLabels[key].toLowerCase()} is knitted rib: it takes a colour only.`}</p> : <>
         <h4>FADE</h4>
         {style.fade ? <div className="part-fade">
           <div className="gradient-colours">

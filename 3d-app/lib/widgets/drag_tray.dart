@@ -268,7 +268,7 @@ class DragTray extends StatelessWidget {
           : '$label applied to the pants.';
     }
     if (key is String &&
-        partsOf(c.garment).contains(key) &&
+        partsOf(c.garment, c.zoneColors).contains(key) &&
         !partColourOnly(key)) {
       final style = c.partStyleOf(key), none = value == 'None';
       c.setPartStyle(

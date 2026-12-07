@@ -66,6 +66,7 @@ const partLabels = {
   'leftSleeve': 'Left sleeve',
   'rightSleeve': 'Right sleeve',
   'collar': 'Collar',
+  'innerNeck': 'Inner neck',
   'sides': 'Side panels',
   'hem': 'Hem',
   'shortsFront': 'Shorts front',
@@ -95,7 +96,21 @@ const partLabels = {
 String partLabel(String key) => partLabels[key] ?? key;
 
 /// The parts [garment] (the app's garment name) has, in the panel's order.
-List<String> partsOf(String garment) => switch (garment) {
+/// [areas] (the design's zoneColors) names a ready-made model with a part of
+/// its own: the American football jersey's inner neck, the under-shirt look
+/// inside its collar (item 227).
+List<String> partsOf(String garment, [Map<String, Object?>? areas]) {
+  final parts = _garmentParts(garment);
+  if (areas?['afJersey'] is! String ||
+      (garment != 'Football jersey' && garment != 'Full Kit')) {
+    return parts;
+  }
+  return [
+    for (final key in parts) ...[key, if (key == 'collar') 'innerNeck'],
+  ];
+}
+
+List<String> _garmentParts(String garment) => switch (garment) {
   'Singlet' ||
   'Netball dress' => const ['front', 'back', 'collar', 'sides', 'hem'],
   // Their hood, collar and rib keep their own area colours (Colours).
@@ -121,8 +136,9 @@ List<String> partsOf(String garment) => switch (garment) {
 String partPiece(String key) => shortsParts.contains(key) ? 'shorts' : 'top';
 
 /// The collar and the waistband are a 3D rib of their own: a colour only (no
-/// fade, pattern or objects).
-bool partColourOnly(String key) => key == 'collar' || key == 'waistband';
+/// fade, pattern or objects). The inner neck too: a plain piece of the model.
+bool partColourOnly(String key) =>
+    key == 'collar' || key == 'waistband' || key == 'innerNeck';
 
 final _hexColour = RegExp(r'^#[0-9a-fA-F]{6}$');
 String? _colour(Object? value) =>
@@ -465,7 +481,7 @@ extension PartEditing on AppController {
       if (key == 'hem') return area('cuffs') ?? body;
       return body;
     }
-    if (isHoodie(garment)) return mainColor;
+    if (isHoodie(garment) || key == 'innerNeck') return mainColor;
     // As the website's Parts panel: side panels and the rib follow the
     // Secondary, the rest the Primary.
     return key == 'sides' || key == 'shortsSides' || partColourOnly(key)

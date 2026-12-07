@@ -514,6 +514,11 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   const uvBOf = (i, half = alt.sB[i] & 1) => uvAt(alt.fB[i * 2] * M.data.flatUnit, alt.fB[i * 2 + 1] * M.data.flatUnit, half);
   const uvSOf = (i, half = alt.sS[i] & 1) => uvAt(alt.fS[i * 2] * M.data.flatUnit, alt.fS[i * 2 + 1] * M.data.flatUnit, half);
   const UB = alt ? Array.from({ length: n * 2 }, (_, k) => uvBOf(k >> 1)[k & 1]) : null, SRC = alt ? Array.from({ length: n }, (_, i) => i) : null;
+  // (FIXER7 2026-12-07, QATEST -575, data `seamHalves` (the key of the model's back piece, the RU V-neck jersey's 'accent'): a
+  // triangle across the seam of the print and that piece is printed from both halves: the back half's place as its uv (the
+  // piece's side) and the front half's as its uvBody (the print's side); the shader picks per pixel (main.js altUv), so a design
+  // picture's front and back meet on the seam's own line, not in the triangles' teeth. SH: each point's own point of the model.)
+  const shK = !alt && M.data.seamHalves ? (M.data.partKeys ?? []).indexOf(String(M.data.seamHalves)) + 1 : 0, SH = shK ? Array.from({ length: n }, (_, i) => i) : null; let shUv = null;
   // A model's bindings (layout.runs: their free edges; or marked per point by its converter): each band printed from its
   // own swatch of the atlas (the model's `swatch`, else BAND_SWATCH; its painter's), so it is one even colour from its
   // free edge right to its seam, whatever the pattern does there.
@@ -622,6 +627,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
           U.push(...uvOf(v, want));
           if (UH) { UH.push(...(hcT ? uvOf(v, 1) : uvOf(v, want))); HS.push(hcT ? 1 : 0); }
           if (UB) { UB.push(...uvBOf(v, want < 2 ? want : alt.sB[v] & 1)); SRC.push(v); }
+          if (SH) SH.push(v);
           C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]);
           if (PC) PC.push(...pieceOf(v));
           if (B2) B2.push(B2[v]);
@@ -666,6 +672,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
           if (PC) PC.push(PC[v * 3], PC[v * 3 + 1], PC[v * 3 + 2]);
           if (B2) B2.push(B2[v]);
           if (UB) { UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
+          if (SH) SH.push(SH[v]);
         }
         idx[t * 3 + k] = copies.get(ck);
       }
@@ -694,6 +701,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
         const v = idx[t * 3 + k], c = P.length / 3;
         P.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); if (seamTri) U.push(...uvSOf(SRC[v], half0)); else U.push(U[v * 2], U[v * 2 + 1]); C.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
         if (UB) { UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
+        if (SH) SH.push(SH[v]);
         if (K) K.push(K[v]);
         PC.push(T[e + 3], T[e + 4], (T[e + 5 + k] - 128) * 0.4);
         if (B2) B2.push(B2[v]);
@@ -704,11 +712,23 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     if (K) partKey = Float32Array.from(K);
     index = pos.length / 3 > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx);
   }
+  // (seamHalves: every point lying by the line of the print and the back piece (its two pieces those two) takes both places.)
+  if (SH && PC && SH.length === uvs.length / 2 && PC.length === SH.length * 3) {
+    if (uvs === uv) uvs = uv.slice();
+    shUv = uvs.slice();
+    for (let i = 0; i < SH.length; i++) {
+      const a = PC[i * 3], b = PC[i * 3 + 1];
+      if (a === b || (a !== 0 && b !== 0) || (a !== shK && b !== shK)) continue;
+      const fx = M.flat[SH[i] * 2], fy = M.flat[SH[i] * 2 + 1];
+      uvs.set(uvAt(fx, fy, 1), i * 2); shUv.set(uvAt(fx, fy, 0), i * 2);
+    }
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos === M.pos ? M.pos.slice() : pos, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(nor === M.nor ? M.nor.slice() : nor, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   if (UB && UB.length === uvs.length) geometry.setAttribute('uvBody', new THREE.Float32BufferAttribute(UB, 2));
+  if (shUv && shUv.length === uvs.length) geometry.setAttribute('uvBody', new THREE.BufferAttribute(shUv, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geometry.setIndex(new THREE.BufferAttribute(index === M.idx ? M.idx.slice() : index, 1));
   if (insideGroup) { geometry.addGroup(0, insideGroup[0], 0); geometry.addGroup(insideGroup[0], insideGroup[1], 1); }
@@ -734,7 +754,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   if (collarKey) {
     const m = collar.getAttribute('position').count;
     collar.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from({ length: m * 3 }, (_, k) => (k % 3 === 2 ? 0 : collarKey)), 3));
-    if (UB) collar.setAttribute('uvBody', new THREE.BufferAttribute(collar.getAttribute('uv').array.slice(), 2));
+    if (UB || shUv) collar.setAttribute('uvBody', new THREE.BufferAttribute(collar.getAttribute('uv').array.slice(), 2));
   }
   return { geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill };
 }

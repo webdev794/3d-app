@@ -495,7 +495,7 @@ export class KitPainter {
   /** A part's own look (design.parts[key]) when it has one this piece can show; else null. */
   partStyle(design, key) {
     const style = design.parts?.[key];
-    const rib = key === 'collar' || key === 'waistband';
+    const rib = key === 'collar' || key === 'waistband' || key === 'innerNeck'; // (innerNeck: the American football jersey model's inner neck piece, a colour only; RUGBYJ item 227)
     if (!style || typeof style !== 'object' || (!rib && !this.printedParts.includes(key))) return null;
     const own = HEX.test(style.colour ?? '') ? style.colour : null;
     const fade = style.fade && HEX.test(style.fade.from ?? '') ? { from: style.fade.from, to: HEX.test(style.fade.to ?? '') ? style.fade.to : null, angle: Number(style.fade.angle) || 0 } : null;
@@ -682,6 +682,8 @@ export class KitPainter {
   mark(design, name, def, draw) {
     const key = `${this.partName}_${name}`, o = design.marks?.[key] ?? {};
     if (o.hidden === true) return;
+    // (AIDRAG 2026-12-07: over a design picture only the marks the customer put on it, design.layout.marks.)
+    if (this._overPicture && !(design.layout?.marks ?? []).includes(key)) return;
     const num = (v, d) => (Number.isFinite(v) ? v : d);
     const back = (o.side === 'front' || o.side === 'back' ? o.side : def.side) === 'back';
     const g = this.ctx;
@@ -1958,10 +1960,17 @@ export class KitPainter {
         g.setTransform(1, 0, 0, 1, 0, 0);
       }
       this.marks = [];
-      await this.paintLayers(design);
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      return this.canvas;
-    }
+      // (AIDRAG 2026-12-07, user: logo and text stay editable on an AI design: a design picture with the customer's own
+      // fixed marks on top (design.layout.marks, keys as design.marks: 'top_wordmark', 'top_crest', 'top_name',
+      // 'top_number'...): those marks are painted over the picture below, as on any kit. None listed: as before.)
+      this._overPicture = design.layout.kind === 'drawing' && this.partName === 'top' && Array.isArray(design.layout.marks) && design.layout.marks.some((k) => String(k).startsWith('top_'));
+      if (!this._overPicture) {
+        await this.paintLayers(design);
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        return this.canvas;
+      }
+    } else this._overPicture = false;
+    if (!this._overPicture) { // AIDRAG: (the cloth's own print: not under a design picture)
     g.fillStyle = design.main;
     g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     // The basketball shorts: the colours at their edges carried just past them (bballprint.js), so no seam line shows.
@@ -2422,6 +2431,7 @@ export class KitPainter {
       }
     }
 
+    } // AIDRAG (end of the cloth's own print)
     // The fixed marks: wordmark, sponsor and crest on the front, name and number on the back (shorts: crest,
     // number and a small wordmark). Each can be moved, resized, turned or hidden on the design board.
     const logo = (design.logoText || '').toUpperCase();
@@ -2623,8 +2633,9 @@ export class KitPainter {
     }
     await this.paintLayers(design);
     // The netball dress's bib-holder tabs, sewn on over everything (a position bib fastens onto them: netballdress.js).
-    if (isDress(this.kind)) paintDressTabs(this, design);
-    if (this.model) this.paintModelSwatches(design);
+    // (AIDRAG: not over a design picture: its tabs and its model's swatches are the picture's own, painted above.)
+    if (isDress(this.kind) && !this._overPicture) paintDressTabs(this, design);
+    if (this.model && !this._overPicture) this.paintModelSwatches(design);
     g.setTransform(1, 0, 0, 1, 0, 0);
     return this.canvas;
   }

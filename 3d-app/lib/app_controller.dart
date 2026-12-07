@@ -1748,11 +1748,103 @@ class AppController extends ChangeNotifier {
   VoidCallback? _coverCheck() {
     if (layout == null) return null;
     final look = _look, was = jsonEncode(layout);
+    final set = _pictureMarksSet, places = jsonEncode(marks);
+    final placed = copyMarks(marks);
     return () {
       if (layout != null && jsonEncode(layout) == was && _look != look) {
         layout = null;
       }
+      // A design picture hides the fixed marks; one the customer sets or
+      // changes is shown on top of it and stays editable (emptied, it
+      // comes off again): the website's overPicture (Studio.tsx).
+      final on = layout;
+      if (on == null || on['kind'] != 'drawing' || jsonEncode(on) != was) {
+        return;
+      }
+      final now = _pictureMarksSet;
+      final shown = <String>{
+        if (on['marks'] case final List list)
+          for (final key in list) '$key',
+      };
+      final before = shown.length;
+      var changed = false;
+      for (final key in pictureMarkKeys) {
+        if (now[key]!.$1 != set[key]!.$1) {
+          changed = true;
+          if (now[key]!.$2) {
+            shown.add(key);
+          } else {
+            shown.remove(key);
+          }
+        }
+      }
+      if (jsonEncode(marks) != places) {
+        for (final key in pictureMarkKeys) {
+          if (marks[key] != null &&
+              jsonEncode(marks[key]) != jsonEncode(placed[key])) {
+            changed = true;
+            shown.add(key);
+          }
+        }
+      }
+      if (!changed && shown.length == before) return;
+      layout = {...on, 'marks': shown.toList()..sort()};
     };
+  }
+
+  /// What each fixed mark shows now (compared before and after a change)
+  /// and whether it shows anything.
+  Map<String, (Object, bool)> get _pictureMarksSet => {
+    'top_wordmark': (logoText, logoText.trim().isNotEmpty),
+    'top_name': (backName, backName.trim().isNotEmpty),
+    'top_number': (number, number.trim().isNotEmpty),
+    'top_crest': (identityHashCode(logoImage), logoImage != null),
+    'top_sponsor': (identityHashCode(sponsorImage), sponsorImage != null),
+  };
+
+  // ---------- MOVE DESIGN: a design picture dragged on the garment
+  /// A design picture (AI design, My design picture) is on the kit.
+  bool get pictureOnKit => layout?['kind'] == 'drawing';
+
+  /// The side a drag moves: the back in the Back view, else the front.
+  String get pictureSide => view == 'Back' ? 'back' : 'front';
+
+  /// Where the picture sits on [side]: [right, down], 0 = as made.
+  List<double> pictureShift(String side) {
+    final at = (layout?['shift'] as Map?)?[side];
+    return at is List && at.length == 2
+        ? [(at[0] as num).toDouble(), (at[1] as num).toDouble()]
+        : [0, 0];
+  }
+
+  bool get pictureMoved =>
+      pictureShift('front').any((n) => n != 0) ||
+      pictureShift('back').any((n) => n != 0);
+
+  /// Moves the picture on [side] to [to]; [step] makes it one Undo step
+  /// (the first move of a drag), later moves of the drag follow live.
+  void movePicture(String side, List<double> to, {required bool step}) {
+    if (!pictureOnKit) return;
+    double fit(double n) =>
+        (n.clamp(-pictureMoveLimit, pictureMoveLimit) * 1000).round() / 1000;
+    void change() {
+      final on = layout!;
+      layout = copyLayout({
+        ...on,
+        'shift': {
+          ...?(on['shift'] as Map?),
+          side: [fit(to[0]), fit(to[1])],
+        },
+      });
+    }
+
+    step ? edit(change) : update(change);
+  }
+
+  /// The picture back where it was made, on both sides.
+  void resetPictureShift() {
+    if (!pictureMoved) return;
+    edit(() => layout = copyLayout({...layout!}..remove('shift')));
   }
 
   // ---------- kit edits with Undo/Redo
@@ -1850,7 +1942,8 @@ class AppController extends ChangeNotifier {
     );
     final fixed = fixedNeck(garment, colours ?? zoneColors);
     // (a collar style of the Rugby League jersey's model stays: RUGBYJ)
-    final neckOff = fixed != null &&
+    final neckOff =
+        fixed != null &&
         neck != null &&
         neck != fixed &&
         !(isModelCollar(neck) &&

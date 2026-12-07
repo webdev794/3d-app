@@ -766,6 +766,15 @@ export const MODEL_SLEEVES = {
     front: { S: [0.15, 0.67], A: [0.28, 0.67], CT: [0.4, 0.565], CB: [0.38, 0.495], U: [0.17, 0.415] },
     back: { S: [0.15, 0.67], A: [0.28, 0.67], CT: [0.395, 0.56], CB: [0.38, 0.505], U: [0.17, 0.415] },
   },
+  // (AFJ 2026-12-07, the rash guard: a long-sleeve model on the short-sleeve tee pattern. Its arms' print places are
+  // true-size strips down beside the body (the cuff along the bottom), its shoulders the body's own places; `whole`: the
+  // drawing laid on the whole made outline (not split at a raglan line), then its sleeves printed down these strips.)
+  rashguard: {
+    whole: true,
+    // (`lower`: the arm strip below the drawn (short) sleeve, down to LT / LB: plain, the drawn sleeve's base colour.)
+    front: { S: [0.41, 0.67], CT: [0.41, 0.47], CB: [0.266, 0.334], U: [0.266, 0.46], lower: true, LT: [0.41, 0], LB: [0.266, 0] },
+    back: { S: [0.41, 0.67], CT: [0.41, 0.47], CB: [0.266, 0.334], U: [0.266, 0.46], lower: true, LT: [0.41, 0], LB: [0.266, 0] },
+  },
 };
 
 /** A ready-made model's own sleeves (MODEL_SLEEVES), from its data (`tripo.data`: window.TRIPO_MESHES[name]). */
@@ -786,7 +795,39 @@ function ownSleeves(own, o, c, l, r, back, region, px) {
   const top = (d) => resample(own.A ? [G('S', d), G('A', d), G('CT', d)] : [G('S', d), G('CT', d)], 16);
   const right = { ...region, sides: [top(r), L('CT', 'CB', r), L('CB', 'U', r), L('U', 'S', r)].map(on), target: [P(Sr, c.CTr), P(c.CTr, c.CBr), P(c.CBr, c.Ur), line(o[c.Ur], o[Sr])] };
   const left = { ...region, sides: [L('U', 'CB', l), L('CB', 'CT', l), [...top(l)].reverse(), L('S', 'U', l)].map(on), target: [P(c.Ul, c.CBl), P(c.CBl, c.CTl), P(c.CTl, Sl), line(o[Sl], o[c.Ul])] };
-  return [right, left];
+  if (!own.lower) return [right, left];
+  // (the lower arm: a small patch of the drawn sleeve, a third of the way from its armhole to its cuff, spread plain over it)
+  const mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], e = Math.max(2, 0.004 * tall);
+  const patch = (S, U2, CT2, CB2) => { const [x, y] = mid(mid(o[S], o[U2], 0.5), mid(o[CT2], o[CB2], 0.5), 0.33); return [line([x - e, y - e], [x + e, y - e]), line([x + e, y - e], [x + e, y + e]), line([x + e, y + e], [x - e, y + e]), line([x - e, y + e], [x - e, y - e])]; };
+  const low = (d) => [L('CT', 'LT', d), L('LT', 'LB', d), L('LB', 'CB', d), L('CB', 'CT', d)].map(on);
+  return [right, left, { ...region, sides: low(r), target: patch(Sr, c.Ur, c.CTr, c.CBr) }, { ...region, sides: low(l), target: patch(Sl, c.Ul, c.CTl, c.CBl) }];
+}
+
+/**
+ * A sleeved garment drawing on a ready-made model whose shoulder caps lie beside its body on its print places (RUGBYJ item
+ * 231, the American football jersey; `own`: the model's data `drawn`, for this half, the wearer's left, metres): the
+ * drawing's body (cut at its armholes) onto the model's body: shoulder N to S, armhole S down to U (the caps' inner edge),
+ * U out to the side at F, the side and hem as the made outline; each drawn sleeve onto its cap's places S-CT-CB-U.
+ * (Arguments as splitSleeves.)
+ */
+function capSleeves(g, o, c, { N, T, H }, own, l, r, back, region, neckDepth, px) {
+  const ys = o.map((p) => p[1]), tall = Math.max(...ys) - Math.min(...ys), line = (a, b) => resample([a, b], 16);
+  const Sr = corner(o, c.Nr, c.CTr, 0.02 * tall, 0.03 * tall), Sl = corner(o, c.CTl, c.Nl, 0.02 * tall, 0.03 * tall);
+  const rev = (a) => [...a].reverse(), P = (a, b) => path(o, a, b), on = px(back), G = (k, d) => [d * own[k][0], own[k][1]];
+  const gs = (d) => {
+    const S = G('S', d), U = G('U', d), F = g.near(...G('F', d)), top = [S[0], own.CT[1]];
+    return { sh: line(g.o[N[d]], S), arm: line(S, U), side: [...line(U, g.o[F]), ...g.edge(F, H[d]).slice(1)], cap: [line(top, G('CT', d)), line(G('CT', d), G('CB', d)), line(G('CB', d), U), line(U, top)] };
+  };
+  const R = gs(r), L = gs(l);
+  const body = {
+    ...region,
+    sides: [...(back ? [g.edge(N[l], N[r])] : [g.edge(N[l], T), g.edge(T, N[r])]), R.sh, R.arm, R.side, g.edge(H[r], H[l]), rev(L.side), rev(L.arm), rev(L.sh)].map(on),
+    target: [...(back ? [P(c.Nl, c.Nr)] : [P(c.Nl, c.T), P(c.T, c.Nr)]), P(c.Nr, Sr), line(o[Sr], o[c.Ur]), P(c.Ur, c.Hr), P(c.Hr, c.Hl), P(c.Hl, c.Ul), line(o[c.Ul], o[Sl]), P(Sl, c.Nl)],
+    ...(back ? { loose: neckDepth < 0.025 ? [] : [0] } : {}),
+  };
+  const right = { ...region, sides: R.cap.map(on), target: [P(Sr, c.CTr), P(c.CTr, c.CBr), P(c.CBr, c.Ur), line(o[c.Ur], o[Sr])] };
+  const left = { ...region, sides: [rev(L.cap[2]), rev(L.cap[1]), rev(L.cap[0]), rev(L.cap[3])].map(on), target: [P(c.Ul, c.CBl), P(c.CBl, c.CTl), P(c.CTl, Sl), line(o[Sl], o[c.Ul])] };
+  return [body, right, left];
 }
 
 export function regionsFor(painter, panels, image = null, { drawing = false, own = null } = {}) {
@@ -818,7 +859,9 @@ export function regionsFor(painter, panels, image = null, { drawing = false, own
         const drawn = drawingSides(panel.outline, true), o = panel.outline, c = drawn.corners;
         const region = { back, inset: Math.max(3, 0.005 * (panel.x1 - panel.x0)), conform: true, surface: shape(back) };
         // (A model with its own print places for its body and sleeves: body and sleeves each onto their own, splitSleeves.)
-        if (painter.model?.altUv && drawn.found) { out.push(...splitSleeves(g, o, c, { N, T, CT, CB, U, H }, l, r, back, region, drawn.neckDepth, px)); continue; }
+        // (A model whose caps lie beside its body on its print places (data `drawn`, RUGBYJ item 231): capSleeves.)
+        if (painter.model?.drawn && drawn.found) { out.push(...capSleeves(g, o, c, { N, T, H }, back ? painter.model.drawn.back : painter.model.drawn.front, l, r, back, region, drawn.neckDepth, px)); continue; }
+        if (painter.model?.altUv && drawn.found && !own?.whole) { out.push(...splitSleeves(g, o, c, { N, T, CT, CB, U, H }, l, r, back, region, drawn.neckDepth, px)); continue; }
         // The back's neckline is left loose, except a straight one (AI flat sheets, task 9.126): loose, the middle of a
         // straight collar line was pulled down into a V through the lettering ("RANVERS").
         if (back) out.push({ ...region, sides: sides(l, r).map(px(back)), target: drawn.sides, loose: drawn.neckDepth < 0.025 ? [] : [0] });

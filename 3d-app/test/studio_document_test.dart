@@ -359,9 +359,7 @@ void main() {
     c.edit(() => c.pattern = 'Hoops');
     expect(c.layout, isNull);
     c.undo();
-    c.edit(
-      () => c.gradient = {'from': '#ff0000', 'to': '#000000', 'angle': 0},
-    );
+    c.edit(() => c.gradient = {'from': '#ff0000', 'to': '#000000', 'angle': 0});
     expect(c.layout, isNull);
     c.putLayoutBack('drawing');
     expect(c.layout?['name'], 'Net Breaker');
@@ -371,6 +369,58 @@ void main() {
       c.layout = copyLayout({...picture, 'asset': 10});
     });
     expect(c.layout?['asset'], 10);
+  });
+
+  test('a design picture can be moved, and text set over it shows on top', () {
+    final c = AppController(store: FakeStore());
+    addTearDown(c.dispose);
+    c.edit(
+      () => c.layout = copyLayout({
+        'asset': 9,
+        'name': 'Net Breaker',
+        'roles': ['front', 'back'],
+        'kind': 'drawing',
+        'parts': ['tee'],
+      }),
+    );
+    expect(c.layout!.containsKey('marks'), isFalse, reason: 'as before');
+    expect(c.layout!.containsKey('shift'), isFalse);
+    c.edit(() => c.number = '7');
+    c.update(() => c.logoText = 'TIGERS');
+    expect(c.layout?['marks'], ['top_number', 'top_wordmark']);
+    c.edit(() => c.logoText = '');
+    expect(c.layout?['marks'], ['top_number'], reason: 'emptied: off');
+    c.undo();
+    expect(c.layout?['marks'], ['top_number', 'top_wordmark']);
+    // Moved on the front; kept within the limit; one Undo step per drag.
+    c.movePicture('front', [.1, -.05], step: true);
+    c.movePicture('front', [.9, -.2], step: false);
+    expect(c.layout?['shift'], {
+      'front': [pictureMoveLimit, -.2],
+    });
+    expect(c.layout?['marks'], ['top_number', 'top_wordmark']);
+    c.undo();
+    expect(c.pictureMoved, isFalse);
+    c.redo();
+    c.view = 'Back';
+    c.movePicture(c.pictureSide, [0, .1], step: true);
+    expect(c.pictureShift('back'), [0, .1]);
+    expect(c.pictureShift('front'), [pictureMoveLimit, -.2]);
+    c.resetPictureShift();
+    expect(c.layout!.containsKey('shift'), isFalse);
+    // Saved and opened again: both are kept.
+    final kept = copyLayout({
+      ...c.layout!,
+      'shift': {
+        'front': [.1, 2],
+        'side': [1, 1],
+      },
+      'marks': ['top_name', 'shorts_number'],
+    });
+    expect(kept?['shift'], {
+      'front': [.1, 1.0],
+    });
+    expect(kept?['marks'], ['top_name']);
   });
 
   testWidgets('Artwork offers to put the design picture back after a preset', (
@@ -466,7 +516,9 @@ void main() {
         ),
       ),
     );
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
     await tester.pumpAndSettle();
     final own = find.text('YOUR DESIGN');
     expect(own, findsOneWidget);

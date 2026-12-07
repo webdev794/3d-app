@@ -17,6 +17,8 @@ class ProjectRequest extends FormRequest
         'shortsFront', 'shortsBack', 'shortsSides', 'shortsHem', 'waistband', 'shortsBand', 'shortsPiping',
         // (The fight shorts' and Muay Thai shorts' ready-made models: their hem tape, viewer/parts/*.json key part:cuffs; MODELQ8 2026-11-24.)
         'cuffs',
+        // (The American football jersey model: the inner neck inside its collar, viewer key part:innerNeck|main; item 227, 7 Dec. No apostrophes here.)
+        'innerNeck',
         'sockBand', 'sockHoops', 'sockFoot',
         'skirtBand',
         'capBrim', 'capUnder', 'capPiping', 'capSweep', 'capSweepLow',
@@ -242,7 +244,7 @@ class ProjectRequest extends FormRequest
             // whether the white lines across the sleeves are joined up (left out, as in the mock-ups).
             // kind 'drawing': a design picture (the finished garment's front and back drawn flat) put on the garment in
             // parts (a singlet), exactly as drawn.
-            'design.layout' => ['sometimes', 'nullable', 'array:asset,name,roles,hemFold,joinLines,parts,kind'],
+            'design.layout' => ['sometimes', 'nullable', 'array:asset,name,roles,hemFold,joinLines,parts,kind,shift,marks'],
             'design.layout.kind' => ['sometimes', 'nullable', Rule::in(['drawing'])],
             // (Or a preset's design picture, 'preset:<id>': its public file in media/presets/drawings; PRESETRL 2026-11-19,
             // the Rugby League presets.)
@@ -256,6 +258,13 @@ class ProjectRequest extends FormRequest
             'design.layout.name' => ['required_with:design.layout', 'string', 'max:160'],
             'design.layout.roles' => ['required_with:design.layout', 'array', 'max:60'],
             'design.layout.roles.*' => [Rule::in(['front', 'back', 'sleeveL', 'sleeveR', 'neck', 'legL', 'legR', 'none'])],
+            // A design picture moved on the garment, and the fixed marks shown on top of it.
+            'design.layout.shift' => ['sometimes', 'nullable', 'array:front,back'],
+            'design.layout.shift.front' => ['sometimes', 'array', 'size:2'],
+            'design.layout.shift.back' => ['sometimes', 'array', 'size:2'],
+            'design.layout.shift.*.*' => ['numeric', 'between:-1,1'],
+            'design.layout.marks' => ['sometimes', 'nullable', 'array', 'max:8'],
+            'design.layout.marks.*' => [Rule::in(['top_wordmark', 'top_sponsor', 'top_crest', 'top_name', 'top_number'])],
             'design.layout.hemFold' => ['sometimes', 'boolean'],
             'design.layout.joinLines' => ['sometimes', 'boolean'],
             'design.layout.parts' => ['sometimes', 'array', 'max:2'],

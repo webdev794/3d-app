@@ -13,7 +13,7 @@ const { chromium } = require('D:/3d-app/3d-app/.tools/browser/node_modules/playw
   page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|GL Driver Message/.test(m.text())) errors.push(m.type() + ' ' + m.text().slice(0, 300)); });
   await page.addInitScript(() => { window.__msgs = []; window.Viewer = { postMessage: (t) => window.__msgs.push(JSON.parse(t)) }; });
-  await page.goto(html + '?host=t&still&debug');
+  await page.goto(html + '?host=t&still&debug' + (jobs.some((j) => j.picture) ? '&layouts' : ''));
   await page.waitForFunction(() => document.body.classList.contains('ready') && window.__v, null, { timeout: 120000 });
   await page.waitForTimeout(2000);
   const jpeg = (dataUrl, q = 0.82) => page.evaluate(async ([d, q]) => {
@@ -23,8 +23,21 @@ const { chromium } = require('D:/3d-app/3d-app/.tools/browser/node_modules/playw
   }, [dataUrl, q]);
   const save = (file, d) => fs.writeFileSync(path.join(outDir, file), Buffer.from(d.split(',')[1], 'base64'));
   for (const job of jobs) {
+    // (a re-run after a stop takes only the pictures that are not there yet; a job with all its pictures is skipped)
+    job.views = job.views.filter((v) => !fs.existsSync(path.join(outDir, `${job.name}-${v.toLowerCase()}.jpg`)));
+    if (!job.views.length) continue;
     const t0 = Date.now();
-    const r = await page.evaluate((d) => window.viewer.setDesign(d).then(() => 'ok', (e) => 'THREW ' + e.message), job.design);
+    // (a job with `picture` (a file path): its design.layout = {asset, kind: 'drawing', parts, roles}; the file is given to the viewer when it asks, as a host does)
+    if (job.picture) {
+      const src = 'data:image/' + (/\.png$/i.test(job.picture) ? 'png' : 'jpeg') + ';base64,' + fs.readFileSync(job.picture).toString('base64');
+      await page.evaluate(() => { window.__msgs.length = 0; });
+      const pending = page.evaluate((d) => window.viewer.setDesign(d).then(() => 'ok', (e) => 'THREW ' + e.message), job.design);
+      await page.waitForFunction(() => window.__msgs.some((m) => m.type === 'layoutWanted'), null, { timeout: 30000 }).catch(() => console.log(job.name, 'the viewer did not ask for the picture'));
+      await page.evaluate(([asset, src]) => window.viewer.layoutFile({ asset, src }), [job.design.layout.asset, src]);
+      console.log(job.name, 'picture given:', await pending, '| layout on the kit:', await page.evaluate(() => document.body.dataset.layout ?? null), '|', JSON.stringify(await page.evaluate(() => window.__msgs.filter((m) => /layout/i.test(m.type)).map((m) => [m.type, m.message ?? '']))));
+      await page.waitForTimeout(3000);
+    }
+    const r = job.picture ? 'ok' : await page.evaluate((d) => window.viewer.setDesign(d).then(() => 'ok', (e) => 'THREW ' + e.message), job.design);
     const applied = Date.now() - t0;
     await page.waitForTimeout(job.wait ?? 600);
     for (const view of job.views) {

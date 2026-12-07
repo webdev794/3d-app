@@ -96,7 +96,7 @@ export function dressColour(design: { main?: string; secondary?: string; zoneCol
     return (key === 'body' ? design.main : design.secondary) ?? '#ffffff';
 }
 /** Bump when public/media/viewer/index.html is rebuilt, so browsers load the new 3D viewer. */
-export const VIEWER_VERSION = '2026-10-20-568';
+export const VIEWER_VERSION = '2026-10-20-591';
 
 /**
  * The browser's own private mode, in its own words and with its own shortcut (LIVEFIX L1 2026-11-12): what works at once
@@ -159,7 +159,7 @@ export interface GarmentPoint { hit: boolean; kind?: string; part?: 'top' | 'sho
  * found ('none' = not used), whether the plain strip under the body panels is the hem fold, whether the white lines
  * across the sleeves are joined up (left out), and the parts it makes.
  */
-export interface DesignLayout { /** A saved asset's id, or a preset's design picture ('preset:<id>'). */ asset: number | string; name: string; roles: string[]; hemFold?: boolean; joinLines?: boolean; parts?: string[]; /** 'drawing': the finished garment's front and back drawn flat (a design picture), put on the garment in parts[0]. */ kind?: 'drawing' }
+export interface DesignLayout { /** A saved asset's id, or a preset's design picture ('preset:<id>'). */ asset: number | string; name: string; roles: string[]; hemFold?: boolean; joinLines?: boolean; parts?: string[]; /** 'drawing': the finished garment's front and back drawn flat (a design picture), put on the garment in parts[0]. */ kind?: 'drawing'; /** A design picture moved on the garment by the customer: per side [right, down] as a share of that side's size (-1..1). */ shift?: { front?: [number, number]; back?: [number, number] }; /** The fixed marks (top_wordmark, top_crest, top_sponsor, top_name, top_number) shown on top of a design picture: the ones the customer set. */ marks?: string[] }
 
 /** Shared with the Flutter viewer. Persist this object as a project's design. */
 /** A gradient colour stop: `at` runs 0 (start) to 1 (end). */

@@ -14,8 +14,10 @@ export const skirtParts = ['skirtBand'] as const;
 export const hatParts = ['hatTop', 'hatBrim', 'hatUnder', 'hatBinding'] as const;
 /** The beanie's printed parts besides its front and back (viewer beanieprint.js, CP1): the cuff, the stripes, the pom-pom. */
 export const beanieParts = ['beanieCuff', 'beanieStripe', 'beaniePom'] as const;
-export type PartKey = (typeof topParts)[number] | (typeof shortsParts)[number] | (typeof sockParts)[number] | (typeof capParts)[number] | (typeof skirtParts)[number] | (typeof hatParts)[number] | (typeof beanieParts)[number];
-export const allParts: PartKey[] = [...topParts, ...shortsParts, ...sockParts, ...capParts, ...skirtParts, ...hatParts, ...beanieParts];
+/** A ready-made model's own part (viewer partKeys 'part:innerNeck|main'): the American football jersey's inner neck, the under-shirt look inside its collar (item 227). */
+export const modelParts = ['innerNeck'] as const;
+export type PartKey = (typeof modelParts)[number] | (typeof topParts)[number] | (typeof shortsParts)[number] | (typeof sockParts)[number] | (typeof capParts)[number] | (typeof skirtParts)[number] | (typeof hatParts)[number] | (typeof beanieParts)[number];
+export const allParts: PartKey[] = [...topParts, ...modelParts, ...shortsParts, ...sockParts, ...capParts, ...skirtParts, ...hatParts, ...beanieParts];
 
 /** A part's own look: every field optional; a part without any follows the kit. */
 export interface PartFade { from: string; to: string | null; angle: number }
@@ -33,7 +35,7 @@ export interface PartStyle {
 }
 
 export const partLabels: Record<PartKey, string> = {
-    front: 'Front', back: 'Back', leftSleeve: 'Left sleeve', rightSleeve: 'Right sleeve', collar: 'Collar', sides: 'Side panels', hem: 'Hem',
+    front: 'Front', back: 'Back', leftSleeve: 'Left sleeve', rightSleeve: 'Right sleeve', collar: 'Collar', innerNeck: 'Inner neck', sides: 'Side panels', hem: 'Hem',
     shortsFront: 'Shorts front', shortsBack: 'Shorts back', shortsSides: 'Shorts side stripes', shortsHem: 'Shorts hems', waistband: 'Waistband',
     sockBand: 'Top band', sockHoops: 'Hoops', sockFoot: 'Heel & toe',
     capBrim: 'Brim', capUnder: 'Under the brim', capPiping: 'Piping', capSweep: 'Side sweep', capSweepLow: 'Lower side sweep',
@@ -41,12 +43,13 @@ export const partLabels: Record<PartKey, string> = {
     hatTop: 'Top', hatBrim: 'Brim', hatUnder: 'Under the brim', hatBinding: 'Brim edge',
     beanieCuff: 'Cuff', beanieStripe: 'Stripes', beaniePom: 'Pom-pom',
 };
-/** The collar and the waistband are 3D rib: a colour only. */
-export const ribPart = (key: PartKey) => key === 'collar' || key === 'waistband';
+/** The collar and the waistband are 3D rib: a colour only. (The inner neck too: a plain piece of the model.) */
+export const ribPart = (key: PartKey) => key === 'collar' || key === 'waistband' || key === 'innerNeck';
 export const isShortsPart = (key: PartKey) => (shortsParts as readonly string[]).includes(key);
 
-/** The parts a garment has (as the viewer finds them). */
-export function partsOf(garment: string): PartKey[] {
+/** The parts a garment has (as the viewer finds them); `areas` (design.zoneColors) names a ready-made model with parts of its own. */
+export function partsOf(garment: string, areas?: Record<string, unknown> | null): PartKey[] {
+    if (areas?.afJersey && (garment === 'nfljersey' || garment === 'fullkit')) return partsOf(garment).flatMap(key => (key === 'collar' ? [key, 'innerNeck' as PartKey] : [key]));
     const jacket = ['hoodie', 'ziphoodie', 'trackjacket', 'varsity'].includes(garment);
     const sleeveless = garment === 'singlet' || garment === 'netball-dress';
     const top = topParts.filter(key => !(jacket && key === 'collar') && !(sleeveless && (key === 'leftSleeve' || key === 'rightSleeve')));
@@ -64,7 +67,7 @@ export function partsOf(garment: string): PartKey[] {
 export const partSpots: Record<PartKey, { side: 'front' | 'back'; x: number; y: number }> = {
     front: { side: 'front', x: 0, y: 0.22 }, back: { side: 'back', x: 0, y: 0.2 },
     leftSleeve: { side: 'front', x: 0.37, y: 0.6 }, rightSleeve: { side: 'front', x: -0.37, y: 0.6 },
-    collar: { side: 'front', x: 0, y: 0.7 }, sides: { side: 'front', x: 0.265, y: 0.3 }, hem: { side: 'front', x: 0, y: 0.07 },
+    collar: { side: 'front', x: 0, y: 0.7 }, innerNeck: { side: 'front', x: 0, y: 0.7 }, sides: { side: 'front', x: 0.265, y: 0.3 }, hem: { side: 'front', x: 0, y: 0.07 },
     shortsFront: { side: 'front', x: -0.12, y: 0.25 }, shortsBack: { side: 'back', x: 0.12, y: 0.25 },
     shortsSides: { side: 'front', x: 0.26, y: 0.2 }, shortsHem: { side: 'front', x: -0.15, y: 0.05 }, waistband: { side: 'front', x: 0, y: 0.4 },
     sockBand: { side: 'front', x: 0, y: 0.62 }, sockHoops: { side: 'front', x: 0, y: 0.56 }, sockFoot: { side: 'front', x: 0, y: 0.03 },

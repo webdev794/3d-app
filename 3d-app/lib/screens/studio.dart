@@ -138,6 +138,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
 
   @override
   void dispose() {
+    _moveTimer?.cancel();
     c.removeListener(_tileModel);
     AssistBridge.unregister('studio', _assistRunner);
     if (c.closeStudioPanel == _closePanel) c.closeStudioPanel = null;
@@ -564,6 +565,163 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
               ?.findRenderObject()
           as RenderBox?;
 
+  // ---------- MOVE DESIGN (user 7 Dec): a design picture on the kit (AI
+  // design, My design picture) is dragged on the garment, front or back.
+  bool _movingPicture = false;
+  Offset? _moveFrom;
+  List<double> _moveBase = const [0, 0];
+  String _moveSide = 'front';
+  bool _moveStepped = false;
+  List<double>? _moveNext;
+  Timer? _moveTimer;
+
+  void _moveSend() {
+    _moveTimer = null;
+    final next = _moveNext;
+    if (next == null || !mounted) return;
+    _moveNext = null;
+    c.movePicture(_moveSide, next, step: !_moveStepped);
+    _moveStepped = true;
+  }
+
+  Future<void> _openPictureMove() async {
+    // The chosen side faces the customer and stays (no idle turning while
+    // the design is dragged).
+    await c.showView(c.view == 'Back' ? 'Back' : 'Front');
+    if (mounted) setState(() => _movingPicture = true);
+  }
+
+  Widget _pictureMoveShield(BuildContext context) => OverViewer(
+    child: GestureDetector(
+      key: const ValueKey('picture-move-shield'),
+      behavior: HitTestBehavior.opaque,
+      onPanStart: (d) {
+        _moveFrom = d.localPosition;
+        _moveSide = c.pictureSide;
+        _moveBase = c.pictureShift(_moveSide);
+        _moveStepped = false;
+      },
+      onPanUpdate: (d) {
+        final from = _moveFrom;
+        if (from == null) return;
+        final size = math.max(240.0, context.size?.height ?? 480.0);
+        final by = d.localPosition - from;
+        _moveNext = [
+          _moveBase[0] + by.dx / (size * .5),
+          _moveBase[1] + by.dy / (size * .62),
+        ];
+        _moveTimer ??= Timer(const Duration(milliseconds: 110), _moveSend);
+      },
+      onPanEnd: (_) {
+        _moveTimer?.cancel();
+        _moveSend();
+        _moveFrom = null;
+      },
+      onPanCancel: () {
+        _moveTimer?.cancel();
+        _moveSend();
+        _moveFrom = null;
+      },
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: Palette.cyan.withValues(alpha: .4),
+            width: 2,
+          ),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const SizedBox.expand(),
+      ),
+    ),
+  );
+
+  Widget _pictureMoveBar() {
+    Widget pill(
+      String label,
+      VoidCallback onTap, {
+      bool strong = false,
+      IconData? icon,
+      String? id,
+    }) => InkWell(
+      key: id == null ? null : ValueKey(id),
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: strong ? Palette.cyan : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 15, color: strong ? Colors.black : Palette.text),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: strong ? Colors.black : Palette.text,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return OverViewer(
+      child: Material(
+        color: const Color(0xd908131e),
+        shape: StadiumBorder(
+          side: BorderSide(color: Palette.cyan.withValues(alpha: .35)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: _movingPicture
+                ? [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 10, right: 4),
+                      child: Text(
+                        'Drag the design on the ${c.pictureSide}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Palette.text,
+                        ),
+                      ),
+                    ),
+                    if (c.pictureMoved)
+                      pill(
+                        'Reset',
+                        c.resetPictureShift,
+                        icon: Icons.restart_alt,
+                        id: 'picture-move-reset',
+                      ),
+                    pill(
+                      'Done',
+                      () => setState(() => _movingPicture = false),
+                      strong: true,
+                      id: 'picture-move-done',
+                    ),
+                  ]
+                : [
+                    pill(
+                      'Move design',
+                      _openPictureMove,
+                      icon: Icons.open_with,
+                      id: 'picture-move',
+                    ),
+                  ],
+          ),
+        ),
+      ),
+    );
+  }
+
   // ---------- layout
   @override
   Widget build(BuildContext context) {
@@ -607,12 +765,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
         // PRESETS (client 25 Nov, 652.png): round preset thumbnails above
         // Front / Back / Side, to pick at any time; ✕ folds them away.
         if (_presetStripOn)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 58,
-            child: PresetStrip(c),
-          ),
+          Positioned(left: 0, right: 0, bottom: 58, child: PresetStrip(c)),
         // Front / Back / Side at the foot of the 3D, as on the website
         // (172.jpg): the sides stay clear for the kit.
         // (While a logo or words are selected on the kit, the buttons over
@@ -657,6 +810,23 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
               ),
             ),
           ),
+        // Move design (user 7 Dec): a design picture on the kit is dragged
+        // to another place on the garment.
+        if (_live3d &&
+            c.pictureOnKit &&
+            !_preview &&
+            !c.boardMode &&
+            !c.viewerModal &&
+            !c.objectOnKit) ...[
+          if (_movingPicture)
+            Positioned.fill(child: _pictureMoveShield(context)),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 44,
+            child: Center(child: _pictureMoveBar()),
+          ),
+        ],
         // More (client 2026-11-18, 606.png: the row of chips over the 3D
         // folded away, so the kit is as big as the screen allows): Artboard,
         // See it on a player, 2D panels, Drag to kit, Artwork, Presets.
@@ -923,9 +1093,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                                             ),
                                           ),
                                           _PanelAction(
-                                            key: const ValueKey(
-                                              'pattern-more',
-                                            ),
+                                            key: const ValueKey('pattern-more'),
                                             icon: _more
                                                 ? Icons.expand_less_rounded
                                                 : Icons.tune,
@@ -1323,7 +1491,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
       return;
     }
     if (onPattern) _partTab = (_partTab ?? 0) + 1;
-    if (key is! String || !partsOf(c.garment).contains(key)) {
+    if (key is! String || !partsOf(c.garment, c.zoneColors).contains(key)) {
       showToast(
         context,
         pick['zone'] == 'hood'
@@ -1933,7 +2101,7 @@ class _ColoursToolState extends State<_ColoursTool> {
 
   /// The parts with a pattern colour of their own (they keep it).
   List<String> get _ownPatternParts => [
-    for (final key in partsOf(c.garment))
+    for (final key in partsOf(c.garment, c.zoneColors))
       if (c.parts[key] case {'patternColour': String _}) key,
   ];
   AppController get c => widget.c;
@@ -2009,7 +2177,7 @@ class _ColoursToolState extends State<_ColoursTool> {
           !picture &&
               pick['slot'] != 'pattern' &&
               part is String &&
-              partsOf(c.garment).contains(part)
+              partsOf(c.garment, c.zoneColors).contains(part)
           ? part
           : null;
       _dragging = false;
@@ -2105,7 +2273,7 @@ class _ColoursToolState extends State<_ColoursTool> {
           ),
         ),
       // Parts with their own colour (Parts) don't follow the kit's colours.
-      for (final key in partsOf(c.garment))
+      for (final key in partsOf(c.garment, c.zoneColors))
         if (c.partStyleOf(key).colour != null)
           Row(
             key: ValueKey('colour-own-$key'),
@@ -2279,7 +2447,8 @@ class _ColoursToolState extends State<_ColoursTool> {
                         in varsityMaterials.entries)
                       ActionChipPill(
                         label,
-                        selected: (varsityMaterials.containsKey(c.fabric)
+                        selected:
+                            (varsityMaterials.containsKey(c.fabric)
                                 ? c.fabric
                                 : 'Standard') ==
                             fabric,
@@ -2537,6 +2706,18 @@ class _TextToolState extends State<_TextTool> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      if (widget.c.pictureOnKit)
+        const Padding(
+          key: ValueKey('picture-text-hint'),
+          padding: EdgeInsets.only(bottom: 10),
+          child: Text(
+            'Your design picture is on the kit. A team name, player name or '
+            'number you type here is put on top of the picture: you can then '
+            'move, restyle or remove it (clear the box to take it off). '
+            'Lettering that is part of the picture itself cannot be changed.',
+            style: TextStyle(fontSize: 12, height: 1.4, color: Palette.muted),
+          ),
+        ),
       const SectionLabel('Front wordmark'),
       TextField(
         controller: _front,

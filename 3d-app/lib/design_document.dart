@@ -59,7 +59,45 @@ Map<String, dynamic>? copyLayout(Object? value) {
     ],
     // A design picture (the garment's front and back drawn flat).
     if (value['kind'] == 'drawing') 'kind': 'drawing',
+    // A design picture moved on the garment, and the fixed marks shown on
+    // top of it (see pictureMarkKeys).
+    if (_copyShift(value['shift']) case final shift?) 'shift': shift,
+    if (value['marks'] case final List marks)
+      'marks': [
+        for (final key in marks)
+          if (pictureMarkKeys.contains(key)) '$key',
+      ],
   };
+}
+
+/// The fixed marks a design picture hides until the customer sets them: a
+/// design picture (AI design, My design picture) is the whole look of the
+/// garment, so the wordmark, crest, sponsor, name and number are drawn on
+/// top of it only when named in the layout's `marks`.
+const pictureMarkKeys = [
+  'top_wordmark',
+  'top_sponsor',
+  'top_crest',
+  'top_name',
+  'top_number',
+];
+
+/// How far a design picture can be moved on the garment (a share of the
+/// side's size).
+const pictureMoveLimit = 0.4;
+
+/// A design picture's place on the garment: per side [right, down] as a
+/// share of that side's size; null when it was never moved.
+Map<String, dynamic>? _copyShift(Object? value) {
+  if (value is! Map) return null;
+  final out = <String, dynamic>{};
+  for (final side in const ['front', 'back']) {
+    final at = value[side];
+    if (at is List && at.length == 2 && at.every((n) => n is num)) {
+      out[side] = [for (final n in at) (n as num).toDouble().clamp(-1.0, 1.0)];
+    }
+  }
+  return out.isEmpty ? null : out;
 }
 
 Map<String, dynamic>? copyGradient(Object? value) => value is Map

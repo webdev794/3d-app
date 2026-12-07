@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Box, Camera, Check, ChevronRight, Component, Package, Download, Expand, Grid2X2, Pencil,Hash, ImagePlus, Layers, LoaderCircle, Maximize, MoreVertical, Palette, Plus, Redo2, RotateCcw, Save, SendHorizontal, Shirt, SlidersHorizontal, Sparkles, Type, Undo2, WandSparkles, X, PenTool, FileText, ZoomIn, ZoomOut, Copy } from 'lucide-react';
+import { ArrowRight, Box, Camera, Check, ChevronRight, Component, Package, Download, Expand, Grid2X2, Pencil,Hash, ImagePlus, Layers, LoaderCircle, Maximize, MoreVertical, Palette, Plus, Redo2, RotateCcw, Save, SendHorizontal, Shirt, SlidersHorizontal, Sparkles, Type, Undo2, WandSparkles, X, PenTool, FileText, ZoomIn, ZoomOut, Copy, Move } from 'lucide-react';
 import { api, fetchFile, media, saveBlob, type Catalog, type Project, type User } from '../api';
 import { OrderKitDialog } from './Orders';
 import { paymentPath } from '../components/OrderReviewApprove';
@@ -59,6 +59,25 @@ export function patternInkOf(d: Design): string {
   return isHex(d.main) && isHex(d.secondary) ? mixHex(d.main, d.secondary, 0.35) : d.patternColor || d.secondary;
 }
 const lookKeys = ['main', 'secondary', 'accent', 'pattern', 'patternColor', 'patternImage', 'patternBody', 'patternScale', 'gradient', 'gradients', 'zones', 'parts'] as const;
+/**
+ * A design picture (AI design, My design picture) is the whole look of the garment, so the kit's fixed wordmark, crest,
+ * sponsor, name and number are not drawn on it. One the customer sets or changes is shown on top of the picture
+ * (layout.marks) and stays editable; emptied, it comes off again.
+ */
+const pictureMarks = { logoText: 'top_wordmark', backName: 'top_name', number: 'top_number', logoImage: 'top_crest', sponsorImage: 'top_sponsor' } as const;
+function overPicture(patch: Partial<Design>, design: Design): Partial<Design> {
+  const on = design.layout;
+  if (!on || on.kind !== 'drawing' || 'layout' in patch) return patch;
+  const shown = new Set<string>(on.marks ?? []);
+  for (const [field, key] of Object.entries(pictureMarks)) if (field in patch) { if (patch[field as keyof typeof pictureMarks]) shown.add(key); else shown.delete(key); }
+  const places = patch.marks as Record<string, unknown> | undefined, before = (design.marks ?? {}) as Record<string, unknown>;
+  if (places) for (const key of Object.values(pictureMarks)) if (places[key] && JSON.stringify(places[key]) !== JSON.stringify(before[key])) shown.add(key);
+  const next = [...shown].sort();
+  if (next.join() === [...(on.marks ?? [])].sort().join()) return patch;
+  return { ...patch, layout: { ...on, marks: next } };
+}
+/** How far a design picture can be moved on the garment (a share of the side's size). */
+const MOVE_LIMIT = 0.4;
 /** A hoodie's own colour areas in the Colours panel (the zip only on the zip hoodie). */
 const hoodieAreas: { key: HoodieArea; label: string }[] = [{ key: 'hood', label: 'Hood' }, { key: 'lining', label: 'Hood lining' }, { key: 'rib', label: 'Cuffs & waistband' }, { key: 'pocket', label: 'Pocket' }, { key: 'zip', label: 'Zip' }, { key: 'stripe', label: 'Sleeve stripe' }];
 const colourSlots = [{ key: 'main', label: 'Primary' }, { key: 'secondary', label: 'Secondary' }, { key: 'accent', label: 'Accent' }, { key: 'patternColor', label: 'Pattern' }] as const;
@@ -144,9 +163,9 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
   /** Every part a kit colour covers (task 9.137), to light them all: changing that colour changes all of them. */
   function coveredParts(slot: 'main' | 'secondary' | 'accent' | 'patternColor'): PartKey[] {
     const d = latest.current.design, own = d.parts ?? {};
-    return partsOf(d.garment).filter(key => {
+    return partsOf(d.garment, d.zoneColors).filter(key => {
       const style = own[key];
-      if (slot === 'patternColor') return !style?.colour && !style?.pattern && style?.patternOpacity !== 0 && key !== 'collar' && key !== 'waistband';
+      if (slot === 'patternColor') return !style?.colour && !style?.pattern && style?.patternOpacity !== 0 && !ribPart(key);
       if (style?.colour) return false;
       const trim = key === 'sides' || key === 'shortsSides' || key === 'collar' || key === 'waistband';
       return slot === 'secondary' ? trim : slot === 'main' ? !trim : false;
@@ -412,7 +431,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
   function edit(patch: Partial<Design>, extra: Partial<Draft> = {}) {
     const current = latest.current;
     setPast(history => [...history.slice(-39), liveBase.current ?? { ...current.design }]); liveBase.current = null; setFuture([]);
-    patch = uncover(patch, current.design);
+    patch = overPicture(uncover(patch, current.design), current.design);
     // Another 3D garment is no longer the sport's tile it was chosen as ("Netball dress"): it takes its own name.
     if (patch.garment && patch.garment !== current.design.garment && current.design.productName && !('productName' in patch)) patch = { ...patch, productName: undefined };
     const design = { ...current.design, ...patch };
@@ -446,7 +465,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
   }
   const garmentOn = (id: string) => id === 'tracksuit' ? isSuit(draft.design) : id === draft.design.garment && !(id === 'trackjacket' && isSuit(draft.design));
   /** Live updates while dragging the colour wheel; `commit` makes them one undo step. */
-  function preview(patch: Partial<Design>) { const current = latest.current; liveBase.current ??= { ...current.design }; onChange({ ...current, design: { ...current.design, ...uncover(patch, current.design) } }); setDirty(true); }
+  function preview(patch: Partial<Design>) { const current = latest.current; liveBase.current ??= { ...current.design }; onChange({ ...current, design: { ...current.design, ...overPicture(uncover(patch, current.design), current.design) } }); setDirty(true); }
   /** Words typed on the 3D: a typing burst (the same word, under 3 s apart) is one undo step. */
   const typed = useRef<{ field: string; timer: number } | null>(null);
   function typeWord(field: 'logoText' | 'backName' | 'number', value: string) {
@@ -454,6 +473,40 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
     preview({ [field]: value });
     typed.current = { field, timer: window.setTimeout(() => { typed.current = null; commit(); }, 3000) };
   }
+  // MOVE DESIGN: a design picture is dragged on the garment (front or back, the side in view).
+  const [moving, setMoving] = useState(false);
+  const moveFrom = useRef<{ x: number; y: number; base: [number, number]; side: 'front' | 'back'; size: number } | null>(null);
+  const moveNext = useRef<{ timer: number | null; shift: [number, number] | null }>({ timer: null, shift: null });
+  const pictureOn = draft.design.layout?.kind === 'drawing';
+  const moveSide = view === 'back' ? 'back' as const : 'front' as const;
+  const pictureMoved = !!draft.design.layout?.shift && Object.values(draft.design.layout.shift).some(v => v && (v[0] || v[1]));
+  useEffect(() => { if (!pictureOn && moving) setMoving(false); }, [pictureOn, moving]);
+  /** The chosen side faces the customer and stays still while the design is dragged. */
+  function moveOpen() { const side = view === 'back' ? 'back' : 'front'; setView(side); setRotating(false); viewer.current?.turnTo(side); setMoving(true); }
+  function moveSend() {
+    const next = moveNext.current, from = moveFrom.current, on = latest.current.design.layout;
+    next.timer = null;
+    if (!next.shift || !from || !on) return;
+    preview({ layout: { ...on, shift: { ...on.shift, [from.side]: next.shift } } }); next.shift = null;
+  }
+  function moveStart(e: React.PointerEvent<HTMLDivElement>) {
+    const on = latest.current.design.layout; if (!on) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const at = on.shift?.[moveSide];
+    moveFrom.current = { x: e.clientX, y: e.clientY, base: [at?.[0] ?? 0, at?.[1] ?? 0], side: moveSide, size: Math.max(240, e.currentTarget.clientHeight) };
+  }
+  function moveBy(e: React.PointerEvent<HTMLDivElement>) {
+    const from = moveFrom.current; if (!from) return;
+    const fit = (n: number) => Math.round(Math.max(-MOVE_LIMIT, Math.min(MOVE_LIMIT, n)) * 1000) / 1000;
+    moveNext.current.shift = [fit(from.base[0] + (e.clientX - from.x) / (from.size * 0.5)), fit(from.base[1] + (e.clientY - from.y) / (from.size * 0.62))];
+    moveNext.current.timer ??= window.setTimeout(moveSend, 110);
+  }
+  function moveEnd() {
+    if (!moveFrom.current) return;
+    if (moveNext.current.timer) clearTimeout(moveNext.current.timer);
+    moveSend(); moveFrom.current = null; commit();
+  }
+  function moveReset() { const on = latest.current.design.layout; if (on) edit({ layout: { ...on, shift: undefined } }); }
   function commit() { if (!liveBase.current) return; const base = liveBase.current; liveBase.current = null; setPast(history => [...history.slice(-39), base]); setFuture([]); }
   function undo() { const previous = past.at(-1); if (!previous) return; setFuture(items => [draft.design, ...items]); setPast(items => items.slice(0, -1)); onChange({ ...draft, design: previous, garment: previous.garment }); setDirty(true); }
   function redo() { const next = future[0]; if (!next) return; setPast(items => [...items, draft.design]); setFuture(items => items.slice(1)); onChange({ ...draft, design: next, garment: next.garment }); setDirty(true); }
@@ -499,7 +552,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
         onNotice(none ? 'Pattern taken off the pants.' : `${drop.label} applied to the pants.`);
         return;
       }
-      if (key && partsOf(d.garment).includes(key) && !ribPart(key)) {
+      if (key && partsOf(d.garment, d.zoneColors).includes(key) && !ribPart(key)) {
         const style = d.parts?.[key] ?? {}, none = drop.pattern === 'None';
         edit({ parts: withPart(d.parts, key, { ...style, pattern: none ? null : drop.pattern, patternOpacity: none ? 0 : style.pattern ? style.patternOpacity : null }) });
         onNotice(none ? `Pattern taken off the ${partLabels[key].toLowerCase()}.` : `${drop.label} applied to the ${partLabels[key].toLowerCase()}.`);
@@ -697,8 +750,8 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
             {tapTip && <p className="field-hint tap-colour-tip">Tip: tap the kit to pick a colour.</p>}
             {colourPart && <p className="field-hint">This colour is on every part shown in it.</p>}
             {colourPart && <button type="button" className="button button-secondary full-width part-only" onClick={() => openPart(colourPart)}>Only the {partLabels[colourPart].toLowerCase()} <ChevronRight size={15} /></button>}
-            {partsOf(draft.design.garment).filter(k => draft.design.parts?.[k]?.colour).map(k => <p key={'own' + k} className="field-hint part-own-note">{partLabels[k]} has its own colour (set in Parts) <button type="button" className="text-button" onClick={() => edit({ parts: withPart(draft.design.parts, k, { ...draft.design.parts![k]!, colour: null }) })}>Use kit colour</button></p>)}
-            {slot === 'patternColor' && partsOf(draft.design.garment).filter(k => draft.design.parts?.[k]?.pattern || draft.design.parts?.[k]?.colour).map(k => <p key={k} className="field-hint part-own-note">{draft.design.parts?.[k]?.pattern ? `The ${partLabels[k].toLowerCase()} has its own pattern colour (Parts).` : `The ${partLabels[k].toLowerCase()} has its own plain colour (Parts): the pattern is not on it.`}</p>)}
+            {partsOf(draft.design.garment, draft.design.zoneColors).filter(k => draft.design.parts?.[k]?.colour).map(k => <p key={'own' + k} className="field-hint part-own-note">{partLabels[k]} has its own colour (set in Parts) <button type="button" className="text-button" onClick={() => edit({ parts: withPart(draft.design.parts, k, { ...draft.design.parts![k]!, colour: null }) })}>Use kit colour</button></p>)}
+            {slot === 'patternColor' && partsOf(draft.design.garment, draft.design.zoneColors).filter(k => draft.design.parts?.[k]?.pattern || draft.design.parts?.[k]?.colour).map(k => <p key={k} className="field-hint part-own-note">{draft.design.parts?.[k]?.pattern ? `The ${partLabels[k].toLowerCase()} has its own pattern colour (Parts).` : `The ${partLabels[k].toLowerCase()} has its own plain colour (Parts): the pattern is not on it.`}</p>)}
             <div className="slot-tabs" role="tablist">{colourSlots.map(s => <button key={s.key} role="tab" aria-selected={slot === s.key} className={slot === s.key ? 'active' : ''} onClick={() => setSlot(s.key)}>{s.label}</button>)}</div>
             {slot === 'patternColor' && fullColourPattern && <p className="field-hint full-colour-tip">Switch to Kit colours to recolour this pattern.</p>}
             <ColorWheel value={colourValue} onChange={hex => preview(slot === 'patternColor' ? { patternColor: hex, patternColorOwn: true } : { [slot]: hex })} onCommit={commit} onDone={() => { setTool(null); setGradientOpen(false); }} />
@@ -734,6 +787,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
           </>}
           {docked === 'text' && <>
             <label className="field">Team wordmark<input value={draft.design.logoText} maxLength={20} onChange={e => edit({ logoText: e.target.value })} placeholder="YOUR TEAM" /></label>
+            {pictureOn && <p className="field-hint picture-hint">Your design picture is on the kit. Type a team name here to put it on top of the picture: you can then move, restyle or remove it. Lettering that is part of the picture itself cannot be changed.</p>}
             <WordLook design={draft.design} markKey="top_wordmark" word={(draft.design.logoText || 'TEAM').toUpperCase()} edit={edit} preview={preview} commit={commit} title="Wordmark" />
             <div className="studio-tip"><Type size={18} /><p>Short team names create a stronger, more readable wordmark.</p></div>
             <button className="button button-secondary full-width" onClick={() => { setTool('logos'); openBoard(true); }}><Plus size={16} /> Add movable text in 2D panels</button>
@@ -746,6 +800,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
               ? <label className="field">Position letters<input value={draft.design.number} maxLength={3} onChange={e => edit({ number: e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase() })} placeholder="GS" /></label>
               : <label className="field">Player number<input inputMode="numeric" value={draft.design.number} maxLength={3} onChange={e => edit({ number: e.target.value.replace(/\D/g, '') })} placeholder="23" /></label>}
             <label className="field">Player name<input value={draft.design.backName || ''} maxLength={20} onChange={e => edit({ backName: e.target.value })} placeholder="YOUR NAME" /></label>
+            {pictureOn && <p className="field-hint picture-hint">Your design picture is on the kit. A number or name you type here is put on top of the picture; clear the box to take it off.</p>}
             <WordLook design={draft.design} markKey="top_name" word={(draft.design.backName || draft.design.logoText || 'NAME').toUpperCase()} edit={edit} preview={preview} commit={commit} title="Name" />
             <WordLook design={draft.design} markKey="top_number" word={draft.design.number || '23'} edit={edit} preview={preview} commit={commit} title="Number" />
             <button className="button button-secondary full-width" onClick={() => { setView('back'); setRotating(false); viewer.current?.turnTo('back'); }}>View the back <ArrowRight size={16} /></button>
@@ -783,6 +838,8 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
         {dragging && <div className="studio-drop-target" onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; hoverAt(e.clientX, e.clientY); }} onDragLeave={() => { hoverPoint.current = null; viewer.current?.dragHover(null); }} onDrop={dropArtwork}><span>Drop {dragging.pattern ? `${dragging.label ?? dragging.pattern} on an area` : 'artwork onto your garment'}</span></div>}
         {board && <div className="artboard-controls"><span>Drag anything to move it · corners resize · top handle rotates · scroll or pinch to zoom</span><div className="board-buttons"><button className="board-to-3d" onClick={() => openBoard(false)} title="Back to the 3D kit"><Shirt size={14} /> 3D view</button><button disabled={!ready} onClick={() => viewer.current?.zoomBoard('out')} aria-label="Zoom out" title="Zoom out"><ZoomOut size={15} /></button><button disabled={!ready} onClick={() => viewer.current?.zoomBoard('in')} aria-label="Zoom in" title="Zoom in"><ZoomIn size={15} /></button><button disabled={!ready} onClick={() => viewer.current?.zoomBoard('fit')} title="Show the whole board"><Maximize size={14} /> Fit</button>{Object.keys(draft.design.marks ?? {}).length > 0 && <button onClick={() => edit({ marks: {} })} title="Put the wordmark, crest, sponsor, name and number back where they were (shows any you removed)"><RotateCcw size={14} /> Reset layout</button>}<button disabled={!ready || busy} onClick={() => void exportDesign('artboard')}><Download size={14} /> Export board</button></div></div>}
         <div className="stage-chips"><label className="stage-name" title="Project name"><input value={draft.name} maxLength={120} placeholder="Project name" onChange={e => { onChange({ ...draft, name: e.target.value }); setDirty(true); }} aria-label="Project name" /><Pencil size={12} aria-hidden="true" /></label>{patternBusy &&<span><LoaderCircle className="spin" size={13} /> Creating AI print…</span>}<span>{sportLabel(draft, catalog)} · {draft.design.layout ? `${draft.design.layout.kind === 'drawing' ? 'Design picture' : 'Print layout'} · ${draft.design.layout.name}` : productName(draft.design, catalog)}</span></div>
+        {pictureOn && !board && moving && <div className="design-move-shield" onPointerDown={moveStart} onPointerMove={moveBy} onPointerUp={moveEnd} onPointerCancel={moveEnd} aria-label="Drag to move the design" />}
+        {pictureOn && !board && <div className={`design-move-bar${moving ? ' on' : ''}`}>{moving ? <><span>Drag the design on the {moveSide}</span>{pictureMoved && <button onClick={moveReset}><RotateCcw size={13} /> Reset</button>}<button className="done" onClick={() => setMoving(false)}>Done</button></> : <button disabled={!ready} onClick={moveOpen} title="Drag your design to another place on the garment"><Move size={14} /> Move design</button>}</div>}
         <div className="view-controls">{(['front', 'back', 'side'] as View[]).map(v => <button key={v} className={view === v && !rotating ? 'active' : ''} onClick={() => { setView(v); setRotating(false); viewer.current?.turnTo(v); }}>{v}</button>)}<button className={rotating ? 'active' : ''} onClick={() => setRotating(r => !r)} aria-pressed={rotating}><RotateCcw size={14} /> 360°</button><button className="fullscreen" aria-label="Fullscreen preview" onClick={() => { stage.current?.requestFullscreen?.().catch(() => onNotice('Fullscreen is unavailable in this browser.')); }}><Expand size={16} /></button></div>
       </div>
 

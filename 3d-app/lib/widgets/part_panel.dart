@@ -156,7 +156,7 @@ class _PartPanelState extends State<PartPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final parts = partsOf(c.garment);
+    final parts = partsOf(c.garment, c.zoneColors);
     final style = c.partStyleOf(_key);
     final colourOnly = partColourOnly(_key);
     final tab = colourOnly ? 0 : _tab;
@@ -178,8 +178,10 @@ class _PartPanelState extends State<PartPanel> {
         else ...[
           if (colourOnly)
             Text(
-              'The ${partLabel(_key).toLowerCase()} is a rib of its own: it '
-              'takes a colour.',
+              _key == 'innerNeck'
+                  ? 'The inner neck takes a colour only.'
+                  : 'The ${partLabel(_key).toLowerCase()} is a rib of its own: it '
+                        'takes a colour.',
               style: _note,
             )
           else

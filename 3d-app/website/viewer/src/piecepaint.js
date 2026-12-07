@@ -129,7 +129,7 @@ export function pieceFootprints(painter) {
   const was = cache.get(geo);
   if (was?.sig === sig) return was;
   // (A model with both print places by its sleeves' seams (main.js altUv): the body's piece is printed from `uvBody`.)
-  const uv = geo.getAttribute('uv'), ub = painter.model.altUv ? geo.getAttribute('uvBody') : null, pc = geo.getAttribute('piece'), index = geo.index;
+  const uv = geo.getAttribute('uv'), ub = painter.model.altUv || painter.model.seamHalves ? geo.getAttribute('uvBody') : null, pc = geo.getAttribute('piece'), index = geo.index;
   if (!uv || !pc) return null;
   const printed = painter.printedParts;
   const parts = new Map(), keyed = new Map(), body = { paths: [null, null], boxes: [null, null] };

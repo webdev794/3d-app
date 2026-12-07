@@ -180,12 +180,14 @@ $look = function (string $name, array $extra = []): array {
         // (NF1: the cyan shoulder caps over the pads with piping, black sleeves, a black collar with a cyan inner stripe.)
         // (FX3: the "3" mark at the V on a small black badge, as big as in the picture.)
         // (AFJ 4 Dec, item 214: shoulder caps in the body colour (only the sides solid), V band + under-sleeves in the Secondary, as the reference 55833.)
-        'nflgameJersey' => ['secondary' => '#0096f0', 'accent' => '#0096f0', 'patternColor' => '#0096f0', 'zones' => $solid('sides'), 'parts' => ['sides' => ['colour' => '#006fc4']], 'zoneColors' => ['afJersey' => '#ffffff', 'collarStripe' => '#0096f0', 'badge' => '#27282a'], 'number' => '86', 'marks' => ['top_number' => ['color' => '#ffffff', 'look' => ['style' => 'outline', 'width' => 0.02, 'color' => '#00a8ff']], 'top_frontNumber' => ['y' => 0.393, 'scale' => 1.17], 'top_crest' => ['x' => 0, 'y' => 0.628, 'scale' => 1.3], 'top_wordmark' => ['x' => -0.03]]],
+        // (RUGBYJ 7 Dec, item 227: the wide collar piece is one plain colour, nothing prints on it: the "3" mark at the V is hidden on the
+        // Game Jersey and the Practice Jersey, as on the Game Kit; it does not fit under the V tip above the wordmark.)
+        'nflgameJersey' => ['secondary' => '#0096f0', 'accent' => '#0096f0', 'patternColor' => '#0096f0', 'zones' => $solid('sides'), 'parts' => ['sides' => ['colour' => '#006fc4']], 'zoneColors' => ['afJersey' => '#ffffff', 'collarStripe' => '#0096f0', 'badge' => '#27282a'], 'number' => '86', 'marks' => ['top_number' => ['color' => '#ffffff', 'look' => ['style' => 'outline', 'width' => 0.02, 'color' => '#00a8ff']], 'top_frontNumber' => ['y' => 0.393, 'scale' => 1.17], 'top_crest' => ['x' => 0, 'y' => 0.628, 'scale' => 1.3, 'hidden' => true], 'top_wordmark' => ['x' => -0.03]]],
         // The Practice Jersey picture (DT1): black collar, the cyan 86 just under the chest logo.
         // (NF1: a cyan stripe over each shoulder along the sleeve seam.)
         // (FX3: black side panels: the picture has none; the small cyan insert in the point of the V, the "3" mark a little
         // lower under it.)
-        'nflpracticeJersey' => ['secondary' => '#0096f0', 'accent' => '#0096f0', 'patternColor' => '#0096f0', 'zones' => [], 'zoneColors' => ['afJersey' => '#ffffff'], 'parts' => ['sides' => ['colour' => '#27282a']], 'number' => '86', 'marks' => ['top_number' => ['color' => '#00c8ff'], 'top_frontNumber' => ['y' => 0.43], 'top_crest' => ['x' => 0, 'y' => 0.6, 'scale' => 2.2], 'top_wordmark' => ['y' => 0.548]]],
+        'nflpracticeJersey' => ['secondary' => '#0096f0', 'accent' => '#0096f0', 'patternColor' => '#0096f0', 'zones' => [], 'zoneColors' => ['afJersey' => '#ffffff'], 'parts' => ['sides' => ['colour' => '#27282a']], 'number' => '86', 'marks' => ['top_number' => ['color' => '#00c8ff'], 'top_frontNumber' => ['y' => 0.43], 'top_crest' => ['x' => 0, 'y' => 0.6, 'scale' => 2.2, 'hidden' => true], 'top_wordmark' => ['y' => 0.548]]],
         // The socks (garment 3): cyan hoops under the top band (their trim colour); the pictures' cyan heel and toe, and the rugby socks' cyan top band, are parts.
         // (FN10 2026-11-02, DT10: the hoops brighter, so they render as the picture's (32,196,223) on the stage.)
         'socksHeel' => ['parts' => ['sockFoot' => ['colour' => $cyan], 'sockHoops' => ['colour' => '#10ccff'], 'sockBand' => ['colour' => '#27282a']], 'zoneColors' => ['rlSocks' => '#ffffff']],
@@ -862,7 +864,7 @@ $gameThree = ['layers' => [
 // deep azure (#008ad8), the raglan piping and the sleeve "3" the picture's brighter cyan (#00c4f0, zoneColors.piping);
 // the "3" turned upright along the arm, smaller and set in from its outer edge, as the picture's 34 x 70 px.)
 $sleeveThree = ['secondary' => '#008ad8', 'accent' => '#008ad8', 'patternColor' => '#008ad8', 'zoneColors' => ['piping' => '#00c4f0', 'rashGuard' => '#ffffff'], 'marks' => ['top_crest' => ['scale' => 1]], 'layers' => [
-    ['type' => 'text', 'id' => 'tile-sleeve', 'name' => 'Sleeve number', 'part' => 'top', 'side' => 'front', 'x' => 0.3565, 'y' => 0.5467, 'rot' => -45, 'text' => '3', 'size' => 0.112, 'narrow' => 0.39, 'color' => '#00c4f0', 'font' => 'JerseyBlock'],
+    ['type' => 'text', 'id' => 'tile-sleeve', 'name' => 'Sleeve number', 'part' => 'top', 'side' => 'front', 'x' => 0.36, 'y' => 0.50, 'rot' => 0, 'text' => '3', 'size' => 0.08, 'narrow' => 0.39, 'color' => '#00c4f0', 'font' => 'JerseyBlock'],
 ]];
 // The netball dress on its own 3D dress (NDF, the client's 425 / 427): the 3DEEZI mark and wordmark on the chest under
 // the yoke, a position bib a shade lighter than the body below them (0.36 to 0.61 of the height down, inside the

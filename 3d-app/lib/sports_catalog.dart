@@ -1087,7 +1087,8 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
           'look': {'style': 'outline', 'width': 0.02, 'color': '#00a8ff'},
         },
         'top_frontNumber': {'y': 0.393, 'scale': 1.17},
-        'top_crest': {'x': 0, 'y': 0.628, 'scale': 1.3},
+        // (item 227, 7 Dec: hidden, the wide collar piece is plain.)
+        'top_crest': {'x': 0, 'y': 0.628, 'scale': 1.3, 'hidden': true},
         'top_wordmark': {'x': -0.03},
       },
     },
@@ -1109,7 +1110,8 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'marks': {
         'top_number': {'color': '#00c8ff'},
         'top_frontNumber': {'y': 0.43},
-        'top_crest': {'x': 0, 'y': 0.6, 'scale': 2.2},
+        // (item 227, 7 Dec: hidden, the wide collar piece is plain.)
+        'top_crest': {'x': 0, 'y': 0.6, 'scale': 2.2, 'hidden': true},
         'top_wordmark': {'y': 0.548},
       },
     },
