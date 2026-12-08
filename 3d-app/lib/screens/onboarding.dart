@@ -179,7 +179,12 @@ class AuthScreen extends StatelessWidget {
     );
     if (ok == true && context.mounted) {
       showToast(context, 'Signed in as ${c.user?.email}. Projects now sync.');
-      c.go(AppScreen.home);
+      // Sent here from YOUR DESIGNS with a typed change: back to the designs.
+      if (c.aiChangeDraft.isNotEmpty && c.concepts.isNotEmpty) {
+        c.back();
+      } else {
+        c.go(AppScreen.home);
+      }
     }
   }
 

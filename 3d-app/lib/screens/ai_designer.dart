@@ -1333,6 +1333,11 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   @override
   void initState() {
     super.initState();
+    // Back from sign-in: the change typed before it is still in the box.
+    if (c.aiChangeDraft.isNotEmpty) {
+      _change.text = c.aiChangeDraft;
+      c.aiChangeDraft = '';
+    }
     _changeFocus.addListener(() {
       if (_changeFocus.hasFocus && !_refineOpen && mounted) {
         setState(() => _refineOpen = true);
@@ -1644,6 +1649,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
     }
     if (!c.signedIn) {
       _say('Sign in to refine a design with AI: it is kept with your designs.');
+      c.aiChangeDraft = text;
       c.go(AppScreen.auth);
       return;
     }

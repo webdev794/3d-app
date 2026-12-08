@@ -724,8 +724,13 @@ function garment(painter) {
  */
 function splitSleeves(g, o, c, { N, T, CT, CB, U, H }, l, r, back, region, neckDepth, px) {
   const ys = o.map((p) => p[1]), tall = Math.max(...ys) - Math.min(...ys), line = (a, b) => resample([a, b], 16);
-  const Sr = corner(o, c.Nr, c.CTr, 0.02 * tall, 0.03 * tall), Sl = corner(o, c.CTl, c.Nl, 0.02 * tall, 0.03 * tall);
-  const gs = (d) => { const [nS, sCT] = cut(g.edge(N[d], CT[d]), 0.08); return { nS, sCT, arm: line(nS.at(-1), g.o[U[d]]) }; };
+  // (`region.plumb`, FIXER8 2026-12-08, a model with `fit`: the drawing's armhole taken straight up from its underarm. A
+  // drop-shoulder drawing has no shoulder corner, and the split ran from beside its neck down to the underarm, through the artwork.)
+  const up = (a, b, u) => { let best = a, d = Infinity; path(o, a, b).forEach((p, i) => { const e = Math.abs(p[0] - o[u][0]); if (e < d) { d = e; best = (a + i) % o.length; } }); return best; };
+  const Sr = region.plumb ? up(c.Nr, c.CTr, c.Ur) : corner(o, c.Nr, c.CTr, 0.02 * tall, 0.03 * tall), Sl = region.plumb ? up(c.CTl, c.Nl, c.Ul) : corner(o, c.CTl, c.Nl, 0.02 * tall, 0.03 * tall);
+  // (and the garment's own split likewise: at the point of its shoulder line straight above its underarm.)
+  const above = (e, x) => { let run = 0, at = 0, d = Infinity; for (let i = 1; i < e.length; i++) { run += len(e[i - 1], e[i]); const q = Math.abs(e[i][0] - x); if (q < d) { d = q; at = run; } } return Math.min(0.9, Math.max(0.05, at / (run || 1))); };
+  const gs = (d) => { const e = g.edge(N[d], CT[d]), [nS, sCT] = cut(e, region.plumb ? above(e, g.o[U[d]][0]) : 0.08); return { nS, sCT, arm: line(nS.at(-1), g.o[U[d]]) }; };
   const R = gs(r), L = gs(l), rev = (a) => [...a].reverse(), P = (a, b) => path(o, a, b), on = px(back);
   const body = {
     ...region,
@@ -748,7 +753,20 @@ function splitSleeves(g, o, c, { N, T, CT, CB, U, H }, l, r, back, region, neckD
  * runs S to CT), U the armhole's foot. Per half (front, back), the wearer's left (x > 0; the right mirrored), metres.
  */
 export const MODEL_SLEEVES = {
+  // (FIXER7 2026-12-07, QATEST -582, the RU V-neck jersey: set-in sleeves; measured from its print places, rv/sleeveflat.cjs.)
+  'rugby-vneck-jersey': {
+    // (`body`, FIXER8 2026-12-08, QATEST -592: the drawing's body fitted onto the model's own body: its shoulder N to B, its
+    // armhole B to U, out to the made side at F. Back: S / U in the middle of the gap between the body's and the sleeves' places.)
+    body: true,
+    front: { S: [0.171, 0.663], A: [0.264, 0.672], CT: [0.399, 0.571], CB: [0.371, 0.488], U: [0.176, 0.473], B: [0.166, 0.698], F: [0.258, 0.44] },
+    back: { S: [0.21, 0.685], CT: [0.396, 0.567], CB: [0.376, 0.497], U: [0.2, 0.44], F: [0.258, 0.4] },
+  },
   'training-tee': {
+    // (`fit`, FIXER8 2026-12-08, client Supporter Tee: the drawing's body laid this much narrower, centred, regionsFor.)
+    fit: 0.75,
+    // (`inset`: the drawing sampled this far in from its edge, as a part of its width: a drawing with a thick grey outline
+    // gave grey patches at the sides, where the print is grown out from the drawing's edge.)
+    inset: 0.014,
     front: { S: [0.235, 0.685], CT: [0.361, 0.619], CB: [0.323, 0.436], U: [0.155, 0.42] },
     back: { S: [0.265, 0.676], CT: [0.37, 0.609], CB: [0.324, 0.438], U: [0.15, 0.42] },
   },
@@ -771,6 +789,8 @@ export const MODEL_SLEEVES = {
   // drawing laid on the whole made outline (not split at a raglan line), then its sleeves printed down these strips.)
   rashguard: {
     whole: true,
+    // (`flat`, FIXER8 2026-12-08, QATEST -591: the front fitted flat like the back: same heights at the side seam.)
+    flat: true,
     // (`lower`: the arm strip below the drawn (short) sleeve, down to LT / LB: plain, the drawn sleeve's base colour.)
     front: { S: [0.41, 0.67], CT: [0.41, 0.47], CB: [0.266, 0.334], U: [0.266, 0.46], lower: true, LT: [0.41, 0], LB: [0.266, 0] },
     back: { S: [0.41, 0.67], CT: [0.41, 0.47], CB: [0.266, 0.334], U: [0.266, 0.46], lower: true, LT: [0.41, 0], LB: [0.266, 0] },
@@ -824,6 +844,8 @@ function capSleeves(g, o, c, { N, T, H }, own, l, r, back, region, neckDepth, px
     sides: [...(back ? [g.edge(N[l], N[r])] : [g.edge(N[l], T), g.edge(T, N[r])]), R.sh, R.arm, R.side, g.edge(H[r], H[l]), rev(L.side), rev(L.arm), rev(L.sh)].map(on),
     target: [...(back ? [P(c.Nl, c.Nr)] : [P(c.Nl, c.T), P(c.T, c.Nr)]), P(c.Nr, Sr), line(o[Sr], o[c.Ur]), P(c.Ur, c.Hr), P(c.Hr, c.Hl), P(c.Hl, c.Ul), line(o[c.Ul], o[Sl]), P(Sl, c.Nl)],
     ...(back ? { loose: neckDepth < 0.025 ? [] : [0] } : {}),
+    // (`slide`, RUGBYJ item 232: the shoulder corners not held.)
+    ...(own.slide ? { pins: back ? [0, 1, 3, 4, 5, 6] : [0, 1, 2, 4, 5, 6, 7], blend: true } : {}),
   };
   const right = { ...region, sides: R.cap.map(on), target: [P(Sr, c.CTr), P(c.CTr, c.CBr), P(c.CBr, c.Ur), line(o[c.Ur], o[Sr])] };
   const left = { ...region, sides: [rev(L.cap[2]), rev(L.cap[1]), rev(L.cap[0]), rev(L.cap[3])].map(on), target: [P(c.Ul, c.CBl), P(c.CBl, c.CTl), P(c.CTl, Sl), line(o[Sl], o[c.Ul])] };
@@ -857,10 +879,12 @@ export function regionsFor(painter, panels, image = null, { drawing = false, own
         const panel = byRole[role];
         if (!panel) continue;
         const drawn = drawingSides(panel.outline, true), o = panel.outline, c = drawn.corners;
-        const region = { back, inset: Math.max(3, 0.005 * (panel.x1 - panel.x0)), conform: true, surface: shape(back) };
+        const region = { back, inset: Math.max(3, (own?.inset ?? 0.005) * (panel.x1 - panel.x0)), conform: true, surface: own?.flat ? null : shape(back), ...(own?.fit ? { plumb: true } : {}) };
         // (A model with its own print places for its body and sleeves: body and sleeves each onto their own, splitSleeves.)
         // (A model whose caps lie beside its body on its print places (data `drawn`, RUGBYJ item 231): capSleeves.)
         if (painter.model?.drawn && drawn.found) { out.push(...capSleeves(g, o, c, { N, T, H }, back ? painter.model.drawn.back : painter.model.drawn.front, l, r, back, region, drawn.neckDepth, px)); continue; }
+        // (A ready-made model with its own body measured too (MODEL_SLEEVES `body`, FIXER8 2026-12-08): body and sleeves each onto their own.)
+        if (own?.body && drawn.found) { const h = back ? own.back : own.front; out.push(capSleeves(g, o, c, { N, T, H }, { ...h, S: h.B ?? h.S, slide: true }, l, r, back, region, drawn.neckDepth, px)[0], ...ownSleeves(h, o, c, l, r, back, region, px)); continue; }
         if (painter.model?.altUv && drawn.found && !own?.whole) { out.push(...splitSleeves(g, o, c, { N, T, CT, CB, U, H }, l, r, back, region, drawn.neckDepth, px)); continue; }
         // The back's neckline is left loose, except a straight one (AI flat sheets, task 9.126): loose, the middle of a
         // straight collar line was pulled down into a V through the lettering ("RANVERS").
@@ -868,6 +892,13 @@ export function regionsFor(painter, panels, image = null, { drawing = false, own
         else out.push({ ...region, sides: [g.edge(N[l], T), g.edge(T, N[r]), ...sides(l, r).slice(1)].map(px(back)), target: [path(o, c.Nl, c.T), path(o, c.T, c.Nr), ...drawn.sides.slice(1)] });
         // (A ready-made model with its own sleeves measured (MODEL_SLEEVES): the drawn sleeves printed over them, ownSleeves.)
         if (own?.front && drawn.found) out.push(...ownSleeves(back ? own.back : own.front, o, c, l, r, back, region, px));
+      }
+      // (MODEL_SLEEVES `fit`, FIXER8 2026-12-08: the body, the first region of each half, laid narrower about the centre line.)
+      if (own?.fit) for (const b of [false, true]) {
+        const body = out.find((q) => q.back === b && q.sides && q.target);
+        if (!body) continue;
+        const cx = px(b)([[0, 0.5]])[0][0];
+        body.sides = body.sides.map((s) => s.map(([x, y]) => [cx + (x - cx) * own.fit, y]));
       }
       return out;
     }
@@ -1216,7 +1247,7 @@ function pointAt(line, cum, s) {
  * `sides[k]`: the page line its points slide on. `surface` (atlas point to its 3D place on the worn garment): shapes
  * are kept there instead of on the flat atlas (each triangle measured in its own plane).
  */
-function conformalTargets(points, targets, index, edge, sides, surface = null) {
+function conformalTargets(points, targets, index, edge, sides, surface = null, blend = false) {
   const n = points.length, nb = edge.length, ni = n - nb;
   const lines = sides.map((line) => { const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + len(line[i - 1], line[i])); return { line, cum }; });
   const worn = surface ? points.map(surface) : null;
@@ -1341,6 +1372,25 @@ function conformalTargets(points, targets, index, edge, sides, surface = null) {
     return Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) !== Math.sign((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]));
   });
   if (!flipped.length) at.forEach((p, i) => { targets[i] = p; });
+  // (`blend`, FIXER8 2026-12-08, the American football jersey: some triangles turned over: only the points round those are
+  // stepped back towards the mean value map until none is; the map is not thrown away.)
+  else if (blend) {
+    const w = new Float64Array(n).fill(1), mix = (i) => [targets[i][0] + (at[i][0] - targets[i][0]) * w[i], targets[i][1] + (at[i][1] - targets[i][1]) * w[i]];
+    const turned = () => tris.filter(({ v }) => {
+      if (v.filter((i) => i < nb).length >= 2) return false; // (a sliver along the edge: too small to see)
+      const [a, b, c] = v.map((i) => points[i]), [A, B, C] = v.map(mix);
+      return Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) !== Math.sign((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]));
+    });
+    let bad = turned(), rounds = 0;
+    for (; bad.length && rounds < 40; rounds++) {
+      const hit = new Float64Array(n);
+      for (const { v } of bad) for (const i of v) hit[i] = 1;
+      for (let ring = 0; ring < 2; ring++) { const next = Float64Array.from(hit); for (const { v } of tris) { const top = Math.max(hit[v[0]], hit[v[1]], hit[v[2]]) * 0.6; for (const i of v) if (next[i] < top) next[i] = top; } hit.set(next); }
+      for (let i = 0; i < n; i++) w[i] = Math.max(0, w[i] - 0.25 * hit[i]);
+      bad = turned();
+    }
+    if (!bad.length) { const mixed = at.map((_, i) => mix(i)); mixed.forEach((q, i) => { targets[i] = q; }); return { kept: true, flipped: flipped.length, blend: rounds, held: w.reduce((s, x) => s + (x < 1 ? 1 : 0), 0), iterations }; }
+  }
   return { kept: !flipped.length, flipped: flipped.length, iterations };
 }
 
@@ -1463,7 +1513,7 @@ export function regionMesh(region, spacing) {
     }
     const edge = samples.flatMap(([a], k) => a.slice(0, -1).map((_, i) => ({ side: group[k], fixed: held.has(k) || (i === 0 && heldStart(k)) })));
     // On the fabric as worn; if that would turn a triangle over, on the flat garment.
-    let result = conformalTargets(points, targets, index, edge, lines, region.surface);
+    let result = conformalTargets(points, targets, index, edge, lines, region.surface, !!region.blend);
     if (!result.kept && region.surface) result = { ...conformalTargets(points, targets, index, edge, lines, null), flat: true };
     return { points, targets, index, conformal: result };
   }

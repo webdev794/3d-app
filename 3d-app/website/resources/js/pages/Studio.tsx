@@ -17,7 +17,7 @@ import type { Draft } from '../App';
 import { isPatternPicture, modeOf, preparePattern } from '../components/OwnPatterns';
 import { PatternsFloat, type PatternDrop } from '../components/PatternsFloat';
 import { kitFrontLayer, wantsPictureOnKit } from '../accessoryArt';
-import { ArtworkPanel, PresetPanel, checkDrawing, checkPrintLayout, designSignature, ownPatch, patternNames, readAsset, readImage, type ArtworkDrop, type OwnDesign, type ShelvedLayouts } from '../components/StudioArtwork';
+import { ArtworkPanel, PresetPanel, checkDrawing, checkPrintLayout, designSignature, drawingGarment, ownPatch, patternNames, readAsset, readImage, type ArtworkDrop, type OwnDesign, type ShelvedLayouts } from '../components/StudioArtwork';
 import { defaultDesign } from '../types';
 import { onAssist } from '../assistBridge';
 import { EditImageButton } from '../components/ImageEditor';
@@ -342,7 +342,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
           else { onChange({ ...latest.current, pendingDrawing: undefined }); onNotice('Print layout not put on. Use Artwork › Upload print layout to try again.'); }
           return;
         }
-        const patch = await checkDrawing(viewer.current!, src, pending.name, pending.asset, latest.current.design.garment, !!pending.known);
+        const patch = await checkDrawing(viewer.current!, src, pending.name, pending.asset, drawingGarment(latest.current.design), !!pending.known);
         // The picture carries its own lettering: the position letters read from it (task 9.116) are not added again.
         const layers = latest.current.design.layers?.filter(l => !l.id.startsWith('position-'));
         if (patch) { edit({ ...patch, ...(layers && layers.length !== latest.current.design.layers?.length ? { layers } : {}) }, { pendingDrawing: undefined }); onNotice([pending.note, 'Your design is on the 3D kit as drawn. Save the project to keep it.'].filter(Boolean).join(' ')); }

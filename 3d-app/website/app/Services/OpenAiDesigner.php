@@ -251,7 +251,7 @@ class OpenAiDesigner
     ];
 
     public const INTENT_BACKGROUNDS = [
-        'stadium' => '\bstadium\b|\bfloodlights?\b|\bpitch\b', 'locker room' => '\blocker ?room\b', 'gym' => '\bgym\b',
+        'stadium' => '\bstadium\b|\bfloodlights?\b|\bpitch\b', 'locker room' => '\blocker ?room\b', 'gym' => '\bgym\b(?![ -]?(t-?shirts?|tees?|shirts?|tops?|wear|shorts|singlets?|vests?|tanks?|hoodies?|kits?|clothes|clothing|gear|apparel|leggings|bags?)\b)',
         'white background' => '\bwhite (background|backdrop|wall)\b', 'black background' => '\bblack (background|backdrop|wall)\b',
         'grey background' => '\bgr[ae]y (background|backdrop|wall)\b', 'studio' => '\bstudio\b', 'street' => '\b(street|urban|city)\b',
         'outdoors' => '\b(outdoors?|park|nature|beach|forest)\b', 'wall' => '\bwall\b',
@@ -909,11 +909,20 @@ class OpenAiDesigner
      */
     public const SCENES_BG = ['auto', 'studio', 'stadium', 'custom'];
 
+    /** True when the brief itself asks for a setting: its own background, or a garment on a hanger, laid flat or folded. */
+    public static function briefSetsScene(?array $intent): bool
+    {
+        $bg = $intent['background'] ?? '';
+
+        return ($bg !== '' && $bg !== 'stadium') || in_array($intent['presentation'] ?? '', ['hanger', 'flat lay', 'folded'], true);
+    }
+
     public static function sceneText(string $scene, bool $sceneImage, int $count, ?array $intent = null): string
     {
         return match (true) {
-            // Auto is always the stadium look now (client 1201: Auto gave a plain white studio); Studio only when picked.
-            $scene === 'stadium' || $scene === 'auto' => 'in a dramatic dark setting: a night stadium with floodlights, haze tinted in the kit\'s main colour, a glossy reflective floor and rim lighting (this setting wins over any other presentation note). ',
+            // Auto is the stadium look by default (client 1201: Auto gave a plain white studio); Studio only when picked.
+            // Only a brief that names its own background, or a hanger / flat lay / folded shot, is followed (2026-11-03, picture 367).
+            $scene === 'stadium' || ($scene === 'auto' && ! self::briefSetsScene($intent)) => 'in a dramatic dark setting: a night stadium with floodlights, haze tinted in the kit\'s main colour, a glossy reflective floor and rim lighting (this setting wins over any other presentation note). ',
             $scene === 'studio' => 'in a clean premium photo studio: a seamless light-grey backdrop, soft even studio lighting and a soft floor shadow (this setting wins over any other presentation note). ',
             $scene === 'custom' && $sceneImage => 'in front of the background shown in attached image '.($count + 1).' (the client\'s background photo, used only as the scene behind the garments, matched in light and perspective; this setting wins over any other presentation note). ',
             // Auto: from the brief (a hanger: a clean wall or studio, not a stadium).

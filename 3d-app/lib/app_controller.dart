@@ -942,6 +942,9 @@ class AppController extends ChangeNotifier {
         // The garment it most likely is (the check screen also reads it
         // from the drawing's shape, and the user can change it there).
         garment: switch (garment) {
+          // A full kit whose top is the American Football jersey's model: the
+          // picture stays on that model (tester 2026-12-08, Game Kit).
+          'Full kit' when zoneColors['afJersey'] != null => 'nfljersey',
           'Training Tee' => 'tee',
           'Polo' => 'polo',
           'Polo with pocket' => 'pocketpolo',
@@ -1698,8 +1701,15 @@ class AppController extends ChangeNotifier {
   }
 
   // ---------- navigation
+  /// A change a guest typed in "Refine this design…" on YOUR DESIGNS: after
+  /// sign-in the app returns there with it still in the box (client 1 Dec:
+  /// the change could not be entered).
+  String aiChangeDraft = '';
+
   void go(AppScreen next) {
     if (screen == next) return;
+    // Leaving sign-in for somewhere else: the typed change is dropped.
+    if (screen == AppScreen.auth) aiChangeDraft = '';
     _history.add(screen);
     screen = next;
     notifyListeners();

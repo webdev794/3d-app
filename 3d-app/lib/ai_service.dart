@@ -1238,7 +1238,15 @@ class AiService {
     int count, [
     BriefIntent? intent,
   ]) {
-    if (scene == 'stadium') {
+    // Auto is the stadium look by default, as on the website (client 1 Dec:
+    // Auto gave a plain white studio); Studio only when picked. Only a brief
+    // that names its own background, or a hanger / flat lay / folded shot, is
+    // followed (2026-11-03, picture 367).
+    final own =
+        intent != null &&
+        ((intent.background.isNotEmpty && intent.background != 'stadium') ||
+            const {'hanger', 'flat lay', 'folded'}.contains(intent.presentation));
+    if (scene == 'stadium' || (scene == 'auto' && !own)) {
       return 'in a dramatic dark setting: a night stadium with floodlights, haze '
           'tinted in the kit\'s main colour, a glossy reflective floor and rim '
           'lighting (this setting wins over any other presentation note). ';
@@ -2518,7 +2526,8 @@ class BriefIntent {
   static const backgrounds = {
     'stadium': r'\bstadium\b|\bfloodlights?\b|\bpitch\b',
     'locker room': r'\blocker ?room\b',
-    'gym': r'\bgym\b',
+    'gym':
+        r'\bgym\b(?![ -]?(t-?shirts?|tees?|shirts?|tops?|wear|shorts|singlets?|vests?|tanks?|hoodies?|kits?|clothes|clothing|gear|apparel|leggings|bags?)\b)',
     'white background': r'\bwhite (background|backdrop|wall)\b',
     'black background': r'\bblack (background|backdrop|wall)\b',
     'grey background': r'\bgr[ae]y (background|backdrop|wall)\b',

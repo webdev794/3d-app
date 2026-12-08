@@ -58,6 +58,12 @@ export async function readAsset(asset: LibraryAsset) { return asset.src || readI
  * A design picture (the finished garment's front and back drawn flat, saved as asset `asset`): checked in the 3D
  * viewer, then the design change that puts it on the kit exactly as drawn (null when the check was cancelled).
  */
+/**
+ * The garment a design picture is checked as: the kit's own. A full kit whose top is the American Football jersey's model
+ * (its look's flag zoneColors.afJersey) is checked as that jersey, so the picture stays on the kit's model instead of a
+ * plain jersey shape (tester 2026-12-08, American Football > Game Kit).
+ */
+export const drawingGarment = (design: Pick<Design, 'garment' | 'zoneColors'>): string => (design.garment === 'fullkit' && (design.zoneColors as Record<string, string | undefined> | undefined)?.afJersey ? 'nfljersey' : design.garment);
 export async function checkDrawing(viewer: KitViewerHandle, src: string, name: string, asset: number, garment: string, known = false): Promise<Partial<Design> | null> {
     // known: the garment is the one asked for (a 3DEEZI TEAM request), so the check opens on it rather than on a guess from the picture.
     const result = await viewer.checkLayout(src, name, asset, { drawing: true, garment, known });
@@ -161,7 +167,7 @@ export function ArtworkPanel({ design, edit, shelved = {}, viewer, selected, onS
         const form = new FormData(); form.append('file', file); form.append('name', file.name.slice(0, 120)); form.append('type', 'layout');
         const saved = await api<LibraryAsset>('/assets', { method: 'POST', body: form });
         const forget = () => api(`/assets/${saved.id}`, { method: 'DELETE' }).catch(() => undefined);
-        const patch = await checkDrawing(viewer.current, `data:${kind};base64,${data.slice(data.indexOf(',') + 1)}`, file.name, saved.id, design.garment).catch(async (error) => { await forget(); throw error; });
+        const patch = await checkDrawing(viewer.current, `data:${kind};base64,${data.slice(data.indexOf(',') + 1)}`, file.name, saved.id, drawingGarment(design)).catch(async (error) => { await forget(); throw error; });
         if (!patch) { await forget(); return; }
         edit(patch);
         onNotice(`Your design is on the 3D kit as drawn (${file.name}). Save the project to keep it.`);
