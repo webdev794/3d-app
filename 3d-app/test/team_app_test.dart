@@ -864,7 +864,9 @@ void main() {
       expect(sports.map((s) => s.id), isNot(contains('headwear')));
       expect(
         sports.length,
-        sportCategories.where((s) => !teamNotActivities.contains(s.id)).length,
+        sportCategories
+            .where((s) => !teamNotActivities.contains(s.id) && !s.hidden)
+            .length,
       );
       expect(
         teamSportsFrom(const [

@@ -112,6 +112,11 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
   // A factory print layout on the kit (ArtworkPanel); kept in the 3D viewer for this visit.
   // The 3D viewer's own screen (print layout check) is open: the stage's chips and buttons step aside.
   const [viewerModal, setViewerModal] = useState(false);
+  // A design picture on its way onto the 3D model (from the AI designer or Artwork to 3D): the 3D view stays covered by a
+  // loading sign until its check screen opens, and after "Put on" until the kit is painted with it (client 8 Dec, phones:
+  // no default kit and no in-between kit before the result). `settling` = the saved picture being waited for.
+  const [settling, setSettling] = useState<number | null>(null);
+  useEffect(() => { if (settling == null) return undefined; const t = setTimeout(() => setSettling(null), 45000); return () => clearTimeout(t); }, [settling]);
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null);
   const [dragging, setDragging] = useState<ArtworkDrop | null>(null);
   // A pattern held from the floating Patterns panel (client 607): the 3D frame is shielded so the pointer stays here.
@@ -338,14 +343,14 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
         // Artwork to 3D (task 9.153): a print layout's panels checked, then each on its print area of the garment.
         if (pending.kind === 'layout') {
           const done = await checkPrintLayout(viewer.current!, src, pending.name, pending.asset, latest.current.design.garment);
-          if (done) { edit(done.patch, { pendingDrawing: undefined }); onNotice(`Your print layout is on the 3D kit: ${done.panels} panel${done.panels === 1 ? '' : 's'}. Change colours, names and numbers, then save.`); }
+          if (done) { setSettling(pending.asset); edit(done.patch, { pendingDrawing: undefined }); onNotice(`Your print layout is on the 3D kit: ${done.panels} panel${done.panels === 1 ? '' : 's'}. Change colours, names and numbers, then save.`); }
           else { onChange({ ...latest.current, pendingDrawing: undefined }); onNotice('Print layout not put on. Use Artwork › Upload print layout to try again.'); }
           return;
         }
         const patch = await checkDrawing(viewer.current!, src, pending.name, pending.asset, drawingGarment(latest.current.design), !!pending.known);
         // The picture carries its own lettering: the position letters read from it (task 9.116) are not added again.
         const layers = latest.current.design.layers?.filter(l => !l.id.startsWith('position-'));
-        if (patch) { edit({ ...patch, ...(layers && layers.length !== latest.current.design.layers?.length ? { layers } : {}) }, { pendingDrawing: undefined }); onNotice([pending.note, 'Your design is on the 3D kit as drawn. Save the project to keep it.'].filter(Boolean).join(' ')); }
+        if (patch) { setSettling(pending.asset); edit({ ...patch, ...(layers && layers.length !== latest.current.design.layers?.length ? { layers } : {}) }, { pendingDrawing: undefined }); onNotice([pending.note, 'Your design is on the 3D kit as drawn. Save the project to keep it.'].filter(Boolean).join(' ')); }
         else { onChange({ ...latest.current, pendingDrawing: undefined }); if (pending.note) onNotice(pending.note); }
       } catch (e) {
         onChange({ ...latest.current, pendingDrawing: undefined });
@@ -825,7 +830,8 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
       </section>}
 
       <div className={`dyo-stage ${viewerModal ? 'viewer-modal' : ''}`} ref={stage}>
-        <KitViewer ref={viewer} onAreas={setViewerAreas} colourPick={tool === 'colours' && !board} onColourPick={onColourPick} partPick={(tool === 'parts' || tool === null) && !board} onPartPick={onPartPick} objectEdit={!board} onMarkText={typeWord} design={draft.design} view={view} rotating={rotating} board={board} onLayers={layers => edit({ layers })} onMarks={marks => edit({ marks })} onModal={setViewerModal} onLayoutError={message => onNotice(`Print layout: ${message} The kit is shown without it (Artwork › Factory print layout).`)} onSelection={setSelectedLayer} onReady={() => setReady(true)} className="studio-viewer" />
+        <KitViewer ref={viewer} onAreas={setViewerAreas} colourPick={tool === 'colours' && !board} onColourPick={onColourPick} partPick={(tool === 'parts' || tool === null) && !board} onPartPick={onPartPick} objectEdit={!board} onMarkText={typeWord} design={draft.design} view={view} rotating={rotating} board={board} onLayers={layers => edit({ layers })} onMarks={marks => edit({ marks })} onModal={setViewerModal} onShown={shown => setSettling(was => (was != null && new RegExp(`"asset":${was}\\b`).test(shown) ? null : was))} onLayoutError={message => { setSettling(null); onNotice(`Print layout: ${message} The kit is shown without it (Artwork › Factory print layout).`); }} onSelection={setSelectedLayer} onReady={() => setReady(true)} className="studio-viewer" />
+        {((draft.pendingDrawing && !viewerModal) || settling != null) && <div className="stage-placing" role="status"><LoaderCircle className="spin" size={34} /><strong>Putting your design on the 3D model…</strong><span>Your garment and your picture are loading. This takes a moment.</span></div>}
         {tool === 'style' && !board && !viewerModal && <NeckDetail design={draft.design} viewer={viewer} ready={ready} />}
         {tool === 'patterns' && !viewerModal && <PatternsFloat design={draft.design} area={area} areas={areas} onArea={setZone} applyPattern={applyPattern} ink={patternInkOf(draft.design)} signedIn={!!user} requireAuth={requireAuth} edit={edit} onNotice={onNotice} onClose={() => setTool(keptPanel.current)} onDragging={setPatternDrag}
           drag={{ hover: (x, y) => { if (frameAt(x, y)) hoverAt(x, y); else hoverOff(); }, leave: hoverOff, drop: dropPattern }}

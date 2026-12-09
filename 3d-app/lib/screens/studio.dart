@@ -920,6 +920,55 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
               ),
             ),
           ),
+        // A design picture on its way onto the 3D kit (client 8 Dec): a
+        // loading sign over the 3D view until its check screen opens, and
+        // again until the kit is painted with it.
+        if (c.placingPicture && !c.viewerModal)
+          Positioned.fill(
+            child: OverViewer(
+              child: ColoredBox(
+                color: const Color(0xFF06121D),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 38,
+                          height: 38,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: Palette.cyan,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Semantics(
+                          liveRegion: true,
+                          child: const Text(
+                            'Putting your design on the 3D model…',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Palette.text,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Your garment and your picture are loading. '
+                          'This takes a moment.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Palette.text, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
 

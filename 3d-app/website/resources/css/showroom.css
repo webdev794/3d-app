@@ -675,3 +675,5 @@ body:has(.garment-step) .assist-launcher span{position:absolute;width:1px;height
 .convert-loading{position:absolute;inset:0;z-index:5;border-radius:12px;background:#030b14e6;backdrop-filter:blur(3px);display:grid;place-items:center;overflow:auto}
 .convert-loading .loader-inline{height:auto}
 @media(max-width:900px){.convert-page .convert-layout{margin-inline:0;grid-template-columns:1fr}.convert-page .convert-drop{min-height:min(78vh,560px)}}
+/* A design picture on its way onto the 3D model (client 8 Dec): the 3D view covered by a loading sign, so no default or in-between kit shows. */
+.stage-placing{position:absolute;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#d9fcff;background:radial-gradient(ellipse at 50% 40%,#0a2c3e 0,#040b14 62%)}.stage-placing svg{color:#00d9ed}.stage-placing strong{font-size:17px;font-weight:600;letter-spacing:.02em}.stage-placing span{font-size:13px;color:#9cb9cc;max-width:300px;line-height:1.5}

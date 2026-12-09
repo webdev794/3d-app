@@ -1433,6 +1433,44 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
   /// note saying so; any step that fails leaves the kit in the picture's
   /// colours. Sample designs (no AI) open as editable kits.
   Future<void> _openIn3d() async {
+    try {
+      await _openIn3dRun();
+    } finally {
+      // The Studio's loading sign (AppController.placingPicture) goes when
+      // the kit is painted with the picture, or at once when it did not go on.
+      if (c.placingPicture) {
+        final asset = c.layout?['asset'];
+        if (asset != null) {
+          // (At most a minute: the sign can never stick.)
+          for (
+            var t = 0;
+            t < 300 &&
+                c.screen == AppScreen.studio &&
+                !(c.viewerShown ?? '').contains('"asset":$asset');
+            t++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+        } else {
+          // The picture did not go on: the sign stays until the plain garment
+          // is painted, so the 3D view's start kit never shows (at most a
+          // minute).
+          for (
+            var t = 0;
+            t < 300 &&
+                c.screen == AppScreen.studio &&
+                (c.viewerShown == null || c.viewerPainting);
+            t++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+          }
+        }
+        c.update(() => c.placingPicture = false);
+      }
+    }
+  }
+
+  Future<void> _openIn3dRun() async {
     final index = _sel;
     final primary = c.concepts[index];
     final image = primary.image;
@@ -1444,6 +1482,8 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
         content: Text(text),
         behavior: SnackBarBehavior.floating,
         backgroundColor: Palette.surface2,
+        // (Long enough to be read once the Studio's loading sign has gone.)
+        duration: const Duration(seconds: 12),
       ),
     );
     final run = c.resultsRun;
@@ -1475,7 +1515,6 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
           (c.references.isNotEmpty ? c.references.first : null) ??
           (box == null ? null : await cropCrest(image, box));
       final printBox = reading.print;
-      final print = printBox == null ? null : await cropPrint(image, printBox);
       if (c.resultsRun != run || c.screen != AppScreen.concepts) return;
       final missing = closestModel(c.brief);
       closest = missing != null
@@ -1485,8 +1524,15 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
           : 'Shown on our ${garment.toLowerCase()}: the closest 3D garment '
                 'to your ${reading.seen.isEmpty ? 'design' : reading.seen}. ';
       c.artwork.add(image);
-      c.openReading(index, reading, logo: logo, print: print);
-      if (print == null) _printFor(reading.motif);
+      // The picture itself goes on next (a drawn garment, signed in): the
+      // Studio shows a loading sign until then, not the in-between kit.
+      if (DesignReading.drawn.contains(garment) && c.signedIn) {
+        c.placingPicture = true;
+      }
+      // (Client 8 Dec: the picture's print is no longer laid all over the
+      // kit as a stand-in; the kit stays plain until the picture is on.)
+      c.openReading(index, reading, logo: logo);
+      if (printBox == null) _printFor(reading.motif);
     }
     // A design picture goes on a singlet, jersey, tee or polo (with or
     // without the pocket) only: other garments take the design's colours,
@@ -1528,9 +1574,9 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
     } on AiException catch (e) {
       if (reading != null) {
         say(
-          '${closest}The flat print sheet could not be drawn (${e.message}), '
-          'so the kit takes your design’s colours, pattern, symbol and '
-          'lettering.',
+          '${closest}Your picture could not be put on the 3D model this '
+          'time. The kit is in your design’s colours: go '
+          'back and tap Open in 3D Designer to try again.',
         );
       } else if (c.screen == AppScreen.concepts) {
         say('Make it 3D: ${e.message}');

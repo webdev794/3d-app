@@ -224,17 +224,19 @@ void main() {
         );
       }
     }
-    // The AI JSON schema's sport list and the AI row cover them all.
+    // The AI JSON schema's sport list covers them all; the AI row every sport that is
+    // offered (a hidden one, Lacrosse since 8 Dec, is left out).
     expect(designSports, [for (final s in sportCategories) s.name]);
     expect(aiQuickSports.map((t) => t.id).toSet(), {
-      for (final s in sportCategories) s.id,
+      for (final s in sportCategories)
+        if (!s.hidden) s.id,
     });
     expect(aiQuickSports.take(3).map((t) => t.label), [
       'Rugby League',
       'Rugby Union',
       'Netball',
     ]);
-    expect(dyoSports.length, sportCategories.length);
+    expect(dyoSports.length, sportCategories.where((s) => !s.hidden).length);
   });
 
   test('briefs find the new sports; the old words still work', () {

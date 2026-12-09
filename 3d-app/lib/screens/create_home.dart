@@ -708,7 +708,8 @@ class _AssistLink extends StatelessWidget {
 /// quick-access group for the ALL / SPORTS / APPAREL filters), from
 /// lib/sports_catalog.dart (as the website's catalogue).
 final dyoSports = <(String, String, String, String)>[
-  for (final s in sportCategories) (s.name, s.id, s.kit, s.group),
+  for (final s in sportCategories)
+    if (!s.hidden) (s.name, s.id, s.kit, s.group),
 ];
 
 /// 8 · DYO sport selection: the kits rotate on a floodlit stadium stage.
@@ -4275,7 +4276,8 @@ class _ArtworkSheetState extends State<_ArtworkSheet> {
               decoration: const InputDecoration(labelText: 'Sport'),
               items: [
                 for (final s in sportCategories)
-                  DropdownMenuItem(value: s.name, child: Text(s.name)),
+                  if (!s.hidden || s.name == sport.name)
+                    DropdownMenuItem(value: s.name, child: Text(s.name)),
                 const DropdownMenuItem(
                   value: customValue,
                   child: Text(customLabel),

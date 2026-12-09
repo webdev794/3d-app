@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Box, CalendarClock, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronUp, CircleCheck, CreditCard, Download, FileText, ImageIcon, Info, LoaderCircle, MessageSquare, MessageSquareText, Palette, Paperclip, Pencil, Plus, RefreshCw, Send, Settings, ShieldCheck, Shirt, ShoppingBag, Truck, Upload, UserPen, Users, X } from 'lucide-react';
-import { ApiError, media, type Catalog, type User } from '../api';
+import { ApiError, media, offered, type Catalog, type User } from '../api';
 import { clearIdempotencyKey, idempotencyKey } from '../orderApi';
 import { CUSTOM, CUSTOM_MAX, CUSTOM_PLACEHOLDER, customName, typedName } from '../customChoice';
 import { TEAM_DEFAULTS, TEAM_LIMITS, TEAM_REFUNDS, TEAM_STEPS, audMoney, extOf, inclGst, teamApi, type TeamAllowance, type TeamFile, type TeamRequest, type TeamStatus } from '../teamApi';
@@ -401,7 +401,7 @@ function RequestForm({ user, catalog, allowance, loadError, requireAuth, onSent,
   const [picks, setPicks] = useState<BriefPick[]>([]);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   useEffect(() => { if (user) { setName(n => n || user.name); setEmail(e => e || user.email); } }, [user]);
-  const sports = catalog?.sports ?? [];
+  const sports = offered(catalog?.sports, sport);
   const chosenSport = sports.find(s => s.id === sport);
   /** "Custom…" (client 2026-11-02): a sport we do not list, typed; every garment is offered. */
   const [sportText, setSportText] = useState('');

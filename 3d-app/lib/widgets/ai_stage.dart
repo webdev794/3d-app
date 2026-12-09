@@ -71,7 +71,7 @@ AiQuickSport _aiTile(SportCategory s) => AiQuickSport(
 final aiQuickSports = <AiQuickSport>[
   for (final id in _aiFirst) _aiTile(sportWithId(id)!),
   for (final s in sportCategories)
-    if (!_aiFirst.contains(s.id)) _aiTile(s),
+    if (!_aiFirst.contains(s.id) && !s.hidden) _aiTile(s),
 ];
 
 /// The longest brief the AI Designer takes (as the website).

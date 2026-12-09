@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ArrowUp, Box, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, ImagePlus, ImageUp, Lightbulb, LoaderCircle, Mic, MicOff, Paperclip, PenLine, Plus, RefreshCw, SendHorizontal, Sparkles, Undo2, WandSparkles, X } from 'lucide-react';
-import { api, ApiError, baseUrl, keepDraft, media, saveBlob, type Catalog, type CatalogItem, type Concept, type GarmentTile, type Project } from '../api';
+import { api, ApiError, baseUrl, keepDraft, media, offered, saveBlob, type Catalog, type CatalogItem, type Concept, type GarmentTile, type Project } from '../api';
 import type { Draft } from '../App';
 import { defaultDesign, type Design } from '../types';
 import { DesignThumbnail } from './Library';
@@ -31,7 +31,7 @@ export function FlowSteps({ step, ai = false }: { step: number; ai?: boolean }) 
 
 /** Step 1: the sports rotate on a stadium stage; the centre one is chosen. */
 export function SportSelection({ catalog, selected, onSelect, onNext }: { catalog: Catalog | null; selected: string; /** A typed sport ("Custom…") comes with its name. */ onSelect: (id: string, sportName?: string) => void; onNext: () => void }) {
-  const sports = catalog?.sports ?? [];
+  const sports = offered(catalog?.sports);
   const [active, setActive] = useState(0);
   /** "Custom…" (client 2026-11-02): a sport we do not list, typed; the garment step then offers every garment. */
   const [customOpen, setCustomOpen] = useState(false);
@@ -481,7 +481,7 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
   latest.current = options;
   const isAi = !!catalog?.provider.is_ai;
   const voice = useVoice(prompt, setPrompt, setError);
-  const tiles = sportTiles(catalog?.sports);
+  const tiles = sportTiles(offered(catalog?.sports));
   const chosen = tiles.find(t => t.id === tile);
   const atBrief = !results;
   /** The selected design (the PRIMARY until another is chosen): Open in 3D Designer, Download, Refine and ⋯ act on it. */
@@ -816,15 +816,16 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
       const garment = (missing?.garment ?? read?.garment ?? draft.garment) as Design['garment'];
       const attached = primary.design.logoImage || references.find(r => r.preview.startsWith('data:image/'))?.preview || null;
       const logo = attached || (read?.crest ? await cropCrest(image, read.crest).catch(() => null) : null);
-      // The picture's own print on the body (no generic pattern when the picture shows one).
-      const print = read?.print ? await cropPrint(image, read.print).catch(() => null) : null;
+      // (Client 8 Dec: the picture's own print is no longer laid all over the body as a stand-in: it looked smeared and
+      // stayed whenever the picture itself did not go on. The kit stays plain, in the picture's colours.)
+      const hasPrint = !!read?.print;
       if (!current()) return;
       const shown = catalog?.garments.find(g => g.id === garment)?.name ?? garment;
       const note = missing ? closestNote(missing, shown) : read && !read.exact ? `Shown on our ${shown.toLowerCase()}: the closest 3D garment to your ${read.seen || 'design'}.` : '';
-      const design: Design = { ...primary.design, ...(read?.design ?? {}), garment, layout: null, logoImage: logo ?? primary.design.logoImage ?? null, ...(print ? { patternImage: print.image, patternScale: print.scale } : {}) };
+      const design: Design = { ...primary.design, ...(read?.design ?? {}), garment, layout: null, logoImage: logo ?? primary.design.logoImage ?? null, patternImage: null };
       // In the picture's colours (no print sheet): the other garments, and the fallback when the print sheet fails.
       const inColours = (why: string) => {
-        onChange({ ...draft, id: undefined, version: undefined, garment, name: primary.name || draft.name, mode: 'ai', design: named(design), patternMotif: print ? undefined : read?.motif ?? primary.motif, pendingDrawing: undefined });
+        onChange({ ...draft, id: undefined, version: undefined, garment, name: primary.name || draft.name, mode: 'ai', design: named(design), patternMotif: hasPrint ? undefined : read?.motif ?? primary.motif, pendingDrawing: undefined });
         onStudio();
         onNotice?.([note, why].filter(Boolean).join(' '));
       };
@@ -832,8 +833,9 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
       let sheet: { asset: { id: number; name: string }; image: string };
       try {
         sheet = aiReply(await api<{ asset: { id: number; name: string }; image: string }>('/ai/print-sheet', { method: 'POST', body: JSON.stringify({ image, sport: draft.sport, garment, reference_ids: references.flatMap(r => r.id ? [r.id] : []), name: primary?.name ?? '', front_only: primary?.view === 'front' }) }), ['asset', 'image']);
-      } catch (e) {
-        if (current()) inColours(`The flat print sheet could not be drawn (${friendlyError(e)}), so the kit takes your design’s colours, pattern, symbol and lettering.`);
+      } catch {
+        // (Client 8 Dec: no stand-in kit: the person stays here with a plain message, and the same button tries again.)
+        if (current()) setError(`Your design could not be put on the 3D model this time. Tap “Open in 3D Designer” to try again.`);
         return;
       }
       // Refine or another page meanwhile: the user stays where they went (the print sheet is kept in Assets).
@@ -1262,7 +1264,7 @@ export function ConvertPage({ catalog, draft, onChange, requireAuth, onStudio, o
   const [result, setResult] = useState<{ name: string; summary: string; sport: string; garment: string; motif: string | null; design: Design } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const isAi = !!catalog?.provider.is_ai;
-  const sports = catalog?.sports ?? [];
+  const sports = offered(catalog?.sports, sport);
   const tiles = sports.find(s => s.id === sport)?.tiles ?? [];
   const garmentChoices = [...new Map(tiles.filter(t => t.garment && artworkGarments.includes(t.garment)).map(t => [t.garment!, t.name])).entries()];
   const choices = (garmentChoices.length ? garmentChoices : artworkGarments.map(g => [g, catalog?.garments.find(c => c.id === g)?.name ?? garmentLabels[g] ?? g] as [string, string])).filter(([g]) => !isAccessory(g));

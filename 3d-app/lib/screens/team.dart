@@ -1381,7 +1381,7 @@ List<TeamSport> teamSportsFrom(List<Map> server) {
   ];
   return [
     for (final s in sportCategories)
-      if (!teamNotActivities.contains(s.id))
+      if (!teamNotActivities.contains(s.id) && !s.hidden)
         (
           id: s.id,
           name: s.name,

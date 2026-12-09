@@ -120,7 +120,7 @@ export interface Board {
   drafts?: DraftSummary[];
 }
 export interface OrderOptions {
-  garments: { id: string; name: string }[]; sports: { id: string; name: string }[]; fits: { id: string; name: string }[]; sizes: string[];
+  garments: { id: string; name: string }[]; sports: { id: string; name: string; hidden?: boolean }[]; fits: { id: string; name: string }[]; sizes: string[];
   stages: { key: StageKey; status: OrderStatus; label: string; tone: Tone; steps: { key: string; label: string }[] }[];
   files: { order_form: { extensions: string[]; max_kb: number }; artwork: { extensions: string[]; max_kb: number }; max_files: number };
   completed_after_days: number;

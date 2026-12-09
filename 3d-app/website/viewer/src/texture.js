@@ -3134,6 +3134,9 @@ export class KitPainter {
     this.layerBoxes = [];
     for (const layer of design.layers ?? []) {
       if ((layer.part ?? 'top') !== this.partName) continue;
+      // (FIXER8 2026-12-08, the American football jersey under a design picture: the tile's own objects (ids 'tile-...') are
+      // not printed over the customer's picture.)
+      if (this.model?.drawn && design.layout && this.layoutBase && String(layer.id ?? '').startsWith('tile-')) continue;
       const back = layer.side === 'back';
       const img = layer.type === 'image' ? await this.image(layer.src) : null;
       if (layer.type === 'image' && !img) continue;

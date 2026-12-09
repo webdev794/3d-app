@@ -282,7 +282,7 @@ function OrderForm({ user, requireAuth, catalog, onNotice }: Props) {
     const s = fromGuest ? guest : own;
     return { s, fromGuest: fromGuest && !!user };
   });
-  const [options, setOptions] = useState<FormOptions>(() => ({ ...DEFAULT_OPTIONS, sports: catalog?.sports.map(({ id, name }) => ({ id, name })) ?? [] }));
+  const [options, setOptions] = useState<FormOptions>(() => ({ ...DEFAULT_OPTIONS, sports: catalog?.sports.map(({ id, name, hidden }) => ({ id, name, hidden })) ?? [] }));
   const [form, setFormState] = useState<FormState>(() => (initial.s ? fromData(initial.s.data, DEFAULT_OPTIONS.sizes) : freshForm(firstSport)));
   const [draftId, setDraftId] = useState<number | null>(initial.fromGuest ? null : initial.s?.draftId ?? null);
   const [files, setFiles] = useState<OrderFile[]>(initial.fromGuest ? [] : initial.s?.files ?? []);
@@ -383,7 +383,7 @@ function OrderForm({ user, requireAuth, catalog, onNotice }: Props) {
     }).catch(() => { /* not on this server yet: the usual garments, fits and sizes, and the catalog's sports */ });
     return () => { live = false; };
   }, []);
-  useEffect(() => { if (catalog?.sports.length) setOptions(prev => (prev.sports.length ? prev : { ...prev, sports: catalog.sports.map(({ id, name }) => ({ id, name })) })); }, [catalog]);
+  useEffect(() => { if (catalog?.sports.length) setOptions(prev => (prev.sports.length ? prev : { ...prev, sports: catalog.sports.map(({ id, name, hidden }) => ({ id, name, hidden })) })); }, [catalog]);
 
   // Signed out: ask to sign in straight away (the form stays, and carries on after signing in).
   useEffect(() => { if (!userRef.current) authRef.current(); }, []);
@@ -1229,7 +1229,7 @@ function GarmentRow({ row, index, options, projects, signedIn, focus, files, upl
         <OrderField label="Garment" className="of-garment">
           <select className="op-input" value={value} autoFocus={focus} aria-label={`Garment ${index + 1}`} onChange={e => { const drop = product ? { label: '' } : {}; if (e.target.value === CUSTOM) { onChange({ custom: true, sport: '', ...drop }); return; } if (product && e.target.selectedIndex === 0) return; const [sport, garment] = e.target.value.split('|'); onChange({ custom: false, sport, garment, ...drop }); }}>
             {(!listed || product) && <option value={value}>{name}</option>}
-            {options.sports.map(s => <optgroup key={s.id} label={s.name}>{options.garments.map(g => <option key={g.id} value={`${s.id}|${g.id}`}>{g.id === 'other' ? `${s.name}: other garment` : `${s.name} ${g.name}`}</option>)}</optgroup>)}
+            {options.sports.filter(s => !(s as { hidden?: boolean }).hidden || s.id === row.sport).map(s => <optgroup key={s.id} label={s.name}>{options.garments.map(g => <option key={g.id} value={`${s.id}|${g.id}`}>{g.id === 'other' ? `${s.name}: other garment` : `${s.name} ${g.name}`}</option>)}</optgroup>)}
             <optgroup label={options.sports.length ? 'Any sport' : 'Garments'}>{options.garments.map(g => <option key={g.id} value={`|${g.id}`}>{g.id === 'other' ? 'Other garment' : g.name}</option>)}</optgroup>
             <optgroup label="Custom"><option value={CUSTOM}>Custom…</option></optgroup>
           </select>

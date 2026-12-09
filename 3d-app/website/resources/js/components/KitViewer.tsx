@@ -96,7 +96,7 @@ export function dressColour(design: { main?: string; secondary?: string; zoneCol
     return (key === 'body' ? design.main : design.secondary) ?? '#ffffff';
 }
 /** Bump when public/media/viewer/index.html is rebuilt, so browsers load the new 3D viewer. */
-export const VIEWER_VERSION = '2026-10-20-601';
+export const VIEWER_VERSION = '2026-10-20-602';
 
 /**
  * The browser's own private mode, in its own words and with its own shortcut (LIVEFIX L1 2026-11-12): what works at once
@@ -309,6 +309,8 @@ export interface KitViewerProps {
     onPartPick?: (picked: PartPick) => void;
     /** The Patterns areas the kit can show (PATTERNDND: a model split into pieces shows only its parts' areas); null = all. */
     onAreas?: (areas: Zone[] | null) => void;
+    /** The 3D kit now shows this design (the design as sent, JSON): painted, with its picture or print layout. */
+    onShown?: (design: string) => void;
     /** Select the crest, words and logos on the 3D kit and edit them there (task 9.144, the Studio). */
     objectEdit?: boolean;
     /** A word edited on the 3D kit: the design field (logoText, backName, number) and its new value. */
@@ -356,7 +358,7 @@ async function downloadLayout(asset: number | string) {
 
 /** Hosts the same bundled Three.js garment renderer used by the mobile app. */
 export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function KitViewer(
-    { design, view = 'front', rotating = false, onReady, className = '', board = false, onLayers, onMarks, onSelection, onModal, onLayoutError, colourPick = false, onColourPick, partPick = false, onPartPick, onAreas, objectEdit = false, onMarkText }, ref,
+    { design, view = 'front', rotating = false, onReady, className = '', board = false, onLayers, onMarks, onSelection, onModal, onLayoutError, onShown, colourPick = false, onColourPick, partPick = false, onPartPick, onAreas, objectEdit = false, onMarkText }, ref,
 ) {
     const host = `website-kit-${useId().replace(/:/g, '')}`;
     const appBase = document.querySelector('meta[name="app-base"]')?.getAttribute('content')?.replace(/\/$/, '') || '';
@@ -400,6 +402,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
     const colourPickMode = useRef(colourPick);
     const partPickCallback = useRef(onPartPick);
     const areasCallback = useRef(onAreas);
+    const shownCallback = useRef(onShown);
     const partPickMode = useRef(partPick);
     const objectEditMode = useRef(objectEdit);
     const markTextCallback = useRef(onMarkText);
@@ -421,6 +424,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
     colourPickCallback.current = onColourPick;
     partPickCallback.current = onPartPick;
     areasCallback.current = onAreas;
+    shownCallback.current = onShown;
     markTextCallback.current = onMarkText;
 
     const send = useCallback((cmd: string, arg: unknown) => {
@@ -596,6 +600,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
                 if (designTimer.current) clearTimeout(designTimer.current);
                 appliedDesign.current = inFlightDesign.current;
                 inFlightDesign.current = null;
+                shownCallback.current?.(appliedDesign.current);
                 flushRef.current();
             }
             // The viewer could not put the design on (it posts why): said now, not after the whole wait; the reason goes to

@@ -99,6 +99,8 @@ class KitViewer3DState extends State<KitViewer3D> {
     c.viewerPassThrough = _passThrough;
     c.zoomBoard = _zoomBoard;
     c.checkLayout = _checkLayout;
+    // (A new 3D view has painted nothing yet: the Studio's loading sign waits.)
+    c.viewerShown = null;
   }
 
   // (`tight`: the kit as big as the view allows, client 2026-11-19 606.png
@@ -114,6 +116,7 @@ class KitViewer3DState extends State<KitViewer3D> {
     _hq = c.hqJersey;
     _ready = false;
     _designBusy = false;
+    c.viewerPainting = false;
     _designWatch?.cancel();
     c.viewerReady = false;
     _sentDesign = _sentView = _sentSelection = null;
@@ -186,6 +189,7 @@ class KitViewer3DState extends State<KitViewer3D> {
         });
         c.viewerReady = true;
         _designBusy = false;
+        c.viewerPainting = false;
         _paints = 0;
         _sentPick = _sentPartPick = _sentObjects = null;
         // This app answers the viewer's requests for print layout files.
@@ -202,6 +206,7 @@ class KitViewer3DState extends State<KitViewer3D> {
         }
         if (_paints > 0) _paints--;
         if (_designFailed) setState(() => _designFailed = false);
+        c.viewerShown = _sentDesign;
         _designDone();
         _stillLater();
       case 'error':
@@ -366,6 +371,7 @@ class KitViewer3DState extends State<KitViewer3D> {
     if (design != _sentDesign && !_designBusy) {
       _sentDesign = design;
       _designBusy = true;
+      c.viewerPainting = true;
       _designWatch?.cancel();
       _designWatch = Timer(const Duration(seconds: 60), _designDone);
       _paints++;
@@ -441,6 +447,7 @@ class KitViewer3DState extends State<KitViewer3D> {
     _designWatch?.cancel();
     if (!_designBusy) return;
     _designBusy = false;
+    c.viewerPainting = false;
     if (mounted) _sync();
   }
 
@@ -673,6 +680,7 @@ class KitViewer3DState extends State<KitViewer3D> {
                             setState(() => _designFailed = false);
                             _sentDesign = null;
                             _designBusy = false;
+                            c.viewerPainting = false;
                             _sync();
                           },
                           child: const Text('Try again'),

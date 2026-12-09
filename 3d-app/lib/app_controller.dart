@@ -581,6 +581,19 @@ class AppController extends ChangeNotifier {
   /// the app puts over the 3D view (view buttons, the chat button) hides.
   bool viewerModal = false;
 
+  /// A design picture is on its way onto the 3D kit (the AI designer's "Open
+  /// in 3D Designer"; client 8 Dec, phone pictures phone-ai-1208): the Studio
+  /// covers the 3D view with a loading sign until the picture's check screen
+  /// opens, and again until the kit is painted with it, so neither the start
+  /// kit nor the in-between kit (the picture's colours and print) shows.
+  bool placingPicture = false;
+
+  /// The 3D view is painting a design it was sent (kit_viewer_3d.dart).
+  bool viewerPainting = false;
+
+  /// The design the 3D view last said it has painted (as sent, JSON).
+  String? viewerShown;
+
   /// A logo or words on the 3D kit are selected (the viewer's own menu is
   /// open): the Studio's buttons over the 3D step aside so the menu and the
   /// selected item both show.
@@ -1710,6 +1723,8 @@ class AppController extends ChangeNotifier {
     if (screen == next) return;
     // Leaving sign-in for somewhere else: the typed change is dropped.
     if (screen == AppScreen.auth) aiChangeDraft = '';
+    // (The loading sign over the Studio's 3D view never outlives the Studio.)
+    if (next != AppScreen.studio) placingPicture = false;
     _history.add(screen);
     screen = next;
     notifyListeners();
@@ -1726,6 +1741,7 @@ class AppController extends ChangeNotifier {
       }
     }
     screen = previous;
+    if (previous != AppScreen.studio) placingPicture = false;
     notifyListeners();
   }
 

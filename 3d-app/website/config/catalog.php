@@ -638,7 +638,8 @@ $sports = [
             $tile('Hoodie', 'Warm hoodie between sets.', 'hoodie', 'team-hoodie'),
             $tile('Track jacket', 'Full-zip jacket for travel.', 'trackjacket'),
         ]],
-    ['id' => 'lacrosse', 'name' => 'Lacrosse', 'description' => 'Pinnies and shorts for the fastest game on feet.', 'group' => 'sports',
+    // (User 8 Dec: hidden from every customer list, kept for saved designs, orders and teams that use it; remove the flag to offer it again.)
+    ['id' => 'lacrosse', 'name' => 'Lacrosse', 'description' => 'Pinnies and shorts for the fastest game on feet.', 'group' => 'sports', 'hidden' => true,
         'prompt' => 'lacrosse: a loose sleeveless pinnie with a big number, long lacrosse shorts', 'tiles' => [
             $near('Lacrosse pinnie', 'Loose sleeveless pinnie with a big number.', 'singlet', 'pinnie') + ['design' => $look('singletTileBib')],
             $tile('Lacrosse shorts', 'Long shorts for the fastest game on feet.', 'shorts') + ['design' => $look('shortsTrainingModel')],

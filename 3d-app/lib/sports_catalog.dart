@@ -22,7 +22,12 @@ class SportCategory {
     this.names = true,
     this.numbers = true,
     this.positions = const [],
+    this.hidden = false,
   });
+
+  /// Kept for saved designs, orders and teams that use it, but not offered in
+  /// any list (user 8 Dec: Lacrosse; as the website's 'hidden').
+  final bool hidden;
 
   /// The website's catalogue id (also the picture names: showroom/kit-<id>,
   /// ai_designer/sport-<id>, and the CategoryIcon).
@@ -3519,6 +3524,7 @@ const sportCategories = <SportCategory>[
     hint:
         'lacrosse: a loose sleeveless pinnie with a big number, long lacrosse '
         'shorts',
+    hidden: true,
   ),
   SportCategory(
     'cycling',

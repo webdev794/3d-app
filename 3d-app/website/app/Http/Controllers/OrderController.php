@@ -27,7 +27,7 @@ class OrderController extends Controller
     {
         return response()->json(['data' => [
             'garments' => collect(Order::GARMENTS)->map(fn ($name, $id) => compact('id', 'name'))->values(),
-            'sports' => collect(config('catalog.sports'))->map(fn ($s) => ['id' => $s['id'], 'name' => $s['name']])->values(),
+            'sports' => collect(config('catalog.sports'))->map(fn ($s) => ['id' => $s['id'], 'name' => $s['name']] + (empty($s['hidden']) ? [] : ['hidden' => true]))->values(),
             'fits' => collect(Order::FITS)->map(fn ($name, $id) => compact('id', 'name'))->values(),
             'sizes' => Order::SIZES,
             // Each fit's sizes (Mens XS-8XL, Womens W8-W24, Kids 2Y-16Y), the rare ones behind "More sizes".
