@@ -157,6 +157,7 @@ export function pieceFootprints(painter) {
   };
   const emit = (ix, poly) => {
     if (poly.length < 3) return;
+    if (ix === 254) ix = -1; // (FIXER9: the back's print by a seamPrint line (tripomesh.js): the body)
     let cx = 0, cy = 0;
     for (const [x, y] of poly) { cx += x; cy += y; }
     cx /= poly.length; cy /= poly.length;
@@ -188,7 +189,7 @@ export function pieceFootprints(painter) {
     const pts = vs.map((v) => [uv.getX(v) * W, (1 - uv.getY(v)) * H]);
     const ptsB = ub ? vs.map((v) => [ub.getX(v) * W, (1 - ub.getY(v)) * H]) : pts;
     const at = (ix) => (ix < 0 ? ptsB : pts);
-    const A = vs.map((v) => pc.getX(v)), B = vs.map((v) => pc.getY(v)), Z = vs.map((v) => pc.getZ(v));
+    const brD = (q) => (q >= 99.5 && q < 199.5 ? q - (q >= 149.5 ? 150 : 100) : q) /* FIXER12: tripomesh.js bridge marks */, A = vs.map((v) => brD(pc.getX(v))), B = vs.map((v) => brD(pc.getY(v))), Z = vs.map((v) => pc.getZ(v));
     if (A[0] === A[1] && A[1] === A[2] && B[0] === B[1] && B[1] === B[2]) {
       const a = pieceIx(A[0]), b = pieceIx(B[0]);
       // (Two pieces in one triangle: piece A where the distance is above 0, as the shader's pieceSide.)
@@ -344,7 +345,7 @@ export function piecePartAt(painter, hit, at) {
   const l1 = Math.abs(d) < 1e-14 ? 1 / 3 : (u * (p2[1] - p0[1]) - (p2[0] - p0[0]) * w) / d;
   const l2 = Math.abs(d) < 1e-14 ? 1 / 3 : ((p1[0] - p0[0]) * w - u * (p1[1] - p0[1])) / d;
   const l = [1 - l1 - l2, l1, l2], mix = (get) => vs.reduce((s, v, i) => s + l[i] * get(v), 0);
-  const a = pieceIx(mix((v) => pc.getX(v))), b = pieceIx(mix((v) => pc.getY(v))), z = mix((v) => pc.getZ(v));
+  const brD = (q) => (q >= 99.5 && q < 199.5 ? q - (q >= 149.5 ? 150 : 100) : q), a = pieceIx(mix((v) => brD(pc.getX(v)))), b = pieceIx(mix((v) => brD(pc.getY(v)))), z = mix((v) => pc.getZ(v));
   const ix = a === b || z >= 0 ? a : b, key = ix >= 0 ? painter.model.keys[ix] : null;
   const named = key && !BODY_KEYS.has(key) ? pieceKeyPart(painter.kind, key, at.x) : null;
   if (named) return named;

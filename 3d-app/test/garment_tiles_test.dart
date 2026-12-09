@@ -197,9 +197,10 @@ void main() {
         contains('assets/images/showroom/stage-american-football.webp'),
       );
       expect(bg, isNot(contains('assets/images/showroom/stadium-stage.webp')));
-      // The coming-soon compression shorts cannot be chosen (the pants are on their model since 23 Nov); the game jersey can.
+      // Every garment opens, none 'coming soon' (client 1201): the
+      // compression shorts can be chosen, and so can the game jersey.
       await revealTap(tester, 'COMPRESSION SHORTS');
-      expect(c.productName, 'Game Kit');
+      expect(c.productName, 'Compression Shorts');
       await revealTap(tester, 'GAME JERSEY');
       expect((c.garment, c.productName), ('Football jersey', 'Game Jersey'));
       expect(GarmentScreen.projectNameFor(c), 'American Football Game Jersey');

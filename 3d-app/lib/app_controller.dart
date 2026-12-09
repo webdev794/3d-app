@@ -207,6 +207,13 @@ class Project {
   }
 }
 
+/// A name whose ending is doubled ("LEOPARDS NEW.pdf.pdf": a hidden ending
+/// typed again) keeps it once (user 9 Dec).
+String cleanFileName(String name) => name.trim().replaceFirstMapped(
+  RegExp(r'(\.[A-Za-z0-9]{2,4})\1+$'),
+  (m) => m[1]!,
+);
+
 class AppController extends ChangeNotifier {
   AppScreen screen = AppScreen.splash;
   final List<AppScreen> _history = [];
@@ -830,7 +837,12 @@ class AppController extends ChangeNotifier {
   /// assets (so the project opens with it, here and on the website), checked
   /// in the 3D view, then put on the kit as one undo step. Answers what to
   /// tell the user, or null when the check was cancelled.
-  Future<String?> importPrintLayout(String name, Uint8List bytes) async {
+  Future<String?> importPrintLayout(
+    String name,
+    Uint8List bytes, {
+    int? kept,
+  }) async {
+    name = cleanFileName(name);
     final lower = name.toLowerCase();
     final type = lower.endsWith('.pdf') || lower.endsWith('.ai')
         ? 'application/pdf'
@@ -853,15 +865,21 @@ class AppController extends ChangeNotifier {
     if (check == null) {
       throw ApiException('The 3D kit is still starting. Please try again.');
     }
-    final asset = await api.uploadAsset(
-      bytes,
-      filename: name,
-      type: 'layout',
-      contentType: type,
-    );
+    // A file chosen from the account's assets is not stored again (user 9 Dec).
+    final asset =
+        kept ??
+        await api.uploadAsset(
+          bytes,
+          filename: name,
+          type: 'layout',
+          contentType: type,
+        );
+    // One kept before (chosen, or the same file sent again) is never deleted.
+    final keep = kept != null || api.lastUploadReused;
     // A layout not put on the kit is not kept.
-    void forget() =>
-        unawaited(api.deleteAsset(asset).catchError((Object _) {}));
+    void forget() {
+      if (!keep) unawaited(api.deleteAsset(asset).catchError((Object _) {}));
+    }
     final Map<String, dynamic>? result;
     try {
       result = await check(
@@ -914,7 +932,9 @@ class AppController extends ChangeNotifier {
     String name,
     Uint8List bytes, {
     bool known = false,
+    int? kept,
   }) async {
+    name = cleanFileName(name);
     final lower = name.toLowerCase();
     final type = lower.endsWith('.pdf')
         ? 'application/pdf'
@@ -937,14 +957,20 @@ class AppController extends ChangeNotifier {
     if (check == null) {
       throw ApiException('The 3D kit is still starting. Please try again.');
     }
-    final asset = await api.uploadAsset(
-      bytes,
-      filename: name,
-      type: 'layout',
-      contentType: type,
-    );
-    void forget() =>
-        unawaited(api.deleteAsset(asset).catchError((Object _) {}));
+    // A file chosen from the account's assets is not stored again (user 9 Dec).
+    final asset =
+        kept ??
+        await api.uploadAsset(
+          bytes,
+          filename: name,
+          type: 'layout',
+          contentType: type,
+        );
+    // One kept before (chosen, or the same file sent again) is never deleted.
+    final keep = kept != null || api.lastUploadReused;
+    void forget() {
+      if (!keep) unawaited(api.deleteAsset(asset).catchError((Object _) {}));
+    }
     final Map<String, dynamic>? result;
     try {
       result = await check(

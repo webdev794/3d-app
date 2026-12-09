@@ -518,7 +518,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // triangle across the seam of the print and that piece is printed from both halves: the back half's place as its uv (the
   // piece's side) and the front half's as its uvBody (the print's side); the shader picks per pixel (main.js altUv), so a design
   // picture's front and back meet on the seam's own line, not in the triangles' teeth. SH: each point's own point of the model.)
-  const shK = !alt && M.data.seamHalves ? (M.data.partKeys ?? []).indexOf(String(M.data.seamHalves)) + 1 : 0, SH = shK ? Array.from({ length: n }, (_, i) => i) : null; let shUv = null;
+  const shK = !alt && M.data.seamHalves ? (M.data.partKeys ?? []).indexOf(String(M.data.seamHalves)) + 1 : !alt && M.data.seamPrint ? 255 : 0, /* FIXER11 9 Dec: seamPrint on a model without the second layout (AF jersey): 0|255 triangles take both halves' places */ SH = shK ? Array.from({ length: n }, (_, i) => i) : null; let shUv = null;
   // A model's bindings (layout.runs: their free edges; or marked per point by its converter): each band printed from its
   // own swatch of the atlas (the model's `swatch`, else BAND_SWATCH; its painter's), so it is one even colour from its
   // free edge right to its seam, whatever the pattern does there.
@@ -685,6 +685,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // (A triangle whose corners lie by different lines (pieces meeting, a line's end): its corners copied with the one line
   // given for it (data `pieceTri`: triangle (3 bytes), the two pieces, each corner's distance), so the pieces' colours
   // inside it meet on that line and never mix into a third colour. The triangles are in the data's order here.)
+  let brBody = null;
   if (PC && M.data.pieceTri && !dropBand && index.length === M.idx.length) {
     let T = new Uint8Array(bytes(M.data.pieceTri));
     // (On a cut neck: each entry onto the triangles that came whole from that one.)
@@ -693,17 +694,33 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     // (altUv: a triangle across a sleeve's seam (its two pieces a sleeve and the print) printed from the sleeve's place, all its
     // corners on one half)
     const sleeveK = alt ? new Set((M.data.partKeys ?? []).map((k, j) => (/^(part|area):(left|right)Sleeve/.test(k) ? j + 1 : 0)).filter(Boolean)) : null;
+    // (FIXER12 2026-12-09, RU jersey under a design picture: a triangle across a sleeve's seam and the body (print or the
+    // seamHalves back piece) printed from both: the sleeve's place as its uv, the body's as its uvBody; its pieces marked
+    // +150 (sleeve side) / +100 (body side) so the shader picks per pixel by the seam line, not by the triangle's teeth.)
+    const brK = SH ? new Set((M.data.partKeys ?? []).map((k, j) => (/^part:(left|right)Sleeve/.test(k) ? j + 1 : 0)).filter(Boolean)) : null, BR = []; brBody = BR;
     for (let e = 0; e + 7 < T.length; e += 8) {
       const t = T[e] | (T[e + 1] << 8) | (T[e + 2] << 16);
       if (t * 3 + 2 >= idx.length) continue;
+      const brS = brK && brK.size ? (brK.has(T[e + 3]) && (T[e + 4] === 0 || T[e + 4] === shK) ? 1 : brK.has(T[e + 4]) && (T[e + 3] === 0 || T[e + 3] === shK) ? 2 : 0) : 0;
+      let brU = null;
+      if (brS) {
+        // (each corner's side by its distance; a corner's place on the other side: the mean of that side's corners' own places)
+        const cs = [0, 1, 2].map((k) => { const v = idx[t * 3 + k]; return { u: [U[v * 2], U[v * 2 + 1]], sl: (T[e + 5 + k] >= 128) === (brS === 1) }; });
+        const mean = (sl) => { const l = cs.filter((c) => c.sl === sl); return l.length ? [l.reduce((a, c) => a + c.u[0], 0) / l.length, l.reduce((a, c) => a + c.u[1], 0) / l.length] : null; };
+        const ms = mean(true), mb = mean(false);
+        if (ms && mb) brU = cs.map((c) => (c.sl ? [c.u, mb] : [ms, c.u]));
+      }
       const seamTri = alt && ((sleeveK.has(T[e + 3]) && T[e + 4] === 0) || (sleeveK.has(T[e + 4]) && T[e + 3] === 0)), half0 = seamTri ? alt.sS[SRC[idx[t * 3]]] & 1 : 0;
       for (let k = 0; k < 3; k++) {
         const v = idx[t * 3 + k], c = P.length / 3;
-        P.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); if (seamTri) U.push(...uvSOf(SRC[v], half0)); else U.push(U[v * 2], U[v * 2 + 1]); C.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
-        if (UB) { UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
+        // (FIXER9 2026-12-09, data `seamPrint` (the rash guard's side seams): a triangle with the pieces 0 | 255 printed from both
+        // halves: the back's place as its uv (the 255 side), the front's as its uvBody; the shader picks per pixel by the line.)
+        const spTri = alt && M.data.seamPrint && T[e + 3] === 0 && T[e + 4] === 255;
+        P.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); if (brU) U.push(...brU[k][0]); else if (spTri) U.push(...uvBOf(SRC[v], 1)); else if (seamTri) U.push(...uvSOf(SRC[v], half0)); else U.push(U[v * 2], U[v * 2 + 1]); C.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+        if (UB) { if (spTri) UB.push(...uvBOf(SRC[v], 0)); else UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
         if (SH) SH.push(SH[v]);
         if (K) K.push(K[v]);
-        PC.push(T[e + 3], T[e + 4], (T[e + 5 + k] - 128) * 0.4);
+        if (brU) { PC.push(T[e + 3] + (brS === 1 ? 150 : 100), T[e + 4] + (brS === 1 ? 100 : 150), (T[e + 5 + k] - 128) * 0.4); BR.push(c, brU[k][1][0], brU[k][1][1]); } else PC.push(T[e + 3], T[e + 4], (T[e + 5 + k] - 128) * 0.4);
         if (B2) B2.push(B2[v]);
         idx[t * 3 + k] = c;
       }
@@ -728,6 +745,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   geometry.setAttribute('normal', new THREE.BufferAttribute(nor === M.nor ? M.nor.slice() : nor, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   if (UB && UB.length === uvs.length) geometry.setAttribute('uvBody', new THREE.Float32BufferAttribute(UB, 2));
+  if (shUv && brBody) for (let j = 0; j + 2 < brBody.length; j += 3) shUv.set([brBody[j + 1], brBody[j + 2]], brBody[j] * 2);
   if (shUv && shUv.length === uvs.length) geometry.setAttribute('uvBody', new THREE.BufferAttribute(shUv, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geometry.setIndex(new THREE.BufferAttribute(index === M.idx ? M.idx.slice() : index, 1));

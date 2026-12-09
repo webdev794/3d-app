@@ -50,12 +50,16 @@ class AssetController extends Controller
             return $this->storeDesign($request, $data, $design ? $request->file('file') : $request->file('original'), $design ? null : $request->file('file'));
         }
         $file = $request->file('file');
+        // The same file sent again (user 9 Dec: a design picture uploaded twice) is the one already kept.
+        if (in_array($data['type'], ['layout', 'artwork', 'reference'], true) && ($same = $this->sameFile($request, $data['type'], $file))) {
+            return response()->json(['data' => [...$same->toArray(), 'reused' => true]]);
+        }
         $path = $file->store('assets/'.$request->user()->id, 'local');
         abort_if(! $path, 500, 'The image could not be stored. Please try again.');
 
         try {
             $asset = $request->user()->assets()->create([
-                'name' => $data['name'] ?? mb_substr(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 0, 120),
+                'name' => isset($data['name']) ? self::cleanName($data['name']) : mb_substr(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 0, 120),
                 'type' => $data['type'],
                 'path' => $path,
                 'mime_type' => $file->getMimeType(),
@@ -83,12 +87,15 @@ class AssetController extends Controller
             abort_unless($drawn !== null, 422, DesignFiles::cannotRead($kind));
         }
         $user = $request->user();
+        if ($data['type'] === 'design' && ($same = $this->sameFile($request, 'design', $original))) {
+            return response()->json(['data' => [...$same->toArray(), 'reused' => true]]);
+        }
         $dir = 'assets/'.$user->id;
         $saved = [];
         try {
-            $sourceName = mb_substr($original->getClientOriginalName() ?: 'Design file', 0, 120);
+            $sourceName = self::cleanName(mb_substr($original->getClientOriginalName() ?: 'Design file', 0, 120));
             $source = $user->assets()->create([
-                'name' => $data['type'] === 'design' && ! empty($data['name']) ? $data['name'] : $sourceName,
+                'name' => $data['type'] === 'design' && ! empty($data['name']) ? self::cleanName($data['name']) : $sourceName,
                 'type' => 'design',
                 'path' => $saved[] = $original->storeAs($dir, Str::random(40).'.'.$this->ending($original, $kind), 'local'),
                 'mime_type' => DesignFiles::MIME[$kind],
@@ -117,6 +124,26 @@ class AssetController extends Controller
         }
 
         return response()->json(['data' => [...$asset->toArray(), 'source' => $source]], 201);
+    }
+
+    /** The user's file of this kind with exactly the same content, if one is kept (same size, then same SHA-1). */
+    private function sameFile(Request $request, string $type, UploadedFile $file): ?Asset
+    {
+        $hash = sha1_file($file->getRealPath());
+        foreach ($request->user()->assets()->where('type', $type)->where('size', $file->getSize())->latest()->get() as $asset) {
+            $disk = Storage::disk('local');
+            if ($hash !== false && $disk->exists($asset->path) && sha1_file($disk->path($asset->path)) === $hash) {
+                return $asset;
+            }
+        }
+
+        return null;
+    }
+
+    /** A name whose ending is doubled ("LEOPARDS NEW.pdf.pdf", a hidden ending typed again) keeps it once. */
+    public static function cleanName(string $name): string
+    {
+        return preg_replace('/(\.[A-Za-z0-9]{2,4})\1+$/i', '$1', trim($name)) ?? $name;
     }
 
     /** The design file's own ending (an Illustrator file stays .ai), or the one of its kind. */

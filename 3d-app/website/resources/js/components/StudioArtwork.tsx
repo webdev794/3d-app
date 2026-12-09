@@ -6,7 +6,13 @@ import type { ArtworkLayer, Design } from '../types';
 import type { DesignLayout, KitViewerHandle } from './KitViewer';
 import { keepModelFlags } from '../modelFlags';
 
-export type LibraryAsset = { id: number; name: string; type: string; src?: string };
+export type LibraryAsset = { id: number; name: string; type: string; src?: string; mime_type?: string; reused?: boolean };
+/** A name whose ending is doubled ("LEOPARDS NEW.pdf.pdf": a hidden ending typed again) keeps it once (user 9 Dec). */
+export const cleanFileName = (name: string) => name.trim().replace(/(\.[a-z0-9]{2,4})\1+$/i, '$1');
+const endingOf = (mime?: string) => ({ 'application/pdf': '.pdf', 'image/svg+xml': '.svg', 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' } as Record<string, string>)[mime || ''] || '';
+/** The user's kept files a design picture ('drawing') or a factory print layout ('print') can be made from (user 9 Dec). */
+const pickable = (asset: LibraryAsset, kind: 'drawing' | 'print') => (kind === 'drawing' ? ['layout', 'design', 'artwork', 'reference'] : ['layout', 'design']).includes(asset.type)
+    && !!endingOf(asset.mime_type) && (kind === 'drawing' || asset.mime_type !== 'image/webp');
 export type ArtworkDrop = { asset?: LibraryAsset; pattern?: string; label?: string };
 export const patternNames = ['None', 'Solid', 'Chevron', 'Stripes', 'Velocity', 'Blades', 'Swirl', 'Hoops', 'Dots', 'Diagonal', 'Tribal', 'Camo', 'Sash', 'Fade', 'Halftone', 'Prism', 'Brush', 'Waves'];
 export const placements = [
@@ -101,6 +107,21 @@ export function ArtworkPanel({ design, edit, shelved = {}, viewer, selected, onS
     const [filter, setFilter] = useState('');
     const [placement, setPlacement] = useState('left-chest');
     const [tint, setTint] = useState('#ffffff');
+    /** Choose from my assets, under My design picture or Factory print layout: the files listed there. */
+    const [choosing, setChoosing] = useState<{ kind: 'drawing' | 'print'; list: LibraryAsset[] } | null>(null);
+    async function chooseFrom(kind: 'drawing' | 'print') { await task(async () => {
+        const list = (await api<LibraryAsset[]>('/assets')).filter(item => pickable(item, kind));
+        setChoosing({ kind, list });
+    }); }
+    /** A kept file put on exactly like an upload (the same check screen), without storing it again. */
+    async function useKept(asset: LibraryAsset, kind: 'drawing' | 'print') {
+        setChoosing(null);
+        let name = cleanFileName(asset.name); const ending = endingOf(asset.mime_type);
+        if (!name.toLowerCase().endsWith(ending) && !(ending === '.jpg' && /\.jpe?g$/i.test(name))) name += ending;
+        let blob: Blob; try { blob = await fetchFile(`/assets/${asset.id}/file`); } catch { setError('That file could not be loaded. Please try again.'); return; }
+        const file = new File([blob], name, { type: asset.mime_type });
+        if (kind === 'drawing') await importDrawing(file, asset); else await importLayout(file, asset);
+    }
     const navigate = useNavigate();
     const fileInput = useRef<HTMLInputElement>(null);
     const layoutInput = useRef<HTMLInputElement>(null);
@@ -141,36 +162,41 @@ export function ArtworkPanel({ design, edit, shelved = {}, viewer, selected, onS
      * A factory print layout: kept with the saved assets (so the project opens with it, here and in the app), checked in
      * the 3D viewer, then put on the kit, the same way every time.
      */
-    async function importLayout(file: File) { await task(async () => {
+    async function importLayout(file: File, kept?: LibraryAsset) { await task(async () => {
         if (!/\.(pdf|svg|png|jpe?g)$/i.test(file.name)) throw new Error('Choose a PDF, SVG, PNG or JPG print layout.');
         if (file.size > 30 * 1024 * 1024) throw new Error('Choose a print layout smaller than 30 MB.');
         if (!viewer.current) throw new Error('The 3D kit is still starting. Please try again.');
         // Named by the file's ending (some systems give no type for PDFs).
         const kind = /\.pdf$/i.test(file.name) ? 'application/pdf' : /\.svg$/i.test(file.name) ? 'image/svg+xml' : /\.png$/i.test(file.name) ? 'image/png' : 'image/jpeg';
         const data = await readImage(file);
-        const form = new FormData(); form.append('file', file); form.append('name', file.name.slice(0, 120)); form.append('type', 'layout');
-        const saved = await api<LibraryAsset>('/assets', { method: 'POST', body: form });
-        // A layout not put on the kit is not kept.
-        const forget = () => api(`/assets/${saved.id}`, { method: 'DELETE' }).catch(() => undefined);
-        const done = await checkPrintLayout(viewer.current, `data:${kind};base64,${data.slice(data.indexOf(',') + 1)}`, file.name, saved.id, design.garment).catch(async (error) => { await forget(); throw error; });
+        const name = cleanFileName(file.name);
+        const saved = kept ?? await upload3d(file, name);
+        // A layout not put on the kit is not kept (one kept before stays).
+        const forget = () => kept || saved.reused ? Promise.resolve() : api(`/assets/${saved.id}`, { method: 'DELETE' }).catch(() => undefined);
+        const done = await checkPrintLayout(viewer.current, `data:${kind};base64,${data.slice(data.indexOf(',') + 1)}`, name, saved.id, design.garment).catch(async (error) => { await forget(); throw error; });
         if (!done) { await forget(); return; }
         edit(done.patch);
-        onNotice(`Print layout on the 3D kit: ${done.panels} panel${done.panels === 1 ? '' : 's'} from ${file.name}. Save the project to keep it.`);
+        onNotice(`Print layout on the 3D kit: ${done.panels} panel${done.panels === 1 ? '' : 's'} from ${name}. Save the project to keep it.`);
     }); }
+    /** Keeps a design picture or print layout file (the server answers the same file kept before, `reused`). */
+    async function upload3d(file: File, name: string) {
+        const form = new FormData(); form.append('file', file); form.append('name', name.slice(0, 120)); form.append('type', 'layout');
+        return api<LibraryAsset>('/assets', { method: 'POST', body: form });
+    }
     /** My design picture: the finished design's front and back drawn flat, put on the 3D kit exactly as drawn. */
-    async function importDrawing(file: File) { await task(async () => {
+    async function importDrawing(file: File, kept?: LibraryAsset) { await task(async () => {
         if (!/\.(pdf|svg|png|jpe?g|webp)$/i.test(file.name)) throw new Error('Choose a PNG, JPG, WEBP, PDF or SVG picture of your design.');
         if (file.size > 30 * 1024 * 1024) throw new Error('Choose a picture smaller than 30 MB.');
         if (!viewer.current) throw new Error('The 3D kit is still starting. Please try again.');
         const kind = /\.pdf$/i.test(file.name) ? 'application/pdf' : /\.svg$/i.test(file.name) ? 'image/svg+xml' : /\.png$/i.test(file.name) ? 'image/png' : /\.webp$/i.test(file.name) ? 'image/webp' : 'image/jpeg';
         const data = await readImage(file);
-        const form = new FormData(); form.append('file', file); form.append('name', file.name.slice(0, 120)); form.append('type', 'layout');
-        const saved = await api<LibraryAsset>('/assets', { method: 'POST', body: form });
-        const forget = () => api(`/assets/${saved.id}`, { method: 'DELETE' }).catch(() => undefined);
-        const patch = await checkDrawing(viewer.current, `data:${kind};base64,${data.slice(data.indexOf(',') + 1)}`, file.name, saved.id, drawingGarment(design)).catch(async (error) => { await forget(); throw error; });
+        const name = cleanFileName(file.name);
+        const saved = kept ?? await upload3d(file, name);
+        const forget = () => kept || saved.reused ? Promise.resolve() : api(`/assets/${saved.id}`, { method: 'DELETE' }).catch(() => undefined);
+        const patch = await checkDrawing(viewer.current, `data:${kind};base64,${data.slice(data.indexOf(',') + 1)}`, name, saved.id, drawingGarment(design)).catch(async (error) => { await forget(); throw error; });
         if (!patch) { await forget(); return; }
         edit(patch);
-        onNotice(`Your design is on the 3D kit as drawn (${file.name}). Save the project to keep it.`);
+        onNotice(`Your design is on the 3D kit as drawn (${name}). Save the project to keep it.`);
     }); }
     function duplicate() { if (!layer || layers.length >= 40) return; const id = crypto.randomUUID(); edit({ layers: [...layers, { ...layer, id, name: `${layer.name || layer.type} copy`.slice(0, 120), x: Math.min(1, layer.x + 0.025), y: Math.max(-0.5, layer.y - 0.025) }] }); onSelect(id); viewer.current?.select(id); }
     function reorder(direction: number) { const index = layers.findIndex(item => item.id === selected); const to = index + direction; if (index < 0 || to < 0 || to >= layers.length) return; const result = [...layers]; [result[index], result[to]] = [result[to], result[index]]; edit({ layers: result }); }
@@ -191,7 +217,9 @@ export function ArtworkPanel({ design, edit, shelved = {}, viewer, selected, onS
             {layout?.kind === 'drawing'
                 ? <><p className="print-layout-on"><Check size={15} /> {layout.name} · on the 3D kit as drawn</p><button className="button button-outline full-width" disabled={busy} onClick={() => { edit({ layout: null }); onNotice('Design picture removed: back to your designed kit. Put my design picture back (here) or Undo returns it.'); }}>Remove design picture</button></>
                 : <>{shelved.drawing && <button className="button button-secondary full-width" disabled={busy} onClick={() => { const { layout: back, garment } = shelved.drawing!; edit({ garment, layout: back }); onNotice(`${back.name} is back on the 3D kit as drawn.`); }}><RotateCcw size={15} /> Put my design picture back · {shelved.drawing.layout.name}</button>}
-                    <button className="button button-secondary full-width" disabled={busy || !ready} onClick={() => requireAuth(() => drawingInput.current?.click())}>{busy ? <LoaderCircle className="spin" size={15} /> : <ImagePlus size={15} />} Upload my design picture</button></>}
+                    <button className="button button-secondary full-width" disabled={busy || !ready} onClick={() => requireAuth(() => drawingInput.current?.click())}>{busy ? <LoaderCircle className="spin" size={15} /> : <ImagePlus size={15} />} Upload my design picture</button>
+                    <button className="button button-outline full-width" disabled={busy || !ready} onClick={() => requireAuth(() => void chooseFrom('drawing'))}><Search size={15} /> Choose from my assets</button>
+                    {choosing?.kind === 'drawing' && <KeptList list={choosing.list} busy={busy} onPick={asset => void useKept(asset, 'drawing')} onClose={() => setChoosing(null)} />}</>}
             <input ref={drawingInput} hidden type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,.svg,image/png,image/jpeg,image/webp,application/pdf,image/svg+xml" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importDrawing(file); }} />
         </div>
         <div className="print-layout">
@@ -201,7 +229,9 @@ export function ArtworkPanel({ design, edit, shelved = {}, viewer, selected, onS
                 ? <><p className="print-layout-on"><Check size={15} /> {layout.name} · {panelCount(layout.roles)} on the kit</p>
                     <label className="print-layout-join"><input type="checkbox" checked={layout.joinLines !== false} onChange={e => edit({ layout: { ...layout, joinLines: e.target.checked } })} /> Join the sleeve bands to the sleeves (no white line between them)</label><button className="button button-outline full-width" disabled={busy} onClick={() => { edit({ layout: null }); onNotice('Print layout removed: back to your designed kit. Put the print layout back (here) or Undo returns it.'); }}>Remove print layout</button></>
                 : <>{shelved.print && <button className="button button-secondary full-width" disabled={busy} onClick={() => { const { layout: back, garment } = shelved.print!; edit({ garment, layout: back }); onNotice(`${back.name} is back on the 3D kit.`); }}><RotateCcw size={15} /> Put the print layout back · {shelved.print.layout.name}</button>}
-                    <button className="button button-secondary full-width" disabled={busy || !ready} onClick={() => requireAuth(() => layoutInput.current?.click())}>{busy ? <LoaderCircle className="spin" size={15} /> : <FileUp size={15} />} Upload print layout</button></>}
+                    <button className="button button-secondary full-width" disabled={busy || !ready} onClick={() => requireAuth(() => layoutInput.current?.click())}>{busy ? <LoaderCircle className="spin" size={15} /> : <FileUp size={15} />} Upload print layout</button>
+                    <button className="button button-outline full-width" disabled={busy || !ready} onClick={() => requireAuth(() => void chooseFrom('print'))}><Search size={15} /> Choose from my assets</button>
+                    {choosing?.kind === 'print' && <KeptList list={choosing.list} busy={busy} onPick={asset => void useKept(asset, 'print')} onClose={() => setChoosing(null)} />}</>}
             <input ref={layoutInput} hidden type="file" accept=".pdf,.svg,.png,.jpg,.jpeg,application/pdf,image/svg+xml,image/png,image/jpeg" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importLayout(file); }} />
         </div>
         <button className="button button-secondary full-width" disabled={busy} onClick={() => requireAuth(load)}>{busy ? <LoaderCircle size={15} className="spin" /> : <ImagePlus size={15} />} Load your saved assets</button>
@@ -224,6 +254,15 @@ export function ArtworkPanel({ design, edit, shelved = {}, viewer, selected, onS
         </div>}
         {!board && <button className="button button-outline full-width" onClick={onBoard}><Layers size={15} /> Open 2D panels</button>}
         {error && <p className="error-message" role="alert">{error}</p>}
+    </div>;
+}
+
+/** Choose from my assets: the user's kept files of the kind asked, newest first; one tap puts it on as an upload would. */
+function KeptList({ list, busy, onPick, onClose }: { list: LibraryAsset[]; busy: boolean; onPick: (asset: LibraryAsset) => void; onClose: () => void }) {
+    return <div className="kept-files" role="list" aria-label="Your saved files">
+        {list.length ? list.map(asset => <button key={asset.id} role="listitem" disabled={busy} onClick={() => onPick(asset)}><FileUp size={14} /><span>{cleanFileName(asset.name)}</span></button>)
+            : <p className="muted">No saved files of this kind yet. Upload one: it is kept in Assets for next time.</p>}
+        <button className="kept-files-close" onClick={onClose}>Close</button>
     </div>;
 }
 

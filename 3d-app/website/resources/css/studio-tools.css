@@ -396,3 +396,11 @@
 /* Move design: a design picture is dragged on the garment (AI design, My design picture). */
 .design-move-shield{position:absolute;inset:0;z-index:4;cursor:grab;touch-action:none;border:2px dashed #20e3ee66;border-radius:14px}.design-move-shield:active{cursor:grabbing}
 .design-move-bar{position:absolute;top:54px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:4px;border:1px solid #00d9ed55;border-radius:24px;background:#071420e6;backdrop-filter:blur(12px);color:#c9d6e2;font-size:11.5px;white-space:nowrap}.design-move-bar>span{padding:0 4px 0 10px}.design-move-bar>button{display:flex;align-items:center;gap:6px;border:0;border-radius:20px;padding:7px 13px;background:transparent;color:#bbf9fc;font-size:11.5px}.design-move-bar>button:hover:not(:disabled){background:#00d9ed1c;color:#fff}.design-move-bar>button:disabled{opacity:.45}.design-move-bar>button.done{background:linear-gradient(110deg,#00e0e4,#04c6f3);color:#031423;font-weight:700}.dyo-stage.viewer-modal .design-move-bar{display:none}.picture-hint{margin:6px 0 10px}
+
+/* Choose from my assets (My design picture, Factory print layout; user 9 Dec): the user's kept files of that kind. */
+.kept-files { display: grid; gap: 6px; margin-top: 8px; max-height: 220px; overflow-y: auto; padding: 8px; border: 1px solid rgba(0, 217, 237, 0.25); border-radius: 10px; background: rgba(6, 18, 29, 0.6); }
+.kept-files button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.kept-files button:hover:not(:disabled) { border-color: rgba(0, 217, 237, 0.6); }
+.kept-files button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kept-files .kept-files-close { justify-content: center; background: transparent; }
+.kept-files .muted { margin: 4px 2px; font-size: 13px; }

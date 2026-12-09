@@ -1,309 +1,175 @@
-// The netball bib's ready-made model (Tripo, 2026-11-13; tripo-convert.mjs), for the Netball sport's "Netball bibs" tile
-// only (look flag design.zoneColors.netballBib; every other singlet, the training bibs and the singlet with bib keep the
-// made singlet). Placed on the made singlet (garment.js SPECS.singlet), whose painter prints it: one uniform scale, one
-// small turn forward (the model stands leaning back, as hung on its hanger) and a move, so its shoulders sit on the made
-// singlet's and the body inside it is as wide as the made singlet's.
-//
-// What the model is (read as data): a front bib panel hanging from the neck and shoulders, free at its sides and hem
-// (the open sides); behind it, joined at the neck and shoulders, an inner layer round the front and sides of the body;
-// a back yoke over the shoulders; a separate back panel (wide low on the back, a narrow strip up the spine to the yoke);
-// two small pieces behind the back neck (a hanger loop). What is added for the painter:
-//  - flat places: each outside surface laid flat by least squares (each edge kept as long and in the same direction as
-//    on the surface: across = round the body, along = up the surface), front and back halves of the made singlet's
-//    pattern, shown a little larger (`k`) so the bib fits its outline; points past the outline pulled in at the sides;
-//  - `band` per point (tripomesh.js, as the basketball singlet's): 1 the neck binding (round the neck opening), 2 the
-//    edge binding (the panel's sides and hem, the armhole edges, the yoke's edge), 3 the inside (the inner layer, every
-//    face turned to the body, the hanger loop): printed plain from the swatches `swatch` (texture.js paintModelSwatches:
-//    the neck in the Neck trim colour, else Secondary; the edges in Secondary; the inside in the body's);
-//  - `neck`: the neck opening's edge (points round it every 1.5 cm) for the form under it, the neck label and the V cut.
-const TILT = +(process.env.BIB_TILT ?? 9);        // degrees, top forward
-const FIT = +(process.env.BIB_FIT ?? 0.175);      // half-width of the inner layer at the waist, metres
+// The netball bib's ready-made model, second version (Tripo netball-bib-textured-2.glb, user 2026-12-09: closer to a real
+// bib), for every bib tile (Netball bibs, Training bibs, Lacrosse pinnie...): the data keeps the name 'netball-bib'.
+// FIXER10 2026-12-09. The model is used as it is (points and triangles only welded where the file splits them for its
+// picture, one uniform scale and a move). What it is: a front panel and a back panel, each a thin closed shell (outer face,
+// inner face, rim), joined over the shoulders and low at the sides by a tie strip; open sides above the ties.
+// Added for the painter, as for the first bib: `band` per point (1 neck binding, 2 edge binding, 3 the inside, 4 the side
+// ties), flat places of the outer faces (front / back half of the made singlet's pattern), the neck ring.
+// Shine: the model has no gloss or bump maps; its cloth look is the light and dark baked in its colour picture. That
+// brightness (sampled per point by a helper from the picture, file BIB_LUM, divided by its average) goes into `shade`.
+import fs from 'node:fs';
 const K = +(process.env.BIB_K ?? 0.86);           // flat pattern metres per surface metre
+const H = +(process.env.BIB_H ?? 0.61);           // placed height (its width then near the first bib's, so the tiles' side panels keep their size)
+const SHINE = +(process.env.BIB_SHINE ?? 1.6);    // how strongly the picture's light and dark show
+const LUM = process.env.BIB_LUM ?? '../../tripo/netball-bib-textured-2.lum.json';
 
 export default {
-  model: '../../tripo/netball-bib.glb',
+  model: '../../tripo/netball-bib-textured-2.glb',
   lib: "export { buildGarment } from './garment.js';",
   async convert({ glb, lib, tools, debug }) {
-    const { neighbours, openChains, parts } = tools;
+    const { neighbours } = tools;
     const made = lib.buildGarment('singlet', { detail: true });
     made.geometry.computeBoundingBox();
     const box = made.geometry.boundingBox, { maxY } = made.frame, outline = made.outline;
-    let count = glb.pos.length / 3, tris = glb.idx;
     const log = [];
-    let part = parts(count, glb.idx).part;
-    let nb = neighbours(count, glb.idx);
-
-    // ---- Placed. The model's own frame: y up 0..1, +z the front. Turned forward about x by TILT, scaled so its inner
-    // layer at the waist (model height 0.3) is FIT wide either side, its top on the made singlet's strap tops, centred
-    // left to right, its body (inner layer front to back panel) centred on the made singlet's.
-    const th = (TILT * Math.PI) / 180, ct = Math.cos(th), st = Math.sin(th);
-    const turn = (x, y, z) => [x, y * ct - z * st, y * st + z * ct];
-    const M0 = (i) => [glb.pos[i * 3], glb.pos[i * 3 + 1], glb.pos[i * 3 + 2]];
-    let inner = 0;
-    for (let i = 0; i < count; i++) {
-      const [x, y, z] = M0(i);
-      if (part[i] === 0 && Math.abs(y - 0.3) < 0.02 && z < 0 && z > -0.12) inner = Math.max(inner, Math.abs(x));
+    // ---- Weld the points the file splits for its picture (same place).
+    const n0 = glb.pos.length / 3, key = new Map(), map = new Int32Array(n0), wp = [], wl = [], wc = [];
+    const lum0 = fs.existsSync(LUM) ? JSON.parse(fs.readFileSync(LUM, 'utf8')) : null;
+    for (let i = 0; i < n0; i++) {
+      const k = [0, 1, 2].map((c) => Math.round(glb.pos[i * 3 + c] * 1e5)).join(',');
+      let w = key.get(k);
+      if (w == null) { w = wp.length / 3; key.set(k, w); wp.push(glb.pos[i * 3], glb.pos[i * 3 + 1], glb.pos[i * 3 + 2]); wl.push(0); wc.push(0); }
+      map[i] = w; if (lum0) { wl[w] += lum0[i]; wc[w]++; }
     }
-    const scale = FIT / inner;
-    const R = new Float64Array(count * 3);
-    let nor = new Float64Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      R.set(turn(...M0(i)), i * 3);
-      const n = turn(glb.nor[i * 3], glb.nor[i * 3 + 1], glb.nor[i * 3 + 2]), l = Math.hypot(...n) || 1;
-      nor.set(n.map((v) => v / l), i * 3);
-    }
+    let count = wp.length / 3;
+    let tris = Array.from(glb.idx, (v) => map[v]);
+    const lumMean = lum0 ? lum0.reduce((a, b) => a + b, 0) / lum0.length : 1;
+    let lum = Float64Array.from({ length: count }, (_, w) => (lum0 && wc[w] ? wl[w] / wc[w] / lumMean : 1));
+    log.push(`welded ${n0} -> ${count} points; picture brightness ${lum0 ? 'read' : 'MISSING'}`);
+    // ---- Placed: height H, top on the made singlet's strap tops, centred left to right and front to back.
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < count * 3; i++) { lo[i % 3] = Math.min(lo[i % 3], R[i]); hi[i % 3] = Math.max(hi[i % 3], R[i]); }
-    // (The body's middle front to back at the waist: the inner layer's front and the back panel, at x 0.)
-    let zf = -Infinity, zb = Infinity;
-    for (let i = 0; i < count; i++) {
-      const [x, y, z] = M0(i);
-      if (Math.abs(x) > 0.03 || Math.abs(y - 0.3) > 0.03) continue;
-      if (part[i] === 0 && z < 0.27 && z > 0) zf = Math.max(zf, R[i * 3 + 2]);
-      if (part[i] === 1) zb = Math.min(zb, R[i * 3 + 2]);
+    for (let i = 0; i < count * 3; i++) { lo[i % 3] = Math.min(lo[i % 3], wp[i]); hi[i % 3] = Math.max(hi[i % 3], wp[i]); }
+    const scale = H / (hi[1] - lo[1]);
+    const move = [-scale * (lo[0] + hi[0]) / 2, box.max.y - scale * hi[1], (box.min.z + box.max.z) / 2 - scale * (lo[2] + hi[2]) / 2];
+    let pos = Float64Array.from(wp, (v, i) => v * scale + move[i % 3]);
+    // Normals from the welded triangles (area-weighted).
+    let nor = new Float64Array(count * 3);
+    for (let t = 0; t < tris.length; t += 3) {
+      const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]];
+      const e1 = [0, 1, 2].map((k) => pos[b * 3 + k] - pos[a * 3 + k]), e2 = [0, 1, 2].map((k) => pos[c * 3 + k] - pos[a * 3 + k]);
+      const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      for (const v of [a, b, c]) for (let k = 0; k < 3; k++) nor[v * 3 + k] += nn[k];
     }
-    const move = [-scale * (lo[0] + hi[0]) / 2, box.max.y - scale * hi[1], (box.min.z + box.max.z) / 2 - scale * (zf + zb) / 2];
-    let pos = new Float64Array(count * 3);
-    for (let i = 0; i < count * 3; i++) pos[i] = R[i] * scale + move[i % 3];
+    for (let i = 0; i < count; i++) { const l = Math.hypot(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nor[i * 3 + k] /= l; }
+    let nb = neighbours(count, tris);
+    let part = new Int32Array(count);
     const P = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], N = (i) => [nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2]];
     const dist = (a, b) => Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2]);
-    const top = box.max.y, my = (i) => glb.pos[i * 3 + 1];
-    log.push(`scale ${scale.toFixed(4)}, turned ${TILT} deg forward, moved ${move.map((v) => v.toFixed(4)).join(', ')}; placed y ${(lo[1] * scale + move[1]).toFixed(3)}..${top.toFixed(3)}`);
+    const top = box.max.y, my = (i) => (pos[i * 3 + 1] - move[1]) / scale;   // model height 0..1
+    log.push(`scale ${scale.toFixed(4)}, moved ${move.map((v) => v.toFixed(4)).join(', ')}`);
 
-    // ---- Ray casts (nearest surface along a ray), over a grid of 1 cm cells.
-    const CELL = 0.01, cells = new Map(), ck = (a, b, c) => `${a},${b},${c}`;
-    for (let t = 0; t < glb.idx.length; t += 3) {
-      const a = glb.idx[t], b = glb.idx[t + 1], c = glb.idx[t + 2];
-      const l2 = [0, 1, 2].map((k) => Math.floor(Math.min(pos[a * 3 + k], pos[b * 3 + k], pos[c * 3 + k]) / CELL));
-      const h2 = [0, 1, 2].map((k) => Math.floor(Math.max(pos[a * 3 + k], pos[b * 3 + k], pos[c * 3 + k]) / CELL));
-      for (let x = l2[0]; x <= h2[0]; x++) for (let y = l2[1]; y <= h2[1]; y++) for (let z = l2[2]; z <= h2[2]; z++) (cells.get(ck(x, y, z)) ?? cells.set(ck(x, y, z), []).get(ck(x, y, z))).push(t);
-    }
-    const ray = (o, d, maxT, skip = -1) => {
-      let best = maxT;
-      const seen = new Set();
-      for (let s = 0; s <= best + CELL; s += CELL / 2) {
-        const q = [0, 1, 2].map((k) => Math.floor((o[k] + d[k] * s) / CELL));
-        for (let a2 = -1; a2 <= 1; a2++) for (let b2 = -1; b2 <= 1; b2++) for (let c2 = -1; c2 <= 1; c2++) for (const t of cells.get(ck(q[0] + a2, q[1] + b2, q[2] + c2)) ?? []) {
-          if (seen.has(t)) continue;
-          seen.add(t);
-          const tri = [glb.idx[t], glb.idx[t + 1], glb.idx[t + 2]];
-          if (tri.includes(skip)) continue;
-          const A = P(tri[0]), B = P(tri[1]), C = P(tri[2]);
-          const e1 = B.map((v, k) => v - A[k]), e2 = C.map((v, k) => v - A[k]);
-          const pv = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]], det = e1[0] * pv[0] + e1[1] * pv[1] + e1[2] * pv[2];
-          if (Math.abs(det) < 1e-14) continue;
-          const tv = o.map((v, k) => v - A[k]), u = (tv[0] * pv[0] + tv[1] * pv[1] + tv[2] * pv[2]) / det;
-          if (u < 0 || u > 1) continue;
-          const qv = [tv[1] * e1[2] - tv[2] * e1[1], tv[2] * e1[0] - tv[0] * e1[2], tv[0] * e1[1] - tv[1] * e1[0]], w = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) / det;
-          if (w < 0 || u + w > 1) continue;
-          const tt = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) / det;
-          if (tt > 2e-4 && tt < best) best = tt;
-        }
-      }
-      return best;
-    };
-
-    // ---- Outside or inside: the normal against the way out of the body (from its middle line; above the chest from
-    // the middle of the chest, so the straps' tops face out).
+    // ---- Outer face, inner face, rim: the normal against the way out of the body (from its middle line; above the chest
+    // from the middle of the chest, so the straps' tops face out).
     const core = top - 0.2, out = new Float64Array(count);
     for (let i = 0; i < count; i++) {
-      const [x, y, z] = P(i), d = [x, Math.max(0, y - core), z], l = Math.hypot(...d) || 1;
+      const [x, y, z] = P(i), d = [x, Math.max(0, y - core), z - move[2] + move[2]], l = Math.hypot(...d) || 1;
       out[i] = (nor[i * 3] * d[0] + nor[i * 3 + 1] * d[1] + nor[i * 3 + 2] * d[2]) / l;
     }
-    // Inside (3): faces turned to the body; faces turned out but covered (the inner layer's front, under the bib panel:
-    // another surface within 6 cm along its normal); the hanger loop.
-    let band = new Uint8Array(count), covered = new Uint8Array(count);
+    const zc = (box.min.z + box.max.z) / 2;
     for (let i = 0; i < count; i++) {
-      if (part[i] >= 2) { band[i] = 3; continue; }
-      if (out[i] < -0.15) { band[i] = 3; continue; }
-      const n = N(i);
-      if (ray(P(i), n, 0.06, i) < 0.06) { covered[i] = 1; band[i] = 3; }
+      const [x, y, z] = P(i), d = [x, Math.max(0, y - core), z - zc], l = Math.hypot(...d) || 1;
+      out[i] = (nor[i * 3] * d[0] + nor[i * 3 + 1] * d[1] + nor[i * 3 + 2] * d[2]) / l;
     }
-    // The bib panel (below where it joins the inner layer, model height 0.8): from its front at the hem over the outside
-    // points; the rest of that part below there (the inner layer's sides) is inside too.
-    let panel = new Uint8Array(count);
-    let seed = -1;
-    for (let i = 0; i < count; i++) if (part[i] === 0 && !band[i] && my(i) < 0.1 && (seed < 0 || pos[i * 3 + 2] > pos[seed * 3 + 2])) seed = i;
-    const pq = [seed];
-    panel[seed] = 1;
-    for (let k = 0; k < pq.length; k++) for (const w of nb[pq[k]]) if (!panel[w] && !band[w] && my(w) < 0.8) { panel[w] = 1; pq.push(w); }
-    for (let i = 0; i < count; i++) if (part[i] === 0 && !band[i] && !panel[i] && my(i) < 0.8) band[i] = 3;
-
-    // ---- Front or back half: the bib panel and the outside above it facing forward, the straps' tops by their normal
-    // (as tripomesh.js reads them over the top 8 cm), the yoke and the back panel behind.
-    let back = new Uint8Array(count);
-    for (let i = 0; i < count; i++) {
-      if (part[i] === 1) back[i] = 1;
-      else if (part[i] === 0 && !panel[i]) back[i] = pos[i * 3 + 1] > top - 0.08 ? (nor[i * 3 + 2] < 0 ? 1 : 0) : (pos[i * 3 + 2] < 0 ? 1 : 0);
-    }
-
-    // ---- The neck opening's edge: round its middle seen from above (the front neck and the yoke's top at x 0), in
-    // steps of 2 degrees, the innermost points of the main part high up; of those (within 1.5 cm in), the highest.
-    let nzF = -Infinity, nzB = Infinity;
-    for (let i = 0; i < count; i++) if (part[i] === 0 && my(i) > 0.85 && Math.abs(pos[i * 3]) < 0.01) { nzF = Math.max(nzF, pos[i * 3 + 2]); nzB = Math.min(nzB, pos[i * 3 + 2]); }
-    const ncz = (nzF + nzB) / 2;
-    const bins = new Map();
-    for (let i = 0; i < count; i++) {
-      if (part[i] !== 0 || my(i) < 0.84) continue;
-      const dx = pos[i * 3], dz = pos[i * 3 + 2] - ncz, r = Math.hypot(dx, dz), k = Math.round((Math.atan2(dz, dx) * 180) / Math.PI / 2);
-      (bins.get(k) ?? bins.set(k, []).get(k)).push([i, r]);
-    }
-    const crestNeck = [];
-    for (const [k, list] of [...bins.entries()].sort((a, b) => b[0] - a[0])) {
-      const rmin = Math.min(...list.map((e) => e[1]));
-      let best = -1;
-      for (const [i, r] of list) if (r < rmin + 0.009 && (best < 0 || pos[i * 3 + 1] > pos[best * 3 + 1])) best = i;
-      crestNeck.push({ k, i: best, r: rmin });
-    }
-    // (Only the opening: bins whose innermost point is near the ring's typical radius, not past a strap.)
-    const rs = crestNeck.map((c) => c.r).sort((a, b) => a - b), rMed = rs[Math.floor(rs.length / 2)];
-    const ring = crestNeck.filter((c) => c.r < rMed * 1.6).map((c) => c.i);
-    log.push(`neck opening: middle z ${ncz.toFixed(3)}, ${ring.length} edge points, radius ~${rMed.toFixed(3)}`);
-
-    // ---- Geodesic distance over the surface (Dijkstra-like, by edges) from seeds, up to a limit.
-    const geo = (seeds, limit, allow = () => true) => {
-      const d = new Float64Array(count).fill(Infinity), q = [];
-      for (const s of seeds) { d[s] = 0; q.push(s); }
-      for (let k = 0; k < q.length; k++) {
-        const v = q[k];
-        for (const w of nb[v]) {
-          if (!allow(w)) continue;
-          const nd = d[v] + dist(v, w);
-          if (nd < d[w] && nd <= limit) { d[w] = nd; q.push(w); }
-        }
-      }
-      return d;
-    };
-
-    // ---- Clean islands: a few points of the outside alone among the inside (or the other way round) take their
-    // surroundings' (the ray casts are noisy where the layers touch).
+    // (Smoothed a little over the surface, so a dent in a panel is not read as its rim.)
+    for (let it = 0; it < +(process.env.BIB_OSM ?? 3); it++) { const T = Float64Array.from(out); for (let i = 0; i < count; i++) { let s = out[i]; for (const j of nb[i]) s += out[j]; T[i] = s / (nb[i].length + 1); } out.set(T); }
+    // kind: 0 outer, 3 inner, 9 rim
+    const OT = +(process.env.BIB_OT ?? 0.2);
+    let kind = Uint8Array.from(out, (o) => (o > OT ? 0 : o < -OT ? 3 : 9));
     const islands = (isIn, setTo, max) => {
       const seen = new Uint8Array(count);
       for (let s0 = 0; s0 < count; s0++) {
-        if (seen[s0] || part[s0] > 1 || !isIn(s0)) continue;
-        const g = [s0];
-        seen[s0] = 1;
-        for (let k = 0; k < g.length; k++) for (const w of nb[g[k]]) if (!seen[w] && part[w] <= 1 && isIn(w)) { seen[w] = 1; g.push(w); }
+        if (seen[s0] || !isIn(s0)) continue;
+        const g = [s0]; seen[s0] = 1;
+        for (let k = 0; k < g.length; k++) for (const w of nb[g[k]]) if (!seen[w] && isIn(w)) { seen[w] = 1; g.push(w); }
         if (g.length < max) for (const v of g) setTo(v);
       }
     };
-    islands((i) => band[i] === 3, (i) => { band[i] = 0; }, 60);
-    islands((i) => band[i] === 0, (i) => { band[i] = 3; }, 60);
-
-    // ---- Distance to a set of points (straight, in 3D), over a 2 cm grid.
-    const nearestTo = (list) => {
-      const G = 0.02, grid = new Map(), key = (a, b, c) => `${a},${b},${c}`;
-      for (const p of list) { const k = key(...p.map((v) => Math.floor(v / G))); (grid.get(k) ?? grid.set(k, []).get(k)).push(p); }
-      return (q, reach) => {
-        let d = Infinity;
-        const c = q.map((v) => Math.floor(v / G)), r = Math.ceil(reach / G);
-        for (let a2 = -r; a2 <= r; a2++) for (let b2 = -r; b2 <= r; b2++) for (let c2 = -r; c2 <= r; c2++) for (const p of grid.get(key(c[0] + a2, c[1] + b2, c[2] + c2)) ?? []) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
-        return d;
-      };
+    // (Rim points between two outer points are outer; small islands take their surroundings'.)
+    islands((i) => kind[i] === 3, (i) => { kind[i] = 9; }, 80);
+    islands((i) => kind[i] === 0, (i) => { kind[i] = 9; }, 80);
+    islands((i) => kind[i] === 9, (i) => { kind[i] = 0; }, +(process.env.BIB_RIMISL ?? 60));
+    // The side ties: low at the sides, between the panels.
+    const tie = Uint8Array.from({ length: count }, (_, i) => (my(i) < 0.16 && Math.abs(pos[i * 3]) / scale > 0.28 && (pos[i * 3 + 2] - move[2]) / scale < +(process.env.BIB_TZF ?? 0.132) && (pos[i * 3 + 2] - move[2]) / scale > +(process.env.BIB_TZB ?? -0.116) ? 1 : 0));
+    // ---- Edges: outer points next to a rim or inner point (not on the ties).
+    const edge = [];
+    for (let i = 0; i < count; i++) if (kind[i] === 0 && !tie[i] && nb[i].some((j) => kind[j] !== 0)) edge.push(i);
+    // The neck's edge: of the edge points high up, round the neck's middle seen from above (every 3 degrees), the innermost.
+    let nzF = -Infinity, nzB = Infinity;
+    for (let i = 0; i < count; i++) if (my(i) > 0.7 && Math.abs(pos[i * 3]) < 0.01) { nzF = Math.max(nzF, pos[i * 3 + 2]); nzB = Math.min(nzB, pos[i * 3 + 2]); }
+    const ncz = (nzF + nzB) / 2;
+    const hiEdge = edge.filter((i) => my(i) > 0.6);
+    const ang = (i) => Math.round((Math.atan2(pos[i * 3 + 2] - ncz, pos[i * 3]) * 180) / Math.PI / 3), rad = (i) => Math.hypot(pos[i * 3], pos[i * 3 + 2] - ncz);
+    const rmin = new Map();
+    for (const i of hiEdge) rmin.set(ang(i), Math.min(rmin.get(ang(i)) ?? Infinity, rad(i)));
+    const rs = [...rmin.values()].sort((a, b) => a - b), rMed = rs[Math.floor(rs.length / 2)];
+    const neckE = hiEdge.filter((i) => rad(i) < rmin.get(ang(i)) + 0.012 && rmin.get(ang(i)) < rMed * 1.5);
+    const neckSet = new Set(neckE);
+    const crestPts = neckE.map(P);
+    log.push(`neck: middle z ${ncz.toFixed(3)}, ${neckE.length} edge points, radius ~${rMed.toFixed(3)}; ${edge.length} edge points in all`);
+    const geo = (seeds, limit, allow) => {
+      const d = new Float64Array(count).fill(Infinity), q = [];
+      for (const s of seeds) { d[s] = 0; q.push(s); }
+      for (let k = 0; k < q.length; k++) { const v = q[k]; for (const w of nb[v]) { if (!allow(w)) continue; const nd = d[v] + dist(v, w); if (nd < d[w] && nd <= limit) { d[w] = nd; q.push(w); } } }
+      return d;
     };
-    // The neck's edge as a smooth line (the ring's points, each the mean of its 7 neighbours along it, every 2 mm).
-    const ringPts = ring.map((_, k) => { const s = [0, 0, 0]; for (let j = -3; j <= 3; j++) { const v = ring[(k + j + ring.length) % ring.length]; for (let c = 0; c < 3; c++) s[c] += pos[v * 3 + c] / 7; } return s; });
-    const dense = [];
-    ringPts.forEach((p, k) => { const q = ringPts[(k + 1) % ringPts.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) / 0.002)); for (let j = 0; j < n; j++) dense.push(p.map((v, c) => v + ((q[c] - v) * j) / n)); });
-    const toNeck = nearestTo(dense);
-
-    // ---- The neck binding (1): 1.4 cm from the opening's edge on the outside; its roll 6 mm on the inside.
-    const NECK_W = 0.014, ROLL = 0.006, EDGE_W = 0.011;
-    const dNeck = new Float64Array(count);
-    for (let i = 0; i < count; i++) dNeck[i] = part[i] === 0 ? toNeck(P(i), 0.04) : Infinity;
-    // ---- The edge binding (2): along the outside's other edges, where it ends (the panel's free sides and hem) or turns
-    // to the inside (the armholes over the shoulders, the yoke's lower edge): 1.1 cm in from there; its roll 6 mm.
-    const printed = (i) => part[i] === 0 && band[i] === 0;
-    const open = new Uint8Array(count);
-    for (const c of openChains(glb.idx)) {
-      let len = 0;
-      for (let k = 1; k < c.length; k++) len += dist(c[k], c[k - 1]);
-      if (len >= 0.1) for (const v of c) open[v] = 1;
-    }
-    // (The inside next to an edge: its big pieces only, not a few points where the layers touch.)
-    const bigInside = new Uint8Array(count), seenIn = new Uint8Array(count);
-    for (let s0 = 0; s0 < count; s0++) {
-      if (seenIn[s0] || part[s0] !== 0 || band[s0] !== 3) continue;
-      const g = [s0];
-      seenIn[s0] = 1;
-      for (let k = 0; k < g.length; k++) for (const w of nb[g[k]]) if (!seenIn[w] && part[w] === 0 && band[w] === 3) { seenIn[w] = 1; g.push(w); }
-      if (g.length >= 400) for (const v of g) bigInside[v] = 1;
-    }
-    const edgePts = [], edgeIdx = [];
-    for (let i = 0; i < count; i++) if (printed(i) && dNeck[i] > 0.03 && (open[i] || nb[i].some((j) => bigInside[j]))) { edgePts.push(P(i)); edgeIdx.push(i); }
-    const toEdge = nearestTo(edgePts);
-    // (Over the surface too, so neither reaches across to a layer lying close behind: within 1.7 times along it.)
-    const gEdge = geo(edgeIdx, EDGE_W * 1.7, (w) => part[w] === 0);
-    // The neck binding, even all round (user 2026-11-16: it was wider at the shoulders, with a blue line inside it in
-    // front): measured along the surface from the rolled edge's own crest, where the cloth turns from facing out (or up)
-    // to facing into the opening (its normal across the way up-and-out from the neck's middle line), 1.4 cm on the
-    // outside and 0.8 cm on the inside. (Exact surface distances, a priority queue; the crest's own place on each edge.)
-    const g = new Float64Array(count);
+    const NECK_W = +(process.env.BIB_NECKW ?? 0.012), EDGE_W = +(process.env.BIB_EDGEW ?? 0.015), ROLL = +(process.env.BIB_ROLL ?? 0.005);
+    const gN0 = geo(neckE, 0.05, () => true), gE0 = geo(edge.filter((i) => !neckSet.has(i)), 0.05, (w) => !tie[w]);
+    // (Straight band edges: each edge line's points smoothed (the mean of its points within SMR), the band measured in 3D
+    // from those, only where the surface reaches them (no jump to a layer behind).)
+    const SMR = +(process.env.BIB_SMR ?? 0.02);
+    const cloud = (list) => {
+      const G = 0.02, grid = new Map(), k3 = (a, b, c) => `${a},${b},${c}`;
+      const add = (g, p, v) => { const k = k3(...p.map((x) => Math.floor(x / G))); (g.get(k) ?? g.set(k, []).get(k)).push(v); };
+      for (const i of list) add(grid, P(i), P(i));
+      const near = (g, q, r) => { const out = [], c = q.map((x) => Math.floor(x / G)), n = Math.ceil(r / G); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) for (let d = -n; d <= n; d++) for (const p of g.get(k3(c[0] + a, c[1] + b, c[2] + d)) ?? []) if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= r) out.push(p); return out; };
+      const sm = list.map((i) => { const ps = near(grid, P(i), SMR); return [0, 1, 2].map((c) => ps.reduce((a, p) => a + p[c], 0) / ps.length); });
+      const g2 = new Map(); for (const p of sm) add(g2, p, p);
+      return (q, reach) => { let d = Infinity; for (const p of near(g2, q, reach)) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); return d; };
+    };
+    // (FIXER13 9 Dec: the neck's line as one smooth, dense ring: the mean of its edge points per 3 degrees round the neck's
+    // middle, in order, smoothed, a point every 1.5 mm; the band's edge measured from it is then straight, no notches.)
+    const ringOf = () => {
+      const bins = new Map();
+      for (const i of neckE) { const a = ang(i), q = bins.get(a) ?? bins.set(a, [0, 0, 0, 0]).get(a); const p = P(i); q[0] += p[0]; q[1] += p[1]; q[2] += p[2]; q[3]++; }
+      let ring = [...bins.entries()].sort((x, y) => x[0] - y[0]).map(([, q]) => [q[0] / q[3], q[1] / q[3], q[2] / q[3]]);
+      for (let it = 0; it < 3; it++) ring = ring.map((_, k) => [0, 1, 2].map((c) => (ring[(k - 1 + ring.length) % ring.length][c] + 2 * ring[k][c] + ring[(k + 1) % ring.length][c]) / 4));
+      const dense = [];
+      for (let k = 0; k < ring.length; k++) {
+        const p = ring[k], q = ring[(k + 1) % ring.length], L = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), m = Math.max(1, Math.ceil(L / 0.0015));
+        if (L > 0.06) continue;   // (no jump across a gap wider than 6 cm)
+        for (let j = 0; j < m; j++) dense.push([0, 1, 2].map((c) => p[c] + ((q[c] - p[c]) * j) / m));
+      }
+      const G = 0.02, grid = new Map(), k3 = (x, y, z) => `${x},${y},${z}`;
+      for (const p of dense) { const k = k3(...p.map((x) => Math.floor(x / G))); (grid.get(k) ?? grid.set(k, []).get(k)).push(p); }
+      return (q, r) => { let d = Infinity; const c = q.map((x) => Math.floor(x / G)), n = Math.ceil(r / G); for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) for (let z = -n; z <= n; z++) for (const p of grid.get(k3(c[0] + x, c[1] + y, c[2] + z)) ?? []) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); return d <= r ? d : Infinity; };
+    };
+    const toN = ringOf(), toE = cloud(edge.filter((i) => !neckSet.has(i)));
+    const gN = Float64Array.from({ length: count }, (_, i) => (gN0[i] < 0.045 ? toN(P(i), 0.04) : Infinity));
+    const gE = Float64Array.from({ length: count }, (_, i) => (gE0[i] < 0.045 ? toE(P(i), 0.04) : Infinity));
+    let band = new Uint8Array(count);
     for (let i = 0; i < count; i++) {
-      const rx = pos[i * 3], rz = pos[i * 3 + 2] - ncz, rl = Math.hypot(rx, rz) || 1, d = [rx / rl, 1, rz / rl], dl = Math.hypot(...d);
-      g[i] = (nor[i * 3] * d[0] + nor[i * 3 + 1] * d[1] + nor[i * 3 + 2] * d[2]) / dl;
+      if (tie[i]) { band[i] = 4; continue; }
+      const w = kind[i] === 0 ? 0 : ROLL;   // outer: its width; rim and inner: the roll only
+      const nW = kind[i] === 0 ? NECK_W : ROLL, eW = kind[i] === 0 ? EDGE_W : ROLL;
+      if (gN[i] <= nW && gN[i] <= gE[i]) band[i] = 1;
+      else if (gE[i] <= eW) band[i] = 2;
+      else if (kind[i] !== 0) band[i] = kind[i] === 9 ? (gN[i] < gE[i] ? 1 : 2) : 3;
+      void w;
     }
-    const near = (i) => part[i] === 0 && dNeck[i] < 0.03;
-    const gNeck = new Float64Array(count).fill(Infinity), heap = [], crestPts = [];
-    const push = (i, d) => { if (d >= gNeck[i]) return; gNeck[i] = d; heap.push([d, i]); let k = heap.length - 1; while (k > 0) { const p2 = (k - 1) >> 1; if (heap[p2][0] <= heap[k][0]) break; [heap[p2], heap[k]] = [heap[k], heap[p2]]; k = p2; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
-    // (Only the outer edge's crest: where the panel and the inner layer each turn at the top, the outermost of them round
-    // each 3 degrees (within 6 mm of it), so one rolled border, not two lines: user 2026-11-16.)
-    const crossings = [];
-    const close = (i) => near(i) && dNeck[i] < 0.015;
-    for (let i = 0; i < count; i++) if (close(i)) for (const j of nb[i]) if (j > i && close(j) && (g[i] > 0) !== (g[j] > 0)) {
-      const t = g[i] / (g[i] - g[j]), q = [0, 1, 2].map((k) => pos[i * 3 + k] + (pos[j * 3 + k] - pos[i * 3 + k]) * t);
-      crossings.push({ i, j, t, q, a: Math.round((Math.atan2(q[2] - ncz, q[0]) * 180) / Math.PI / 3), r: Math.hypot(q[0], q[2] - ncz) });
-    }
-    const rOut = new Map();
-    for (const c of crossings) rOut.set(c.a, Math.max(rOut.get(c.a) ?? 0, c.r));
-    for (const c of crossings) {
-      if (c.r < rOut.get(c.a) - 0.006) continue;
-      const len = dist(c.i, c.j);
-      push(c.i, c.t * len); push(c.j, (1 - c.t) * len);
-      crestPts.push(c.q);
-    }
-    while (heap.length) {
-      const [d, v] = pop();
-      if (d > gNeck[v] || d > 0.03) continue;
-      for (const w of nb[v]) if (part[w] === 0) push(w, d + dist(v, w));
-    }
-    const NECK_IN = 0.008, PIPE = 0.008, PIPE_IN = 0.012;
-    const before = Uint8Array.from(band);
-    for (let i = 0; i < count; i++) {
-      if (part[i] !== 0 || part[i] > 1) continue;
-      const roll = band[i] === 3;
-      // (Every face within its width of the crest, both layers and the faces between them where the panel and the
-      // inner layer part at the top: seen from above no blue shows inside the binding, QATEST 2026-11-16.)
-      // (The outside 1.4 cm; the rim's other faces (the inner layer and the faces between the layers, seen from above
-      // and from 3/4) twice that, so no blue line shows inside the binding: QATEST 2026-11-16.)
-      // (User 2026-11-16: the yellow is the model's own rolled border only: the roll round the opening's edge, 7 mm either
-      // side of its crest, nothing past it on the panel or down the inner layer.)
-      // (Seen from the front the back neck shows its inside: the border's inside as wide as its outside shows, 1.2 cm.)
-      if (gNeck[i] <= (g[i] > 0 && !roll ? PIPE : PIPE_IN)) band[i] = 1;
-      else if (band[i] !== 1 && gNeck[i] > NECK_W + 0.004 && (roll ? gEdge[i] <= ROLL : gEdge[i] < Infinity && toEdge(P(i), 0.03) <= EDGE_W)) band[i] = 2;
-    }
-    const crestList = edgePts;
-    // (No stray bits of a binding: pieces under 25 points go back to what they were.)
-    for (const b of [1, 2]) islands((i) => band[i] === b, (i) => { band[i] = before[i]; }, 25);
-    // ---- The side ties (4): where the bib is joined front to back at each side, low (the inner layer's side walls
-    // under the panel's open side, model |x| >= 0.262, behind its front, below 0.42 of its height, and the back panel's
-    // side tabs): their own colour area, both faces.
-    const mx = (i) => glb.pos[i * 3], mz = (i) => glb.pos[i * 3 + 2];
-    let ties = 0;
-    for (let i = 0; i < count; i++) {
-      const tie = (part[i] === 0 && !panel[i] && Math.abs(mx(i)) >= 0.262 && mz(i) <= 0.1 && my(i) <= 0.42 && band[i] !== 2 && band[i] !== 1) || (part[i] === 1 && Math.abs(mx(i)) >= 0.25);
-      if (tie) { band[i] = 4; ties++; }
-    }
-    log.push(`side ties: ${ties} points`);
-
+    // A rim point far from any edge (a fold) is inside.
+    for (let i = 0; i < count; i++) if (kind[i] === 9 && Math.min(gN[i], gE[i]) > 0.02) band[i] = 3;
+    for (const b of [1, 2]) islands((i) => band[i] === b, (i) => { band[i] = kind[i] === 0 ? 0 : 3; }, 25);
+    const covered = new Uint8Array(count);
+    // ---- Front or back half: by the side of the body (z), over the straps' tops by the normal.
+    let back = new Uint8Array(count);
+    for (let i = 0; i < count; i++) back[i] = pos[i * 3 + 1] > top - 0.08 ? (nor[i * 3 + 2] < 0 ? 1 : 0) : (pos[i * 3 + 2] < ncz ? 1 : 0);
     // ---- Clean binding edges: every triangle with cloth and one binding at its corners is cut where that binding ends
     // (its distance from the neck's or the edge's line equal to its width, straight between the corners), so the
     // binding's edge is a smooth line, not the triangles' steps. The model's surface is kept exactly: the new points are on
     // its triangles' own edges. (They are the binding's: tripomesh.js prints a triangle with any cloth corner as cloth.)
     {
-      const val = (i, b) => (b === 1 ? gNeck[i] - (g[i] > 0 ? PIPE : PIPE_IN) : toEdge(P(i), 0.03) - EDGE_W);
-      const NP = Array.from(pos), NN = Array.from(nor), NPart = Array.from(part), NBand = Array.from(band), NBack = Array.from(back), NPanel = Array.from(panel), NCov = Array.from(covered);
+      const val = (i, b) => Math.min(1, b === 1 ? gN[i] - NECK_W : gE[i] - EDGE_W);
+      const NP = Array.from(pos), NN = Array.from(nor), NPart = Array.from(part), NBand = Array.from(band), NBack = Array.from(back), NLum = Array.from(lum), NKind = Array.from(kind);
       const cache = new Map(), out = [];
       const vc = new Map(), V = (i, b) => { const k = i * 4 + b; if (!vc.has(k)) vc.set(k, val(i, b)); return vc.get(k); };
       const cross = (a, b, bb) => {
@@ -316,7 +182,7 @@ export default {
         for (let k = 0; k < 3; k++) NP.push(pos[a * 3 + k] + (pos[b * 3 + k] - pos[a * 3 + k]) * t);
         const n = [0, 1, 2].map((k) => nor[a * 3 + k] + (nor[b * 3 + k] - nor[a * 3 + k]) * t), nl = Math.hypot(...n) || 1;
         NN.push(...n.map((v) => v / nl));
-        NPart.push(part[a]); NBand.push(bb); NBack.push(back[b]); NPanel.push(panel[a]); NCov.push(0);
+        NPart.push(part[a]); NBand.push(bb); NBack.push(back[b]); NLum.push(lum[a] + (lum[b] - lum[a]) * t); NKind.push(0);
         cache.set(key, i);
         return i;
       };
@@ -336,20 +202,22 @@ export default {
         for (const poly of [clothPoly, bandPoly]) for (let k = 1; k + 1 < poly.length; k++) out.push(poly[0], poly[k], poly[k + 1]);
         cut++;
       }
-      pos = Float64Array.from(NP); nor = Float64Array.from(NN); part = Int32Array.from(NPart); band = Uint8Array.from(NBand); back = Uint8Array.from(NBack); panel = Uint8Array.from(NPanel); covered = Uint8Array.from(NCov);
+      pos = Float64Array.from(NP); nor = Float64Array.from(NN); part = Int32Array.from(NPart); band = Uint8Array.from(NBand); back = Uint8Array.from(NBack); lum = Float64Array.from(NLum); kind = Uint8Array.from(NKind);
       tris = out; count = pos.length / 3; nb = neighbours(count, tris);
       log.push(`binding edges: ${cut} triangles cut, ${cache.size} points added (${count} in all)`);
     }
+
+    // (Outer faces: the side of their own panel, not just of z: a panel's outer face is one piece.)
     const bc = [0, 0, 0, 0, 0];
     for (let i = 0; i < count; i++) bc[band[i]]++;
-    log.push(`bindings: neck ${bc[1]}, edges ${bc[2]} points (${crestList.length} on the edges); inside, plain: ${bc[3]}; printed ${bc[0]}`);
-
-    // ---- Flat places: each half's printed points (and their bindings, so the colours meet cleanly) laid flat by least
+    log.push(`bands: printed ${bc[0]}, neck ${bc[1]}, edges ${bc[2]}, inside ${bc[3]}, ties ${bc[4]}`);
+    let tiesN = bc[4];
+    void tiesN;
     // squares; each edge's flat step = its 3D step in the surface's own frame there (across: level round the body;
     // along: up the surface).
     const flatOf = (sideBack) => {
       const use = new Uint8Array(count);
-      for (let i = 0; i < count; i++) use[i] = part[i] <= 1 && band[i] !== 3 && band[i] !== 4 && back[i] === sideBack ? 1 : 0;
+      for (let i = 0; i < count; i++) use[i] = band[i] !== 3 && band[i] !== 4 && back[i] === sideBack ? 1 : 0;
       const edges = [];
       for (let i = 0; i < count; i++) if (use[i]) for (const j of nb[i]) if (j > i && use[j]) edges.push([i, j]);
       const tgt = edges.map(([a, b]) => {
@@ -401,44 +269,15 @@ export default {
     };
     const front = flatOf(0), backF = flatOf(1);
     const F = new Float64Array(count * 2);
-    // Each half's (and each separate part's) place: the middle at x 0 (its own middle seen from the front), its top at
-    // the pattern's top; the back panel hung under the yoke where it meets it.
-    const place = (half, members) => {
-      let sx = 0, sw = 0, fy = -Infinity;
-      for (const i of members) { sx += half.F[i * 2] - pos[i * 3]; sw++; }
-      for (const i of members) fy = Math.max(fy, half.F[i * 2 + 1]);
-      return { dx: -sx / sw, fy };
-    };
     const TOPF = maxY - 0.003;
     const memF = [], memY = [], memB = [];
-    for (let i = 0; i < count; i++) {
-      if (front.use[i]) memF.push(i);
-      if (backF.use[i]) (part[i] === 1 ? memB : memY).push(i);
+    for (let i = 0; i < count; i++) { if (front.use[i]) memF.push(i); if (backF.use[i]) memB.push(i); }
+    for (const [half, mem] of [[front, memF], [backF, memB]]) {
+      let sx = 0, fy = -Infinity;
+      for (const i of mem) { sx += half.F[i * 2] - pos[i * 3]; fy = Math.max(fy, half.F[i * 2 + 1]); }
+      const dx = -sx / mem.length;
+      for (const i of mem) { F[i * 2] = K * (half.F[i * 2] + dx); F[i * 2 + 1] = TOPF - K * (fy - half.F[i * 2 + 1]); }
     }
-    // front
-    {
-      const { dx, fy } = place(front, memF);
-      for (const i of memF) { F[i * 2] = K * (front.F[i * 2] + dx); F[i * 2 + 1] = TOPF - K * (fy - front.F[i * 2 + 1]); }
-    }
-    // the yoke (back of the main part)
-    {
-      const { dx, fy } = place(backF, memY);
-      for (const i of memY) { F[i * 2] = K * (backF.F[i * 2] + dx); F[i * 2 + 1] = TOPF - K * (fy - backF.F[i * 2 + 1]); }
-    }
-    // the back panel: its top point under the nearest yoke point (by height on the surface below it)
-    {
-      let t = memB[0];
-      for (const i of memB) if (pos[i * 3 + 1] > pos[t * 3 + 1]) t = i;
-      let q = memY[0];
-      for (const i of memY) if (dist(i, t) < dist(q, t)) q = i;
-      const fyT = F[q * 2 + 1] - K * dist(q, t);
-      let sx = 0;
-      for (const i of memB) sx += backF.F[i * 2] - pos[i * 3];
-      const dx = -sx / memB.length;
-      for (const i of memB) { F[i * 2] = K * (backF.F[i * 2] + dx); F[i * 2 + 1] = fyT - K * (backF.F[t * 2 + 1] - backF.F[i * 2 + 1]); }
-      log.push(`back panel hung ${(dist(q, t) * 100).toFixed(1)} cm under the yoke; `);
-    }
-
     // ---- Into the made singlet's outline (the painter prints inside it only): at each height on the pattern, points
     // past its side pulled in (the outer part of that row squeezed, its middle as it is), 5 mm inside.
     const sideX = (y) => {
@@ -469,12 +308,12 @@ export default {
     for (let i = 0; i < count; i++) if (front.use[i] || backF.use[i]) { if (!inPoly(F[i * 2], F[i * 2 + 1])) { if (band[i]) outsideBand++; else outside++; } }
     log.push(`flat: front y ${Math.min(...memF.map((i) => F[i * 2 + 1])).toFixed(3)}..${Math.max(...memF.map((i) => F[i * 2 + 1])).toFixed(3)}, back panel y ${Math.min(...memB.map((i) => F[i * 2 + 1])).toFixed(3)}..${Math.max(...memB.map((i) => F[i * 2 + 1])).toFixed(3)}; outside the outline: ${outside} printed points, ${outsideBand} binding points`);
     // (The inside's points: where the outside nearest them is printed, so a stray corner shows nothing odd.)
-    for (let i = 0; i < count; i++) if (!front.use[i] && !backF.use[i]) { F[i * 2] = pos[i * 3] * K; F[i * 2 + 1] = Math.max(0.01, Math.min(TOPF, pos[i * 3 + 1])); }
+    for (let i = 0; i < count; i++) if (!front.use[i] && !backF.use[i]) { const a = Math.atan2(pos[i * 3], Math.abs(pos[i * 3 + 2] - ncz)); F[i * 2] = 0.16 * a * K; F[i * 2 + 1] = Math.max(0.01, Math.min(TOPF, pos[i * 3 + 1])); }   // (round the body, even: no stretched cloth grain inside)
 
-    // ---- Shade: even outside, darker inside (the inside's own faces, under the bib panel), smoothed over a few cm.
-    let S = Float64Array.from({ length: count }, (_, i) => (band[i] === 3 ? (covered[i] ? 0.62 : 0.72) : 1));
+    // ---- Shade: even outside, darker inside, smoothed over a few cm; then the picture's own light and dark on it.
+    let S = Float64Array.from({ length: count }, (_, i) => (band[i] === 3 ? 0.68 : 1));
     for (let it = 0; it < 12; it++) { const T = new Float64Array(count); for (let i = 0; i < count; i++) { let s = S[i]; for (const j of nb[i]) s += S[j]; T[i] = s / (nb[i].length + 1); } S = T; }
-
+    for (let i = 0; i < count; i++) S[i] = Math.min(1.25, S[i] * Math.pow(lum[i], SHINE));
     // ---- Triangles across the halves: the corners on the other half get copies on the triangle's half.
     const OP = [...pos], ON = [...nor], OF = [...F], OB = [...back], OS = [...S], OBand = [...band], idx = [];
     const copies = new Map();
@@ -514,14 +353,11 @@ export default {
     log.push(`neck edge: ${neck.length} points, front at x 0: y ${Math.max(...neck.filter((p) => p[2] > ncz && Math.abs(p[0]) < 0.02).map((p) => p[1])).toFixed(3)}`);
 
     const swatch = [[0.42, 0.7], [0.42, 0.6], [0.42, 0.5], [0.42, 0.4]];
-    if (debug) {
-      const fs = await import('node:fs');
-      fs.writeFileSync(`${debug}/bib-debug.json`, JSON.stringify({ count, F: Array.from(F, (v) => +v.toFixed(4)), back: Array.from(back), band: Array.from(band), panel: Array.from(panel), part: Array.from(part), pos: Array.from(pos, (v) => +v.toFixed(4)), nor: Array.from(nor, (v) => +v.toFixed(3)), idx: Array.from(tris), outline: outline.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4)]), neck }));
-    }
+    if (debug) fs.writeFileSync(`${debug}/bib-debug.json`, JSON.stringify({ count, F: Array.from(F, (v) => +v.toFixed(4)), back: Array.from(back), band: Array.from(band), kind: Array.from(kind), pos: Array.from(pos, (v) => +v.toFixed(4)), idx: tris, S: Array.from(S, (v) => +v.toFixed(3)), outline: outline.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4)]), neck }));
     return {
       data: {
         pos: Float32Array.from(OP), nor: Float32Array.from(ON), flat: Float64Array.from(OF), back: Uint8Array.from(OB), shade: Float64Array.from(OS), idx,
-        extra: { scale: +scale.toFixed(6), tilt: TILT, form: 'made', swatchSpread: 0.05, areas: [null, 'bibEdge', null, 'bibTies'], move: move.map((v) => +v.toFixed(6)), neck, swatch, band: Buffer.from(Uint8Array.from(OBand).buffer).toString('base64') },
+        extra: { inside: [3], scale: +scale.toFixed(6), tilt: 0, form: 'made', swatchSpread: 0.05, areas: [null, 'bibEdge', null, 'bibTies'], move: move.map((v) => +v.toFixed(6)), neck, swatch, band: Buffer.from(Uint8Array.from(OBand).buffer).toString('base64') },
       },
       report: log.join('\n'),
     };

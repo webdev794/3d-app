@@ -758,12 +758,17 @@ export const MODEL_SLEEVES = {
     // (`body`, FIXER8 2026-12-08, QATEST -592: the drawing's body fitted onto the model's own body: its shoulder N to B, its
     // armhole B to U, out to the made side at F. Back: S / U in the middle of the gap between the body's and the sleeves' places.)
     body: true,
+    artFit: 0.86,
     front: { S: [0.171, 0.663], A: [0.264, 0.672], CT: [0.399, 0.571], CB: [0.371, 0.488], U: [0.176, 0.473], B: [0.166, 0.698], F: [0.258, 0.44] },
     back: { S: [0.21, 0.685], CT: [0.396, 0.567], CB: [0.376, 0.497], U: [0.2, 0.44], F: [0.258, 0.4] },
   },
   'training-tee': {
     // (`fit`, FIXER8 2026-12-08, client Supporter Tee: the drawing's body laid this much narrower, centred, regionsFor.)
     fit: 0.75,
+    // (`erase`, FIXER8 2026-12-09: the drawing's thin grey lines on its outer outline take the panel's colour, eraseOutline.)
+    erase: 0.02,
+    // (`shrink`, FIXER9 2026-12-09: the front artwork box drawn this much smaller about its centre, eraseOutline.)
+    shrink: 0.78,
     // (`inset`: the drawing sampled this far in from its edge, as a part of its width: a drawing with a thick grey outline
     // gave grey patches at the sides, where the print is grown out from the drawing's edge.)
     inset: 0.014,
@@ -899,6 +904,13 @@ export function regionsFor(painter, panels, image = null, { drawing = false, own
         if (!body) continue;
         const cx = px(b)([[0, 0.5]])[0][0];
         body.sides = body.sides.map((s) => s.map(([x, y]) => [cx + (x - cx) * own.fit, y]));
+      }
+      // (MODEL_SLEEVES `artFit`, FIXER12 2026-12-09: the body drawn twice: whole out to the seams, then this much narrower over it, so the art (name, badge) keeps off the sleeve seams.)
+      if (own?.artFit) for (const b of [false, true]) {
+        const i = out.findIndex((q) => q.back === b && q.sides && q.target);
+        if (i < 0) continue;
+        const body = out[i], cx = px(b)([[0, 0.5]])[0][0];
+        out.splice(i + 1, 0, { ...body, sides: body.sides.map((q) => q.map(([x, y]) => [cx + (x - cx) * own.artFit, y])) });
       }
       return out;
     }
@@ -1644,7 +1656,92 @@ function bleed(px, width, height, passes = 4) {
 /** The average colour of a panel (or of a strip of it from `top` to `bottom`, as fractions of its height). */
 // (`common`: the commonest colour instead of the average (a garment drawing's fill, CLIENT598 2026-11-18: the average of a
 // red body with a yellow sash gave orange underarms and an orange back on a front-only drawing).)
+/**
+ * (FIXER9 2026-12-09, MODEL_SLEEVES `erase`, the tee: QATEST verdict 19) A copy of a drawing whose thin grey drawing lines (its
+ * outline, the sleeve seams, the neck rib line) take the garment's ground colour; a grey pixel near the artwork's own light or
+ * coloured pixels (smoke, logos, lettering) or in a dense group (an artwork box) is never touched.
+ */
+// FIXER9: the drawing's thin grey lines (outline, seams, rib lines) outside the artwork: grey pixels in a sparse group of
+// non-ground pixels take the ground colour. d: RGBA bytes, w, h, ground [r,g,b]. Returns how many pixels changed.
+function eraseLinesIn(d, w, h, fr, fg, fb, R = 2, DENS = 0.08, P = 8, Pn = 4, boxes = null) {
+  const fl = (fr + fg + fb) / 3, N = w * h, ink = new Uint8Array(N);
+  for (let k = 0; k < N; k++) { const r = d[k * 4], g = d[k * 4 + 1], b = d[k * 4 + 2], a = d[k * 4 + 3]; if (a > 40 && (r + g + b) / 3 < 200 && (Math.abs((r + g + b) / 3 - fl) > 25 || Math.max(r, g, b) - Math.min(r, g, b) > 30)) ink[k] = 1; }
+  // grown by R (square), then groups of the grown mask
+  const row = new Uint8Array(N), grow = new Uint8Array(N);
+  for (let y = 0; y < h; y++) { let last = -1e9; for (let x = 0; x < w; x++) { if (ink[y * w + x]) last = x; if (x - last <= R) row[y * w + x] = 1; } last = 1e9; for (let x = w - 1; x >= 0; x--) { if (ink[y * w + x]) last = x; if (last - x <= R) row[y * w + x] = 1; } }
+  for (let x = 0; x < w; x++) { let last = -1e9; for (let y = 0; y < h; y++) { if (row[y * w + x]) last = y; if (y - last <= R) grow[y * w + x] = 1; } last = 1e9; for (let y = h - 1; y >= 0; y--) { if (row[y * w + x]) last = y; if (last - y <= R) grow[y * w + x] = 1; } }
+  // local ink share (9 x 9): a thin line is mostly ground round it, a logo's grey is not
+  const S = new Int32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) S[(y + 1) * (w + 1) + x + 1] = ink[y * w + x] + S[y * (w + 1) + x + 1] + S[(y + 1) * (w + 1) + x] - S[y * (w + 1) + x];
+  const share = (k) => { const x = k % w, y = (k / w) | 0, a = Math.max(0, x - 4), b = Math.max(0, y - 4), c = Math.min(w, x + 5), e = Math.min(h, y + 5); return (S[e * (w + 1) + c] - S[b * (w + 1) + c] - S[e * (w + 1) + a] + S[b * (w + 1) + a]) / ((c - a) * (e - b)); };
+  // the artwork's own light or coloured pixels (not the white round the garments: that reaches the picture's border); a grey
+  // pixel within P of them is part of the art (a logo's grey, smoke), never erased
+  const bg = new Uint8Array(N), q = []; const light = (k) => (d[k * 4 + 3] <= 40) || (d[k * 4] + d[k * 4 + 1] + d[k * 4 + 2]) / 3 >= 200;
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { const k = y * w + x; if (light(k) && !bg[k]) { bg[k] = 1; q.push(k); } }
+  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { const k = y * w + x; if (light(k) && !bg[k]) { bg[k] = 1; q.push(k); } }
+  while (q.length) { const k = q.pop(), x = k % w; for (const m of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w]) if (m >= 0 && m < N && !bg[m] && light(m)) { bg[m] = 1; q.push(m); } }
+  const art = new Uint8Array(N); for (let k = 0; k < N; k++) { const r = d[k * 4], g = d[k * 4 + 1], b = d[k * 4 + 2]; if ((!bg[k] && (r + g + b) / 3 >= 200) || Math.max(r, g, b) - Math.min(r, g, b) > 30) art[k] = 1; }
+  const near = new Uint8Array(N), rw = new Uint8Array(N);
+  for (let y = 0; y < h; y++) { let l = -1e9; for (let x = 0; x < w; x++) { if (art[y * w + x]) l = x; if (x - l <= P) rw[y * w + x] = 1; } l = 1e9; for (let x = w - 1; x >= 0; x--) { if (art[y * w + x]) l = x; if (l - x <= P) rw[y * w + x] = 1; } }
+  for (let x = 0; x < w; x++) { let l = -1e9; for (let y = 0; y < h; y++) { if (rw[y * w + x]) l = y; if (y - l <= P) near[y * w + x] = 1; } l = 1e9; for (let y = h - 1; y >= 0; y--) { if (rw[y * w + x]) l = y; if (l - y <= P) near[y * w + x] = 1; } }
+  const lab = new Int32Array(N).fill(-1), stack = new Int32Array(N); let n = 0, changed = 0;
+  for (let s = 0; s < N; s++) {
+    if (!grow[s] || lab[s] >= 0) continue;
+    let top = 0, cnt = 0, inkc = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; stack[top++] = s; lab[s] = n; const members = [];
+    while (top) { const k = stack[--top]; members.push(k); cnt++; inkc += ink[k]; const x = k % w, y = (k / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const q of [k - 1, k + 1, k - w, k + w]) { if (q < 0 || q >= N || lab[q] >= 0 || !grow[q]) continue; if ((q === k - 1 && x === 0) || (q === k + 1 && x === w - 1)) continue; lab[q] = n; stack[top++] = q; } }
+    const dens = inkc / ((x1 - x0 + 1) * (y1 - y0 + 1));
+    if (dens >= DENS && boxes) boxes.push([x0, y0, x1, y1, inkc]);
+    if (dens < DENS && Math.max(x1 - x0, y1 - y0) > 0.15 * w) {
+      const grey = (k) => { const r = d[k * 4], g = d[k * 4 + 1], b = d[k * 4 + 2]; return Math.max(r, g, b) - Math.min(r, g, b) < 24; };
+      const off = new Uint8Array(0), gone = new Set();
+      for (const k of members) if (ink[k] && !near[k] && grey(k)) gone.add(k);
+      // (a line's own pixels by the art: erased only where the line runs on through them, erased pixels both ways along it)
+      const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
+      for (let pass = 0; pass < 3; pass++) {
+        const add = [];
+        for (const k of members) {
+          if (!ink[k] || !near[k] || gone.has(k) || !grey(k)) continue;
+          const x = k % w, y = (k / w) | 0;
+          const hit = (dx, dy) => { for (let s = 1; s <= 2 * Pn; s++) { const xx = x + dx * s, yy = y + dy * s; if (xx < 0 || yy < 0 || xx >= w || yy >= h) return false; const m = yy * w + xx; if (gone.has(m)) return true; if (!ink[m]) return false; } return false; };
+          if (DIRS.some(([dx, dy]) => hit(dx, dy) && hit(-dx, -dy))) add.push(k);
+        }
+        if (!add.length) break;
+        for (const k of add) gone.add(k);
+      }
+      for (const k of gone) { d[k * 4] = fr; d[k * 4 + 1] = fg; d[k * 4 + 2] = fb; changed++; }
+    }
+    n++;
+  }
+  return changed;
+}
+export function eraseOutline(image, outlineOf, panels, band, shrink = 0) {
+  const w = image.width, h = image.height;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0);
+  const img = g.getImageData(0, 0, w, h), p = panels?.find((q) => q.outline?.length);
+  if (!p) return c;
+  const f = panelColour(outlineOf, p, 0.45, 0.8, true);
+  const R = Math.max(1, Math.round((2 * w) / 1600)), P = Math.max(2, Math.round((8 * w) / 1600));
+  const boxes = [], fr = parseInt(f.slice(1, 3), 16), fg = parseInt(f.slice(3, 5), 16), fb = parseInt(f.slice(5, 7), 16);
+  eraseLinesIn(img.data, w, h, fr, fg, fb, R, 0.08, P, 4, boxes);
+  g.putImageData(img, 0, 0);
+  // (`shrink`, FIXER9 2026-12-09: the front's artwork box (the biggest dense group in the front panel) drawn this much smaller
+  // about its own centre, proportions kept, so it sits clear of the body's edges; the shoulders and sleeves keep their place.)
+  if (shrink > 0 && shrink < 1) {
+    const sx = w / outlineOf.width, fx0 = p.x0 * sx, fx1 = p.x1 * sx;
+    const art = boxes.filter((b) => (b[0] + b[2]) / 2 > fx0 && (b[0] + b[2]) / 2 < fx1).sort((a, b) => b[4] - a[4])[0];
+    if (art) {
+      const [x0, y0, x1, y1] = art, bw = x1 - x0 + 1, bh = y1 - y0 + 1, copy = document.createElement('canvas'); copy.width = bw; copy.height = bh;
+      copy.getContext('2d').drawImage(c, x0, y0, bw, bh, 0, 0, bw, bh);
+      g.fillStyle = f; g.fillRect(x0, y0, bw, bh);
+      g.drawImage(copy, x0 + (bw * (1 - shrink)) / 2, y0 + (bh * (1 - shrink)) / 2, bw * shrink, bh * shrink);
+    }
+  }
+  return c;
+}
 export function panelColour(image, panel, top = 0, bottom = 1, common = false) {
+
   const w = 48, h = 48, c = document.createElement('canvas');
   c.width = w;
   c.height = h;

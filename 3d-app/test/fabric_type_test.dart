@@ -142,7 +142,9 @@ void main() {
 
     c.update(() => c.garment = 'Varsity jacket');
     await tester.pumpAndSettle();
-    expect(find.textContaining('keeps its own fabric'), findsOneWidget);
+    // The varsity's own Material choice (client 2026-11-23), not the fabrics.
+    expect(find.textContaining('Smooth polyester with a satin sheen'), findsOneWidget);
+    expect(find.text('Wool + leather'), findsOneWidget);
     expect(find.text('Mesh'), findsNothing);
     expect(tester.takeException(), isNull);
     await closeApp(tester, c);

@@ -235,7 +235,7 @@ AiQuickSport? sportInBrief(String text) {
   ];
   for (final (pattern, id) in words) {
     if (RegExp(pattern).hasMatch(t)) {
-      return aiQuickSports.firstWhere((s) => s.id == id);
+      return aiQuickSports.where((s) => s.id == id).firstOrNull;
     }
   }
   return null;

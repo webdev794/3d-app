@@ -624,8 +624,13 @@ class ApiClient {
     if (id is! int) {
       throw ApiException('The server did not keep the file. Please try again.');
     }
+    lastUploadReused = data?['reused'] == true;
     return id;
   }
+
+  /// The last [uploadAsset] answered a file of this kind the account already
+  /// keeps (the same content; user 9 Dec), not a new one.
+  bool lastUploadReused = false;
 
   /// The account's saved assets (newest first), without their files.
   Future<List<Map<String, dynamic>>> assets() async =>

@@ -113,6 +113,17 @@ class _StudioArtworkToolState extends State<StudioArtworkTool> {
       ],
     );
     if (file == null || !mounted) return;
+    await _putOn(file.name, () => file.readAsBytes(), picture: picture);
+  }
+
+  /// Puts a design picture or print layout on, from an upload or from a file
+  /// the account keeps ([kept], its asset id: not stored again).
+  Future<void> _putOn(
+    String name,
+    Future<Uint8List> Function() read, {
+    required bool picture,
+    int? kept,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     void say(String text) {
       messenger.hideCurrentSnackBar();
@@ -128,16 +139,109 @@ class _StudioArtworkToolState extends State<StudioArtworkTool> {
     }
 
     if (ModalRoute.of(context) is PopupRoute) Navigator.of(context).pop();
-    say('Reading ${file.name}…');
+    say('Reading ${cleanFileName(name)}…');
     try {
-      final bytes = await file.readAsBytes();
+      final bytes = await read();
       final message = picture
-          ? await c.importDesignPicture(file.name, bytes)
-          : await c.importPrintLayout(file.name, bytes);
+          ? await c.importDesignPicture(name, bytes, kept: kept)
+          : await c.importPrintLayout(name, bytes, kept: kept);
       if (message != null) say(message);
     } on Object catch (error) {
       say('$error');
     }
+  }
+
+  /// Choose from my assets (user 9 Dec): the account's kept files a design
+  /// picture or a print layout can be made from, newest first; the chosen
+  /// one goes on exactly like an upload.
+  Future<void> _chooseKept({bool picture = false}) async {
+    if (!c.signedIn) {
+      showToast(context, 'Sign in to choose from your saved assets.');
+      c.go(AppScreen.auth);
+      return;
+    }
+    const endings = {
+      'application/pdf': '.pdf',
+      'image/svg+xml': '.svg',
+      'image/png': '.png',
+      'image/jpeg': '.jpg',
+      'image/webp': '.webp',
+    };
+    final kinds = picture
+        ? const {'layout', 'design', 'artwork', 'reference'}
+        : const {'layout', 'design'};
+    List<Map<String, dynamic>> list;
+    try {
+      list = [
+        for (final a in await c.api.assets())
+          if (kinds.contains(a['type']) &&
+              endings[a['mime_type']] != null &&
+              (picture || a['mime_type'] != 'image/webp'))
+            a,
+      ];
+    } on Object catch (error) {
+      if (mounted) showToast(context, '$error');
+      return;
+    }
+    if (!mounted) return;
+    final chosen = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: Palette.surface,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheet).height * 0.6,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  picture
+                      ? 'Choose your design picture'
+                      : 'Choose your print layout',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (list.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'No saved files of this kind yet. Upload one: it is kept '
+                    'in Assets for next time.',
+                    style: TextStyle(color: Palette.muted),
+                  ),
+                ),
+              for (final a in list)
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text(
+                    cleanFileName('${a['name']}'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => Navigator.of(sheet).pop(a),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    final id = chosen['id'] as int;
+    final ending = endings[chosen['mime_type']]!;
+    var name = cleanFileName('${chosen['name']}');
+    final lower = name.toLowerCase();
+    if (!lower.endsWith(ending) &&
+        !(ending == '.jpg' && lower.endsWith('.jpeg'))) {
+      name += ending;
+    }
+    await _putOn(name, () async {
+      final url = await c.api.assetDataUrl(id);
+      return base64Decode(url.substring(url.indexOf(',') + 1));
+    }, picture: picture, kept: id);
   }
 
   void _add(Map<String, dynamic> layer) {
@@ -304,6 +408,14 @@ class _StudioArtworkToolState extends State<StudioArtworkTool> {
                 ? null
                 : () => _uploadLayout(picture: true),
           ),
+          const SizedBox(height: 6),
+          SecondaryButton(
+            label: 'CHOOSE FROM MY ASSETS',
+            icon: Icons.folder_open_outlined,
+            onPressed: c.checkLayout == null
+                ? null
+                : () => _chooseKept(picture: true),
+          ),
         ],
         const SectionLabel('Factory print layout'),
         const Text(
@@ -374,6 +486,12 @@ class _StudioArtworkToolState extends State<StudioArtworkTool> {
             label: 'UPLOAD PRINT LAYOUT',
             icon: Icons.upload_file,
             onPressed: c.checkLayout == null ? null : _uploadLayout,
+          ),
+          const SizedBox(height: 6),
+          SecondaryButton(
+            label: 'CHOOSE FROM MY ASSETS',
+            icon: Icons.folder_open_outlined,
+            onPressed: c.checkLayout == null ? null : _chooseKept,
           ),
         ],
         const SizedBox(height: 10),
