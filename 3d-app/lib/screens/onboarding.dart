@@ -108,13 +108,38 @@ class OnboardingScreen extends StatelessWidget {
   const OnboardingScreen(this.c, {super.key});
   final AppController c;
 
+  /// Where the cover picture starts (COVER, client 2 Dec: an athlete in a
+  /// 3DEEZI tee): just below the logo, so the logo never sits on the
+  /// athlete's head.
+  static const double _artTop = 52;
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      artImage(
-        asset: 'assets/images/art/onboarding.jpg',
-        alignment: const Alignment(0, -.4),
+      const ColoredBox(color: Palette.bg),
+      Positioned.fill(
+        top: _artTop,
+        child: artImage(
+          asset: 'assets/images/art/onboarding.jpg',
+          alignment: Alignment.topCenter,
+        ),
+      ),
+      // The picture's top edge fades into the background.
+      const Positioned(
+        left: 0,
+        right: 0,
+        top: _artTop,
+        height: 64,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Palette.bg, Color(0x0005090d)],
+            ),
+          ),
+        ),
       ),
       const DecoratedBox(
         decoration: BoxDecoration(
