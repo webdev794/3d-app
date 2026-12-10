@@ -120,9 +120,24 @@ class OnboardingScreen extends StatelessWidget {
       const ColoredBox(color: Palette.bg),
       Positioned.fill(
         top: _artTop,
-        child: artImage(
-          asset: 'assets/images/art/onboarding.jpg',
-          alignment: Alignment.topCenter,
+        // Its left and right edges fade into the background too, so on a
+        // tablet (the app in a narrow column) the stadium lights don't stop
+        // in a hard line.
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => const LinearGradient(
+            colors: [
+              Color(0x00ffffff),
+              Color(0xffffffff),
+              Color(0xffffffff),
+              Color(0x00ffffff),
+            ],
+            stops: [0, .07, .93, 1],
+          ).createShader(rect),
+          child: artImage(
+            asset: 'assets/images/art/onboarding.jpg',
+            alignment: Alignment.topCenter,
+          ),
         ),
       ),
       // The picture's top edge fades into the background.
