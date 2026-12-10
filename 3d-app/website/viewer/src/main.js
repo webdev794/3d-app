@@ -324,7 +324,10 @@ function addRelief(target, painter) {
   // (NECKFIX 2026-12-04, item 222: `segs` (open lines, e.g. the varsity pocket welts): every pixel within `hw` of a line, with square
   // ends at its first and last point, measured per pixel: one clean band with clean ends however coarse the triangles are.)
   const slab = pieced && painter.model?.slab ? painter.model.slab : null;
+  /* FIXER15-KN 10 Dec: the AF jersey's side panels (its `slab` with bodyOnly): the weave's map there from the panel's own place round the side (garment metres), not the print's place, which the model squeezes to about half its width there (horizontal streaks, QATEST af-1) */ const knSides = slab && slab.bodyOnly && slab.zmid != null && painter.frame?.span > 0 ? painter.frame.span : 0;
   /* FIXER12 9 Dec: the AF jersey's collar under a design picture: the picture on its lower front (a chest badge whole) */ const colPic = !!slab && painter.model?.keys?.[0] === 'collar'; if (colPic) target.userData.collarPic ??= { value: 0 };
+  /* FIXER17 10 Dec: the same jersey's side panel under a design picture: per height the colour of both its seams when they agree, else the picture's body colour (no band of the picture on it) */ const panSeam = colPic && painter.model?.panelSeams?.n > 1 ? painter.model.panelSeams : null; if (panSeam) target.userData.panelFill ??= { value: new THREE.Color(1, 1, 1) };
+  /* FIXER17b: the chest round its badge under a design picture from one smooth map (data picZone) */ const picZone = colPic && painter.model?.picZone?.nx > 1 && painter.model.picZone.L?.length === painter.model.picZone.nx * painter.model.picZone.ny * 2 ? painter.model.picZone : null;
   // (RUGBYJ 2026-12-04, item 224: a band round a closed line of its own (data `nring`: { key, ring, hw }: the AF jersey's
   // collar), per pixel within hw of that line, beside a `slab`.)
   const nring = pieced && painter.model?.nring ? painter.model.nring : null;
@@ -348,17 +351,20 @@ function addRelief(target, painter) {
   // showed the chest mark and patches): its inside faces plain in the inside's colour too, never the print seen from behind.)
   const backPlain = innerPlain && !!painter.model?.backPlain;
   if (innerPlain) target.userData.insidePlain ??= { value: new THREE.Color(0.5, 0.5, 0.5) };
+  /* FIXER15-IN 10 Dec: the same AF jersey: its inside cloth by the armholes, which the model's own inside marks miss, plain in the inside's colour too (any cloth but the collar and sleeves that faces in towards the body's middle): a yellow piece of a design picture showed there inside the neck (QATEST af-2) */ const ibIn = innerPlain && !!slab?.bodyOnly && slab.zmid != null;
   // (RUGBYJ 2026-12-02, item 168: a model printed from both halves across a straight cut (tripomesh.js uvHalf / halfSel, data
   // `halfCut`: the dress's strap tops): per pixel the back's place behind the cut (z < cut), the front's in front, one pixel
   // antialiased.)
   const halfCut = painter.halfCut && Number.isFinite(+painter.halfCut.cut) ? +painter.halfCut.cut : null;
-  target.customProgramCacheKey = () => (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (ownEdge ? '-ownedge' : '') + (altUv ? '-altuv' : '') + (inkSwap ? '-inkswap' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (nring ? `-nring${JSON.stringify(nring)}` : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '');
+  /* FIXER17c: the side seams' fold per pixel (u of the fold: front +x, front -x, back +x, back -x) */ const sideFold = !halfCut && Array.isArray(painter.sideFold) && painter.sideFold.length === 4 && painter.sideFold.every(Number.isFinite) ? painter.sideFold : null;
+  /* FIXER17d: tights' hip gap under the wordmark (uv box u0 v0 u1 v1, stretch, blank uv, span) */ const hipGap = !halfCut && !sideFold && Array.isArray(painter.hipGap) && painter.hipGap.length === 8 && painter.hipGap.every(Number.isFinite) ? painter.hipGap : null;
+  target.customProgramCacheKey = () => (knSides ? '-kn15' : '') + (ibIn ? '-ib15' : '') + (hipGap ? `-hg17-${hipGap.map((v) => (+v).toFixed(5)).join('_')}` : '') + (sideFold ? `-sf17-${sideFold.map((v) => v.toFixed(5)).join('_')}` : '') + (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (ownEdge ? '-ownedge' : '') + (altUv ? '-altuv' : '') + (inkSwap ? '-inkswap' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (nring ? `-nring${JSON.stringify(nring)}` : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '') + (panSeam ? '-ps17' : '') + (picZone ? '-pz17' : '');
   target.onBeforeCompile = (shader) => {
     if (innerPlain) {
       shader.uniforms.insidePlain = target.userData.insidePlain;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float inner;\nvarying float vInner;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvInner = inner;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner;\nuniform vec3 insidePlain;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\tif ( vInner > 0.5 ) totalEmissiveRadiance = vec3( 0.0 );');
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n\tif ( vInner > 0.5${ibIn ? ' || ibInside > 0.5' : ''} ) totalEmissiveRadiance = vec3( 0.0 );`);
     }
     if (keyed) {
       shader.uniforms.partTint = target.userData.partTint;
@@ -375,19 +381,28 @@ function addRelief(target, painter) {
       // (A lip seen from its other face is lit as if it faced the camera: its own normals may point either way.)
       if (lipKey) shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n\tbool pieceLip = abs( vPartKey - ${lipKey}.0 ) < 0.5;${insideCloth ? '' : '\n\tif ( ! gl_FrontFacing && ! pieceLip ) discard;'}`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n\tif ( pieceLip && dot( normal, vViewPosition ) < 0.0 ) normal = - normal;');
-      shader.uniforms.pieceMain = target.userData.pieceMain; if (inkSwap) shader.uniforms.pieceInk = target.userData.pieceInk; if (colPic) shader.uniforms.collarPic = target.userData.collarPic;
+      shader.uniforms.pieceMain = target.userData.pieceMain; if (inkSwap) shader.uniforms.pieceInk = target.userData.pieceInk; if (colPic) shader.uniforms.collarPic = target.userData.collarPic; if (panSeam) shader.uniforms.panelFill = target.userData.panelFill;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;${band2 ? '\nattribute float band2;\nvarying float vBand2;' : ''}${band3 ? '\nattribute vec2 band3;\nvarying vec2 vBand3;' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nattribute vec2 uvBody;\nvarying vec2 vUvBody;' : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvPiece = piece;${band2 ? '\n\tvBand2 = band2;' : ''}${band3 ? '\n\tvBand3 = band3;' : ''}${mcHide ? '\n\tvMcPos = position;' : ''}${slab ? '\n\tvSlabPos = position;' : ''}${nring ? '\n\tvNrPos = position;' : ''}${altUv ? '\n\t#ifdef USE_MAP\n\tvUvBody = ( mapTransform * vec3( uvBody, 1 ) ).xy;\n\t#endif' : ''}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${colPic ? '\nuniform float collarPic;' : ''}${inkSwap ? '\nuniform float pieceInk;' : ''}${band2 ? '\nvarying float vBand2;' : ''}${band3 ? '\nvarying vec2 vBand3;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${colPic ? '\nuniform float collarPic;' : ''}${picZone ? ['L', 'R'].map((k) => `\nconst vec2 pz${k}[ ${picZone.nx * picZone.ny} ] = vec2[ ${picZone.nx * picZone.ny} ]( ${Array.from({ length: picZone.nx * picZone.ny }, (_, i) => `vec2( ${(+picZone[k][i * 2]).toFixed(5)}, ${(+picZone[k][i * 2 + 1]).toFixed(5)} )`).join(', ')} );`).join('') : ''}${panSeam ? `\nuniform vec3 panelFill;\nconst vec4 psL[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.L.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );\nconst vec4 psR[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.R.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );` : ''}${inkSwap ? '\nuniform float pieceInk;' : ''}${band2 ? '\nvarying float vBand2;' : ''}${band3 ? '\nvarying vec2 vBand3;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 	int pieceA = int( vPiece.x + 0.5 ) - 1, pieceB = int( vPiece.y + 0.5 ) - 1;${altUv ? '\n\tif ( pieceA > 200 ) pieceA = -2;\n\tif ( pieceB > 200 ) pieceB = -2;\n\tbool pbA = pieceA >= 99 && pieceA < 149, pbB = pieceB >= 99 && pieceB < 149;\n\tif ( pieceA >= 99 && pieceA < 200 ) pieceA -= pieceA >= 149 ? 150 : 100;\n\tif ( pieceB >= 99 && pieceB < 200 ) pieceB -= pieceB >= 149 ? 150 : 100;' : ''}
 	float pieceSide = pieceA == pieceB ? 1.0 : clamp( 0.5 + vPiece.z / max( fwidth( vPiece.z ), 1e-4 ), 0.0, 1.0 );${altUv ? '\n#ifdef USE_MAP\n\tif ( ( pieceSide >= 0.5 ? ( pbA ? -1 : pieceA ) : ( pbB ? -1 : pieceB ) ) == -1 ) diffuseColor = vec4( diffuse, opacity ) * texture2D( map, vUvBody );\n#endif' : ''}${mcHide ? `
 	int mcKey = pieceSide >= 0.5 ? pieceA : pieceB;
 	if ( mcKey >= 0 && ( mcKey == ${mcHide.keys[0]} || mcKey == ${mcHide.keys[1]} ) ) discard;${mcV ? `
 	if ( vMcPos.z > ${mcV.zc.toFixed(4)} && vMcPos.y > ${mcV.apexY.toFixed(4)} && vMcPos.y < ${mcV.topY.toFixed(4)} && abs( vMcPos.x ) < ( vMcPos.y - ${mcV.apexY.toFixed(4)} ) * ${mcV.slope.toFixed(4)} ) discard;` : ''}` : ''}
-	vec4 pieceTA = pieceA >= 0 ? partTint[ min( pieceA, ${PART_TINTS - 1} ) ] : vec4( 0.0 ), pieceTB = pieceB >= 0 ? partTint[ min( pieceB, ${PART_TINTS - 1} ) ] : vec4( 0.0 );${colPic ? '\n\tif ( collarPic > 0.5 && vSlabPos.z > 0.0 && abs( vSlabPos.x ) > 0.05 && vSlabPos.y < 0.67 ) { if ( pieceA == 0 ) pieceTA = vec4( 0.0 ); if ( pieceB == 0 ) pieceTB = vec4( 0.0 ); }' : ''}
+${picZone ? `#ifdef USE_MAP
+	{ float pzA = abs( vSlabPos.x ), pzU = clamp( ( pzA - ${(+picZone.gx).toFixed(4)} ) / ${(+picZone.d).toFixed(4)}, 0.0, ${(picZone.nx - 1.001).toFixed(3)} ), pzV = clamp( ( vSlabPos.y - ${(+picZone.gy).toFixed(4)} ) / ${(+picZone.d).toFixed(4)}, 0.0, ${(picZone.ny - 1.001).toFixed(3)} );
+	int pzI = int( pzU ), pzJ = int( pzV ), pzK0 = pzJ * ${picZone.nx} + pzI; float pzFu = pzU - float( pzI ), pzFv = pzV - float( pzJ );
+	vec2 pzUv = vSlabPos.x > 0.0 ? mix( mix( pzL[ pzK0 ], pzL[ pzK0 + 1 ], pzFu ), mix( pzL[ pzK0 + ${picZone.nx} ], pzL[ pzK0 + ${picZone.nx} + 1 ], pzFu ), pzFv ) : mix( mix( pzR[ pzK0 ], pzR[ pzK0 + 1 ], pzFu ), mix( pzR[ pzK0 + ${picZone.nx} ], pzR[ pzK0 + ${picZone.nx} + 1 ], pzFu ), pzFv );
+	vec4 pzS = texture2D( map, pzUv );
+	int pzK = pieceSide >= 0.5 ? pieceA : pieceB;
+	float pzW = step( 0.5, collarPic ) * step( 0.0, vSlabPos.z ) * ( pzK <= 0 ? 1.0 : 0.0 ) * smoothstep( ${(+picZone.x0).toFixed(4)}, ${(+picZone.x0 + 0.01).toFixed(4)}, pzA ) * ( 1.0 - smoothstep( ${(+picZone.x1 - 0.01).toFixed(4)}, ${(+picZone.x1).toFixed(4)}, pzA ) ) * smoothstep( ${(+picZone.y0).toFixed(4)}, ${(+picZone.y0 + 0.01).toFixed(4)}, vSlabPos.y ) * ( 1.0 - smoothstep( ${(+picZone.y1 - 0.005).toFixed(4)}, ${(+picZone.y1).toFixed(4)}, vSlabPos.y ) );
+	diffuseColor = mix( diffuseColor, vec4( diffuse, opacity ) * pzS, pzW ); }
+#endif
+` : ''}	vec4 pieceTA = pieceA >= 0 ? partTint[ min( pieceA, ${PART_TINTS - 1} ) ] : vec4( 0.0 ), pieceTB = pieceB >= 0 ? partTint[ min( pieceB, ${PART_TINTS - 1} ) ] : vec4( 0.0 );${colPic ? '\n\tif ( collarPic > 0.5 && vSlabPos.z > 0.0 && abs( vSlabPos.x ) > 0.05 && vSlabPos.y < 0.67 ) { if ( pieceA == 0 ) pieceTA = vec4( 0.0 ); if ( pieceB == 0 ) pieceTB = vec4( 0.0 ); }' : ''}
 	float pieceFA = step( 0.5, pieceTA.w ), pieceFB = step( 0.5, pieceTB.w ), pieceF = mix( pieceFB, pieceFA, pieceSide );
 	vec3 pieceRep = ( pieceTA.rgb * pieceFA * pieceSide + pieceTB.rgb * pieceFB * ( 1.0 - pieceSide ) ) / max( pieceF, 1e-3 );
 	float pieceFull = mix( step( 1.5, pieceTB.w ), step( 1.5, pieceTA.w ), pieceSide );
@@ -416,7 +431,14 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
 	slabIn *= ( pieceSide >= 0.5 ? pieceA : pieceB ) < 0 ? 1.0 : 0.0;` : ''}
 	vec4 slabT = partTint[ ${slab.key} ];
 	float slabW = slabIn * step( 0.5, slabT.w ) * max( step( 1.5, slabT.w ), 1.0 - smoothstep( 0.05, 0.16, distance( diffuseColor.rgb, pieceMain ) ) );
-	diffuseColor.rgb = mix( diffuseColor.rgb, slabT.rgb, slabW );` : ''}${nring ? `
+	diffuseColor.rgb = mix( diffuseColor.rgb, slabT.rgb, slabW );${panSeam ? `
+#ifdef USE_MAP
+	{ float psY = clamp( ( vSlabPos.y - ${(+panSeam.y0).toFixed(4)} ) / ${(+panSeam.dy).toFixed(4)}, 0.0, ${(panSeam.n - 1.001).toFixed(3)} ); int psI = int( psY ); float psF = psY - float( psI );
+	vec4 psT = vSlabPos.x > 0.0 ? mix( psL[ psI ], psL[ psI + 1 ], psF ) : mix( psR[ psI ], psR[ psI + 1 ], psF );
+	vec3 psCF = diffuse * texture2D( map, psT.xy ).rgb, psCB = diffuse * texture2D( map, psT.zw ).rgb;
+	float psAg = 1.0 - smoothstep( 0.03, 0.10, distance( psCF, psCB ) );
+	diffuseColor.rgb = mix( diffuseColor.rgb, mix( panelFill, 0.5 * ( psCF + psCB ), psAg ), slabIn * step( 0.5, collarPic ) ); }
+#endif` : ''}` : ''}${nring ? `
 	const vec3 nrRing[ ${nring.ring.length} ] = vec3[ ${nring.ring.length} ]( ${nring.ring.map((q) => `vec3( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );
 	float nrD = 1e3;
 	for ( int ni = 0; ni < ${nring.ring.length}; ni ++ ) { vec3 na = nrRing[ ni ], nab = nrRing[ ( ni + 1 ) % ${nring.ring.length} ] - na; float nt = clamp( dot( vNrPos - na, nab ) / max( dot( nab, nab ), 1e-9 ), 0.0, 1.0 ); nrD = min( nrD, distance( vNrPos, na + nab * nt ) ); }
@@ -429,7 +451,7 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
 	totalEmissiveRadiance = mix( totalEmissiveRadiance, emissive * pieceRep, pieceW );
 #endif`);
     }
-    if (innerPlain) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `\tif ( ( vInner > 0.5${backPlain ? ' || ! gl_FrontFacing' : ''} )${pieced ? ' && pieceW < 0.5' : ''}${slab ? ' && slabW < 0.5' : ''} ) diffuseColor.rgb = insidePlain;\n#include <color_fragment>`);
+    if (innerPlain) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `\tif ( ( vInner > 0.5${backPlain ? ' || ! gl_FrontFacing' : ''}${ibIn ? ' || ibInside > 0.5' : ''} )${pieced ? ' && pieceW < 0.5' : ''}${slab ? ' && slabW < 0.5' : ''} ) diffuseColor.rgb = insidePlain;\n#include <color_fragment>`);
     if (insideCloth) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `if ( ! gl_FrontFacing ) outgoingLight = max( outgoingLight, diffuseColor.rgb * 0.45 );
 #include <opaque_fragment>`);
     if (skirtLight) shader.fragmentShader.replace('#include <opaque_fragment>', `${SKIRT_LIGHT}\n#include <opaque_fragment>`);
@@ -454,6 +476,32 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
         'mapN.xy *= normalScale;',
         `mapN.xy *= normalScale;\n\tvec3 relief = texture2D( reliefMap, vMapUv ).xyz * 2.0 - 1.0;\n\tmapN = normalize( vec3( mapN.xy + ${slopes}, mapN.z * relief.z ) );`,
       ));
+    /* FIXER15-IN: per pixel, from the model's own normal (object space) and place */
+    if (ibIn) {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIbN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvIbN = normal;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vIbN;')
+        .replace('#include <map_fragment>', `float ibInside = 0.0;
+	{ int ibA = int( vPiece.x + 0.5 ) - 1, ibB = int( vPiece.y + 0.5 ) - 1, ibK = ibA == ibB ? ibA : ( vPiece.z >= 0.0 ? ibA : ibB );
+	vec2 ibD = vSlabPos.xz - vec2( 0.0, ${(+slab.zmid).toFixed(4)} );
+	if ( ibK != 0 && ibK != 1 && ibK != 2 && dot( normalize( vIbN ).xz, - ibD / max( length( ibD ), 1e-4 ) ) > 0.35 ) ibInside = 1.0; }
+#include <map_fragment>`);
+    }
+    /* FIXER15-KN: the weave's u on the side panels from the place round the side (front to back), its v as everywhere */
+    if (knSides) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vKnU;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_NORMALMAP\n\tvKnU = ( normalMapTransform * vec3( 0.5 * ( position.x >= 0.0 ? position.z : - position.z ) / ${(+knSides).toFixed(5)}, 0.0, 1.0 ) ).x;\n#endif`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vKnU;')
+        .replace('#include <map_fragment>', `#ifdef USE_NORMALMAP
+	vec2 knUv = vNormalMapUv;
+	{ int knA = int( vPiece.x + 0.5 ) - 1, knB = int( vPiece.y + 0.5 ) - 1, knK = knA == knB ? knA : ( vPiece.z >= 0.0 ? knA : knB );
+	if ( ( knK < 0 || knK > 2 ) && abs( vSlabPos.z - ${(+slab.zmid).toFixed(4)} ) < ${(+slab.hw).toFixed(4)} && vSlabPos.y < ${(+slab.top).toFixed(4)} && abs( vSlabPos.x ) >= ${(+slab.minX).toFixed(4)} ) knUv.x = vKnU; }
+#define vNormalMapUv knUv
+#endif
+#include <map_fragment>`);
+    }
     // (The basketball shorts' hem stripes keep their colour's light on the side of the leg, as the user's 523: TRS.)
     if (bball) {
       const trims = bballTrimLight(painter.frame);
@@ -472,6 +520,45 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
         // render-quality.js adds after this) reads the same place; the nearer per pixel)
         .replace('#include <map_fragment>', `\tfloat halfB = vHalfSel > 0.5 && vHalfZ < ${cutF} ? 1.0 : 0.0;\n#ifdef USE_MAP\n\tvec2 hcMapUv = halfB > 0.5 ? vUvHalf : vMapUv;\n#define vMapUv hcMapUv\n#endif\n#ifdef USE_EMISSIVEMAP\n\tvec2 hcEmUv = halfB > 0.5 ? vUvHalfE : vEmissiveMapUv;\n#define vEmissiveMapUv hcEmUv\n#endif\n#include <map_fragment>`);
     }
+    /* FIXER17c */ if (sideFold) { const [f0, f1, f2, f3] = sideFold.map((v) => (+v).toFixed(6));
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+float sfFold( float u ) { if ( u < 0.5 ) { if ( u > ${f0} ) return ${f0} * 2.0 - u; if ( u < ${f1} ) return ${f1} * 2.0 - u; } else { if ( u < ${f2} ) return ${f2} * 2.0 - u; if ( u > ${f3} ) return ${f3} * 2.0 - u; } return u; }`)
+        .replace('#include <map_fragment>', `#ifdef USE_MAP
+	vec2 sfMapUv = vec2( sfFold( vMapUv.x ), vMapUv.y );
+#define vMapUv sfMapUv
+#endif
+#ifdef USE_EMISSIVEMAP
+	vec2 sfEmUv = vec2( sfFold( vEmissiveMapUv.x ), vEmissiveMapUv.y );
+#define vEmissiveMapUv sfEmUv
+#endif
+#include <map_fragment>`); }
+    /* FIXER17d */ if (hipGap) { const [u0, v0, u1, v1, sm, bu, bv, sp] = hipGap.map((v) => (+v).toFixed(6));
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+varying vec3 vHgPos;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+	vHgPos = position;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vHgPos;
+bool hgGap( vec2 uv ) { vec3 px = dFdx( vHgPos ), py = dFdy( vHgPos ); vec2 s2 = vec2( 2.0 * ${sp}, ${sp} ), ux = dFdx( uv ) * s2, uy = dFdy( uv ) * s2; float a = dot( px, px ), b = dot( px, py ), c = dot( py, py ), dt = a * c - b * b; if ( dt <= 0.0 ) return false; float m1 = ( c * ux.x * ux.x - 2.0 * b * ux.x * uy.x + a * uy.x * uy.x ) / dt, m2 = ( c * ux.y * ux.y - 2.0 * b * ux.y * uy.y + a * uy.y * uy.y ) / dt, m3 = ( c * ux.x * ux.y - b * ( ux.x * uy.y + uy.x * ux.y ) + a * uy.x * uy.y ) / dt, tr = m1 + m2; float s = sqrt( max( 0.5 * tr + sqrt( max( 0.25 * tr * tr - ( m1 * m2 - m3 * m3 ), 0.0 ) ), 0.0 ) ); return s > ${sm} && s < 25.0 && uv.x > ${u0} && uv.x < ${u1} && uv.y > ${v0} && uv.y < ${v1}; }`)
+        .replace('#include <map_fragment>', `#ifdef USE_MAP
+	vec2 hgMapUv = hgGap( vMapUv ) ? vec2( ${bu}, ${bv} ) : vMapUv;
+#define vMapUv hgMapUv${shader.fragmentShader.includes('varying vec2 vUvBody;') ? `
+	vec2 hgBodyUv = hgGap( vUvBody ) ? vec2( ${bu}, ${bv} ) : vUvBody;
+#define vUvBody hgBodyUv` : ''}
+#endif
+#include <map_fragment>
+#ifdef USE_MAP
+#undef vMapUv
+#endif`)
+        .replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
+	vec2 hgEmUv = hgGap( vEmissiveMapUv ) ? vec2( ${bu}, ${bv} ) : vEmissiveMapUv;
+#define vEmissiveMapUv hgEmUv
+#endif
+#include <emissivemap_fragment>
+#ifdef USE_EMISSIVEMAP
+#undef vEmissiveMapUv
+#endif`); }
   };
 }
 
@@ -710,6 +797,7 @@ function paintPlains(part, design) {
     if (!layout) { const w = pieceTintW(part.painter, design, k, '#' + c.getHexString()); if (w !== null) tint[k].w = w; }
   });
   /* FIXER12 */ if (part.material.userData.collarPic) part.material.userData.collarPic.value = layout && part.tripo?.data?.pictureSides ? 1 : 0;
+  /* FIXER17 */ if (part.material.userData.panelFill) part.material.userData.panelFill.value.set(layout ? part.painter?.layoutFill ?? design.main ?? '#ffffff' : '#ffffff');
   /* FIXER7-INK */ if (part.material.userData.pieceInk) { const hex = HEX6.test(design.patternColor ?? '') ? design.patternColor : design.secondary, ink = !layout && design.pattern && design.pattern !== 'None' && HEX6.test(hex ?? '') ? new THREE.Color(hex) : null, near = (t) => { const c = new THREE.Color(t.x, t.y, t.z).getHex(), i = ink.getHex(); return Math.hypot(((c >> 16) & 255) - ((i >> 16) & 255), ((c >> 8) & 255) - ((i >> 8) & 255), (c & 255) - (i & 255)) < 40; }; part.material.userData.pieceInk.value = ink && part.tripo.partKeys.some((key, k) => k < PART_TINTS && tint[k].w === 1 && near(tint[k])) ? 1 : 0; }
 }
 
@@ -1007,9 +1095,13 @@ function buildKit(kind) {
     const mcData = partKind === 'jersey' && mCollar && tripo?.data?.neckRing ? tripo.data : null;
     if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.drawn ? { drawn: tripo.data.drawn } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.ownEdge ? { ownEdge: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.nring ? { nring: tripo.data.nring } : {}), ...(tripo.data?.band2 && tripo.geometry?.getAttribute('band2') ? { band2: +tripo.data.band2.key } : {}), ...(tripo.data?.band3 && tripo.geometry?.getAttribute('band3') ? { band3: +tripo.data.band3.key } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.inkSwap ? { inkSwap: true } : {}), ...((tripo.data?.seamHalves || (tripo.data?.seamPrint && !tripo.data?.flatB)) && tripo.geometry?.getAttribute('uvBody') ? { seamHalves: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
     // (A model split into its pieces: its shape, for each part's own look inside its own pieces, PATTERNDND-5 piecepaint.js.)
+    /* FIXER17 */ if (painter.model && tripo?.partKeys && tripo?.panelSeams) painter.model.panelSeams = tripo.panelSeams;
+    /* FIXER17b */ if (painter.model && tripo?.partKeys && tripo?.picZone) painter.model.picZone = tripo.picZone;
     if (tripo?.pieces) painter.pieceGeometry = tripo.geometry;
     if (tripo?.geometry?.getAttribute('inner')) painter.innerPlain = true;
     if (tripo?.geometry?.getAttribute('uvHalf') && tripo.data?.halfCut) painter.halfCut = tripo.data.halfCut;
+    /* FIXER17c */ painter.sideFold = tripo?.sideFold ?? null;
+    /* FIXER17d */ painter.hipGap = tripo?.hipGap ?? null;
     if (mcData && painter.model?.keys) painter.model.collarHide = { keys: [painter.model.keys.indexOf('collar'), painter.model.keys.findIndex((k) => k.startsWith('part:collarBand'))], v: modelCollarV(mcData, mCollar) };
     // (The Rugby League shorts' model: its own waistband, printed from the waist down the made rib's width: texture.js.)
     if (tripo && partKind === 'shorts' && !tripo.partKeys) painter.modelBand = (garment.points?.CF?.[1] ?? 0.35) - garment.rimWidth;
@@ -1025,6 +1117,7 @@ function buildKit(kind) {
     // (RUGBYJ 2026-12-03, item 181: the netball bib model (Lacrosse pinnie, bibs): no default back name (texture.js): its back is open
     // there, so only cut bits of it showed on the back neck strip.)
     if (tripo && model === 'netball-bib') painter.bibModel = true;
+    /* FIXER17e */ painter.bibClear = tripo && model === 'netball-bib' && tripo.data?.bibClear?.r > 0 ? tripo.data.bibClear : null;
     const shape = hq?.geometry ?? tripo?.geometry ?? garment.geometry;
     // (The dress's painter then follows the model's own seams and trims: netballdress.js useDressShape.)
     if (partKind === 'netball-dress') useDressShape(tripo?.layout ?? null);
@@ -1687,6 +1780,7 @@ async function paintAll() {
       part.inside.color.set(layout && part.painter.layoutSwatch ? part.painter.layoutSwatch.inside ?? design.main : HEX6.test(design.zoneColors?.reverseSide ?? '') ? design.zoneColors.reverseSide : design.main).multiplyScalar(0.9);
       part.insideFront?.color.copy(part.inside.color);
     }
+    /* FIXER17e: the bib's inside (its own plain material) as every kit's inside, not white */ if (part.insideFront && part.painter.bibModel) part.insideFront.color.copy(part.inside.color);
     part.material.userData.insidePlain?.value.copy(part.inside.color);
     // (A model's printed piping: the trim colour (the painter's, texture.js model.colours[1]), else the Secondary; under a
     // design picture its band colour.)

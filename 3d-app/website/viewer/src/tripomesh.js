@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RECIPE_MODELS } from './recipemodels.js';
 import { areaMapTag } from './modelpainter-hook.js'; // MODEL-PAINTER
+import { MODEL_SLEEVES } from './layout-warp.js'; // FIXER15-RUSL
 
 /**
  * Ready-made garment models (Tripo, 2026-11-12): a garment's own 3D shape from a model file instead of the shape made
@@ -685,7 +686,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // (A triangle whose corners lie by different lines (pieces meeting, a line's end): its corners copied with the one line
   // given for it (data `pieceTri`: triangle (3 bytes), the two pieces, each corner's distance), so the pieces' colours
   // inside it meet on that line and never mix into a third colour. The triangles are in the data's order here.)
-  let brBody = null;
+  let brBody = null, ruSl = null;
   if (PC && M.data.pieceTri && !dropBand && index.length === M.idx.length) {
     let T = new Uint8Array(bytes(M.data.pieceTri));
     // (On a cut neck: each entry onto the triangles that came whole from that one.)
@@ -698,6 +699,38 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     // seamHalves back piece) printed from both: the sleeve's place as its uv, the body's as its uvBody; its pieces marked
     // +150 (sleeve side) / +100 (body side) so the shader picks per pixel by the seam line, not by the triangle's teeth.)
     const brK = SH ? new Set((M.data.partKeys ?? []).map((k, j) => (/^part:(left|right)Sleeve/.test(k) ? j + 1 : 0)).filter(Boolean)) : null, BR = []; brBody = BR;
+    // (FIXER15 2026-12-10, RU jersey under a design picture: the model's own flat folds over itself by the armholes (body and
+    // sleeve wedges interleaved), so a point of the body could lie on the picture's sleeve places and a point of the sleeve
+    // outside them: blue notches in the red at the top of the shoulders, bumps down the back armholes. Each point's place
+    // taken into its own piece's places: a sleeve's into the sleeve's (MODEL_SLEEVES: S-A-CT-CB-U, 4 mm in), the body's to
+    // the body's side of its armhole (B or S to U, U to F, 4 mm in). Its height kept; points already inside do not move.)
+    const ownSl = brK && brK.size ? MODEL_SLEEVES[name] ?? null : null;
+    if (ownSl) ruSl = ((m) => {
+      // (h: the half the point is printed from (a triangle across the halves has all its corners on one: copies, above))
+      const ptOf = (i) => [M.flat[SH[i] * 2], M.flat[SH[i] * 2 + 1]];
+      const sleeve = (i, h) => {
+        const [x, y] = ptOf(i), o = h ? ownSl.back : ownSl.front, P = (o.A ? ['S', 'A', 'CT', 'CB', 'U'] : ['S', 'CT', 'CB', 'U']).map((k) => o[k]), ax = Math.abs(x), sg = x < 0 ? -1 : 1;
+        let inside = false, dm = Infinity, q = null, nv = null, area = 0;
+        for (let k = 0; k < P.length; k++) { const a = P[(k + P.length - 1) % P.length], b = P[k]; area += a[0] * b[1] - b[0] * a[1]; }
+        for (let k = 0; k < P.length; k++) {
+          const a = P[(k + P.length - 1) % P.length], b = P[k];
+          if ((a[1] > y) !== (b[1] > y) && ax < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+          const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey) || 1, t = Math.min(1, Math.max(0, ((ax - a[0]) * ex + (y - a[1]) * ey) / (L * L))), cx = a[0] + ex * t, cy = a[1] + ey * t, d = Math.hypot(ax - cx, y - cy);
+          if (d < dm) { dm = d; q = [cx, cy]; nv = area > 0 ? [-ey / L, ex / L] : [ey / L, -ex / L]; }
+        }
+        return inside && dm >= m ? uvAt(x, y, h) : uvAt(sg * (q[0] + nv[0] * m), q[1] + nv[1] * m, h);
+      };
+      const body = (i, h) => {
+        const [x, y] = ptOf(i), o = h ? ownSl.back : ownSl.front, top = o.B ?? o.S, U2 = o.U, F = o.F;
+        const e = y >= top[1] ? top[0] : y >= U2[1] ? U2[0] + ((top[0] - U2[0]) * (y - U2[1])) / (top[1] - U2[1]) : y >= F[1] ? F[0] + ((U2[0] - F[0]) * (y - F[1])) / (U2[1] - F[1]) : Infinity;
+        return Math.abs(x) > e - m ? uvAt((x < 0 ? -1 : 1) * (e - m), y, h) : uvAt(x, y, h);
+      };
+      return { sleeve, body, isS: (k) => brK.has(k), isB: (k) => k === 0 || k === shK };
+    })(0.004);
+    // (FIXER16-SFB 2026-12-10, rash guard side seams under Stripes / Dots: data `seamFB` gives each point of a triangle across
+    // the model's own side seam line both panels' places (its own half's and the other panel's carried on past the halves'
+    // split), so the front of the line prints the front panel and the back the back panel, each straight up to the line.)
+    const sfb = alt && M.data.seamPrint && M.data.seamFB && M === decoded.get(name) ? ((q) => { const o = new Map(); for (let j = 0; j + 4 < q.length; j += 5) o.set(q[j], [q[j + 1], q[j + 2], q[j + 3], q[j + 4]]); return o; })(new Int16Array(bytes(M.data.seamFB))) : null;
     for (let e = 0; e + 7 < T.length; e += 8) {
       const t = T[e] | (T[e + 1] << 8) | (T[e + 2] << 16);
       if (t * 3 + 2 >= idx.length) continue;
@@ -708,7 +741,8 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
         const cs = [0, 1, 2].map((k) => { const v = idx[t * 3 + k]; return { u: [U[v * 2], U[v * 2 + 1]], sl: (T[e + 5 + k] >= 128) === (brS === 1) }; });
         const mean = (sl) => { const l = cs.filter((c) => c.sl === sl); return l.length ? [l.reduce((a, c) => a + c.u[0], 0) / l.length, l.reduce((a, c) => a + c.u[1], 0) / l.length] : null; };
         const ms = mean(true), mb = mean(false);
-        if (ms && mb) brU = cs.map((c) => (c.sl ? [c.u, mb] : [ms, c.u]));
+        if (ruSl) brU = [0, 1, 2].map((k) => { const v = idx[t * 3 + k], h = U[v * 2] >= 0.5 ? 1 : 0; return [ruSl.sleeve(v, h), ruSl.body(v, h)]; }); /* FIXER15-RUSL */
+        else if (ms && mb) brU = cs.map((c) => (c.sl ? [c.u, mb] : [ms, c.u]));
       }
       const seamTri = alt && ((sleeveK.has(T[e + 3]) && T[e + 4] === 0) || (sleeveK.has(T[e + 4]) && T[e + 3] === 0)), half0 = seamTri ? alt.sS[SRC[idx[t * 3]]] & 1 : 0;
       for (let k = 0; k < 3; k++) {
@@ -716,8 +750,9 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
         // (FIXER9 2026-12-09, data `seamPrint` (the rash guard's side seams): a triangle with the pieces 0 | 255 printed from both
         // halves: the back's place as its uv (the 255 side), the front's as its uvBody; the shader picks per pixel by the line.)
         const spTri = alt && M.data.seamPrint && T[e + 3] === 0 && T[e + 4] === 255;
-        P.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); if (brU) U.push(...brU[k][0]); else if (spTri) U.push(...uvBOf(SRC[v], 1)); else if (seamTri) U.push(...uvSOf(SRC[v], half0)); else U.push(U[v * 2], U[v * 2 + 1]); C.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
-        if (UB) { if (spTri) UB.push(...uvBOf(SRC[v], 0)); else UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
+        const sq = spTri && sfb ? sfb.get(SRC[v]) : null; /* FIXER16-SFB */
+        P.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); N.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); if (brU) U.push(...brU[k][0]); else if (spTri) U.push(...(sq ? uvAt(sq[2] * M.data.flatUnit, sq[3] * M.data.flatUnit, 1) : uvBOf(SRC[v], 1))); else if (seamTri) U.push(...uvSOf(SRC[v], half0)); else U.push(U[v * 2], U[v * 2 + 1]); C.push(C[v * 3], C[v * 3 + 1], C[v * 3 + 2]);
+        if (UB) { if (spTri) UB.push(...(sq ? uvAt(sq[0] * M.data.flatUnit, sq[1] * M.data.flatUnit, 0) : uvBOf(SRC[v], 0))); else UB.push(UB[v * 2], UB[v * 2 + 1]); SRC.push(SRC[v]); }
         if (SH) SH.push(SH[v]);
         if (K) K.push(K[v]);
         if (brU) { PC.push(T[e + 3] + (brS === 1 ? 150 : 100), T[e + 4] + (brS === 1 ? 100 : 150), (T[e + 5 + k] - 128) * 0.4); BR.push(c, brU[k][1][0], brU[k][1][1]); } else PC.push(T[e + 3], T[e + 4], (T[e + 5 + k] - 128) * 0.4);
@@ -737,6 +772,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
       const a = PC[i * 3], b = PC[i * 3 + 1];
       if (a === b || (a !== 0 && b !== 0) || (a !== shK && b !== shK)) continue;
       const fx = M.flat[SH[i] * 2], fy = M.flat[SH[i] * 2 + 1];
+      if (ruSl) { uvs.set(ruSl.body(i, 1), i * 2); shUv.set(ruSl.body(i, 0), i * 2); continue; } /* FIXER15-RUSL */
       uvs.set(uvAt(fx, fy, 1), i * 2); shUv.set(uvAt(fx, fy, 0), i * 2);
     }
   }
@@ -746,6 +782,39 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   if (UB && UB.length === uvs.length) geometry.setAttribute('uvBody', new THREE.Float32BufferAttribute(UB, 2));
   if (shUv && brBody) for (let j = 0; j + 2 < brBody.length; j += 3) shUv.set([brBody[j + 1], brBody[j + 2]], brBody[j] * 2);
+  // (FIXER15-RUSL: every other point by a sleeve's seam: its own piece's place; a point whose two pieces are a sleeve and the
+  // body both, marked as the bridges (+150 sleeve, +100 body), so the shader takes each side's own place per pixel.)
+  if (ruSl && shUv && PC && PC.length === SH.length * 3 && SH.length === uvs.length / 2) for (let i = 0; i < SH.length; i++) {
+    const a = PC[i * 3], b = PC[i * 3 + 1];
+    if (a >= 99 || b >= 99) continue;
+    // (FIXER15-RUSL2 10 Dec, QATEST -621: by the side seams some points of the front lay on the back's half of the print and
+    // some of the back on the front's: the picture's band ended there in blocks. Below the armholes each point of one piece is
+    // printed from its own piece's half (the front's place as the uvBody the shader takes for the front, the back's as the uv),
+    // so the front and back prints meet on the model's own side seam, per pixel.)
+    // (FIXER15-RUSL2, QATEST -621: and every point of the body alone is taken to the body's side of its armhole as the
+    // points by the seam are: at the top of the back armholes a few lay on the picture's sleeve places, a blue step in the red.)
+    if (ruSl.isB(a) && ruSl.isB(b)) { if (a === b) { const y = pos[i * 3 + 1], h = uvs[i * 2] >= 0.5 ? 1 : 0, w = y > 0.06 && y < 0.6 ? (a === shK ? 1 : 0) : h, uh = ruSl.body(i, h); if (w === h) { uvs.set(uh, i * 2); shUv.set(uh, i * 2); } else if (w) { const u = ruSl.body(i, 1); uvs.set(u, i * 2); shUv.set(u, i * 2); } else { uvs.set(uh, i * 2); shUv.set(ruSl.body(i, 0), i * 2); } } continue; }
+    const S = ruSl.isS(a) || ruSl.isS(b), B = ruSl.isB(a) || ruSl.isB(b), h = uvs[i * 2] >= 0.5 ? 1 : 0;
+    if (S && B && a !== b) { const sA = ruSl.isS(a); PC[i * 3] = a + (sA ? 150 : 100); PC[i * 3 + 1] = b + (sA ? 100 : 150); uvs.set(ruSl.sleeve(i, h), i * 2); shUv.set(ruSl.body(i, h), i * 2); continue; }
+    const own = PC[i * 3 + 2] >= 0 ? a : b;
+    if (ruSl.isS(own)) { const u = ruSl.sleeve(i, h); uvs.set(u, i * 2); shUv.set(u, i * 2); } else if (B && ruSl.isB(own)) { const u = ruSl.body(i, h); uvs.set(u, i * 2); shUv.set(u, i * 2); }
+  }
+  // (FIXER15-RUSL3 10 Dec, QATEST -621: at the top of the back armholes, where the shoulder seam meets them, the triangles by
+  // the sleeve's seam measured two different lines (sleeve-back, sleeve-front), so the sleeve's side ended on their edges: a
+  // blue step into the red. Each point by that seam now takes one distance for all its triangles, on the side of the piece the
+  // model gives that point (the nearest such line), so the colour edge runs on through them without a step.)
+  if (ruSl && PC && pieceData && PC.length === pos.length) {
+    const kOf = (p, i) => p[i * 3] + ',' + p[i * 3 + 1] + ',' + p[i * 3 + 2], dec = (v) => (v >= 149 ? v - 150 : v >= 99 ? v - 100 : v), ownAt = new Map(), best = new Map(), at = [];
+    for (let i = 0; i < n; i++) { const o = pieceData[i * 3 + 2] >= 128 ? pieceData[i * 3] : pieceData[i * 3 + 1]; ownAt.set(kOf(M.pos, i), ruSl.isS(o) ? 1 : ruSl.isB(o) ? -1 : 0); }
+    for (let i = 0; i < pos.length / 3; i++) {
+      const a = dec(PC[i * 3]), b = dec(PC[i * 3 + 1]);
+      if (!((ruSl.isS(a) && ruSl.isB(b)) || (ruSl.isB(a) && ruSl.isS(b)))) continue;
+      const k = kOf(pos, i), s = ruSl.isS(a) ? PC[i * 3 + 2] : -PC[i * 3 + 2], sg = ownAt.get(k) ?? 0, c = best.get(k);
+      at.push(i, k);
+      if ((!sg || Math.sign(s) === sg) && (c === undefined || Math.abs(s) < Math.abs(c))) best.set(k, s);
+    }
+    for (let j = 0; j < at.length; j += 2) { const i = at[j], sg = ownAt.get(at[j + 1]) ?? 0, v = best.get(at[j + 1]) ?? (sg || null); if (v !== null) PC[i * 3 + 2] = ruSl.isS(dec(PC[i * 3])) ? v : -v; }
+  }
   if (shUv && shUv.length === uvs.length) geometry.setAttribute('uvBody', new THREE.BufferAttribute(shUv, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geometry.setIndex(new THREE.BufferAttribute(index === M.idx ? M.idx.slice() : index, 1));
@@ -774,7 +843,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     collar.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from({ length: m * 3 }, (_, k) => (k % 3 === 2 ? 0 : collarKey)), 3));
     if (UB || shUv) collar.setAttribute('uvBody', new THREE.BufferAttribute(collar.getAttribute('uv').array.slice(), 2));
   }
-  return { geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill };
+  return { geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill, /* FIXER17b */ picZone: M.data.picZone?.L?.length ? ((z) => { const uvs = (g) => g.map((c, k) => (k & 1 ? (c - minY) / span : (0.5 * (c - minX)) / span)); return { ...z, L: uvs(z.L), R: uvs(z.R) }; })(M.data.picZone) : null, /* FIXER17d */ hipGap: Array.isArray(M.data.hipGap) && M.data.hipGap.length === 7 ? ((h) => [...uvAt(h[0], h[2], 0), ...uvAt(h[1], h[3], 0), h[4], ...uvAt(h[5], h[6], 0), span])(M.data.hipGap.map(Number)) : null, /* FIXER17c */ sideFold: Array.isArray(M.data.sideFold) && M.data.sideFold.length === 2 ? [uvAt(+M.data.sideFold[0], 0, 0)[0], uvAt(-M.data.sideFold[1], 0, 0)[0], uvAt(+M.data.sideFold[0], 0, 1)[0], uvAt(-M.data.sideFold[1], 0, 1)[0]] : null, /* FIXER17 */ panelSeams: M.data.panelSeams ? ((ps) => ({ y0: +ps.y0, dy: +ps.dy, n: +ps.n, L: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.L[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.L[i * 2 + 1], ps.y0 + ps.dy * i, 1)]), R: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.R[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.R[i * 2 + 1], ps.y0 + ps.dy * i, 1)]) }))(M.data.panelSeams) : null };
 }
 
 /**

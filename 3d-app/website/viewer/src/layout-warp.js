@@ -910,7 +910,12 @@ export function regionsFor(painter, panels, image = null, { drawing = false, own
         const i = out.findIndex((q) => q.back === b && q.sides && q.target);
         if (i < 0) continue;
         const body = out[i], cx = px(b)([[0, 0.5]])[0][0];
-        out.splice(i + 1, 0, { ...body, sides: body.sides.map((q) => q.map(([x, y]) => [cx + (x - cx) * own.artFit, y])) });
+        // (FIXER15-RUSL2 10 Dec, QATEST -621: the narrower body ended inside the side seams, so a band of the drawing (the
+        // yellow sash) stepped there onto the whole body's, a block. On a model with its own body measured: the narrower body's
+        // sides and hem stay out at the seams, only its neck and shoulders are narrower, its armholes going from that out to
+        // the underarm; so below the underarms a band runs on whole to the side seam and ends there.)
+        const n = body.sides.length, a0 = n - 6, fit = (q, j) => q.map(([x, y], m) => { const t = m / Math.max(1, q.length - 1), s = j === a0 ? own.artFit + (1 - own.artFit) * t : j === n - 2 ? 1 - (1 - own.artFit) * t : j >= n - 5 && j <= n - 3 ? 1 : own.artFit; return [cx + (x - cx) * s, y]; });
+        out.splice(i + 1, 0, { ...body, sides: own.body && (n === 8 || n === 9) ? body.sides.map(fit) : body.sides.map((q) => q.map(([x, y]) => [cx + (x - cx) * own.artFit, y])) });
       }
       return out;
     }

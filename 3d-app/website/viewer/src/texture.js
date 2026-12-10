@@ -577,6 +577,22 @@ export class KitPainter {
     return ownBody ?? this.zoneFill(design, 'main');
   }
 
+  /** FIXER17e: the netball bib's model: no pattern within bibClear.r of its armhole / side-opening bindings and its neck
+   *  binding's strap sides (main.js bibClear), so the pattern stops cleanly before the binding. */
+  clearByBindings(design, back) {
+    const c = this.bibClear, L = back ? c.B : c.F;
+    if (!Array.isArray(L) || L.length < 4) return;
+    const g = this.ctx;
+    g.save();
+    g.strokeStyle = this.baseFill(design);
+    g.lineWidth = 2 * c.r;
+    g.lineCap = 'round';
+    g.beginPath();
+    for (let k = 0; k + 3 < L.length; k += 4) { g.moveTo(L[k], L[k + 1]); g.lineTo(L[k + 2], L[k + 3]); }
+    g.stroke();
+    g.restore();
+  }
+
   /** The parts with their own look on one side, over the kit's colours and pattern (the outline's clip set). */
   paintParts(design, back, { skip = [] } = {}) {
     if (!design.parts) return;
@@ -2039,7 +2055,7 @@ export class KitPainter {
       const ink = zoneGradient(design, 'patternColor');
       // The picture's own print all over the body (printTile), else the chosen pattern.
       if (this._print) this.fullPrint(design, back);
-      else this.proceduralPattern(design, design.pattern, ink ? this.gradientStyle(ink) : ownPatternInk(design) ?? undefined);
+      else { this.proceduralPattern(design, design.pattern, ink ? this.gradientStyle(ink) : ownPatternInk(design) ?? undefined); /* FIXER17e */ if (this.bibClear && design.pattern && design.pattern !== 'None') this.clearByBindings(design, back); }
       const trim = this.zoneFill(design, 'secondary');
       // The socks: their hoops, top band, heel and toe (sockprint.js), then the areas' patterns and the seams.
       // The cap: its brim, side sweeps, piping and eyelets (capprint.js), then the areas' patterns and the stitching.

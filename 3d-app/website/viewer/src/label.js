@@ -188,7 +188,9 @@ export function mainColour(image, panel) {
  * printed collar band or anything else there; the print round it checked `PAD` wider; sampled every `STEP`; `LIFT` how far
  * outside the fabric it lies; `PX` its picture's pixels a metre.
  */
-const NECK_PRINT = { GAP: 0.007, DROP: 0.002, TRIES: 12, PAD: 0.003, STEP: 0.001, LIFT: 0.0007, PX: 11600 };
+// (FIXER15-NP 10 Dec, coordinator choice B: SIDE: a place is taken only with this much plain print on each side of the
+// mark too (beyond PAD), so it never sits squeezed inside a shape of the customer's picture (the RU picture's yellow U).)
+const NECK_PRINT = { GAP: 0.007, DROP: 0.002, TRIES: 12, PAD: 0.003, SIDE: 0.008, STEP: 0.001, LIFT: 0.0007, PX: 11600 };
 /**
  * Its two lockups, `W` x `H` (whole millimetres, even): a small printed label, the "3" over the 3DEEZI word 92 % as wide
  * (as the Rugby League crest's, texture.js crestWord); and where the room under the collar is shallower (a team name
@@ -207,9 +209,10 @@ const NECK_INKS = { white: '#f4f7fa', dark: '#15181d' };
  * the mesh (hidden until placed), or null with no back neck to put it under.
  */
 export function buildNeckPrint(shape, neck, rim) {
-  const { GAP, DROP, TRIES, PAD, STEP } = NECK_PRINT;
+  const { GAP, DROP, TRIES, PAD, SIDE, STEP } = NECK_PRINT;
   const W = Math.max(...NECK_LOCKUPS.map((l) => l.W)), H = Math.max(...NECK_LOCKUPS.map((l) => l.H));
-  const half = W / 2 + PAD, near = (x) => Math.abs(x) <= half;
+  // (the strip sampled SIDE wider each side (FIXER15-NP); the collar's lowest point still found over the mark's own width)
+  const half = W / 2 + PAD + SIDE, near = (x) => Math.abs(x) <= W / 2 + PAD;
   // The collar's lowest point on the back over the mark's width: the rib's (else the neck edge's).
   let top = Infinity;
   const rib = rim?.visible ? rim.geometry.getAttribute('position') : null;
@@ -267,7 +270,7 @@ export function buildNeckPrint(shape, neck, rim) {
  * one of the customer's own objects (a plain one too), which it never goes on either. Returns whether it shows.
  */
 export async function placeNeckPrint(mesh, print, taken = () => false) {
-  const { DROP, TRIES, PAD, STEP } = NECK_PRINT, n = mesh.userData.neckPrint, { hits, cols, half } = n;
+  const { DROP, TRIES, PAD, SIDE, STEP } = NECK_PRINT, n = mesh.userData.neckPrint, { hits, cols, half } = n;
   const shown = (on) => { mesh.visible = on; return on; };
   // The print's colour at every sample: one read of the pixels round them.
   const at = hits.map((h) => (h ? [h.u * print.width, (1 - h.v) * print.height] : null)), on = at.filter(Boolean);
@@ -283,7 +286,7 @@ export async function placeNeckPrint(mesh, print, taken = () => false) {
   });
   const pad = Math.round(PAD / STEP), drop = Math.round(DROP / STEP);
   for (const lockup of NECK_LOCKUPS) {
-    const tall = Math.round(lockup.H / STEP), c0 = Math.round((half - lockup.W / 2 - PAD) / STEP);
+    const tall = Math.round(lockup.H / STEP), c0 = Math.max(0, Math.round((half - lockup.W / 2 - PAD - SIDE) / STEP));
     for (let k = 0; k < TRIES; k++) {
       // The place and the print round it: all on the fabric, none of it the customer's own objects, and at most 2.5 %
       // of it far from its middle colour.

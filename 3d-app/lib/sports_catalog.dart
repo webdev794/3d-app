@@ -3524,7 +3524,6 @@ const sportCategories = <SportCategory>[
     hint:
         'lacrosse: a loose sleeveless pinnie with a big number, long lacrosse '
         'shorts',
-    hidden: true,
   ),
   SportCategory(
     'cycling',
