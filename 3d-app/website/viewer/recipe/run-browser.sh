@@ -7,28 +7,30 @@
 L1=${LOCK_DIRS%% *}/browser.lock; [ -z "$LOCK_DIRS" ] && L1=/d/systemp/claude/d--3d-app/f8ed271f-373f-48f2-8ab8-74454c4c0e9f/scratchpad/browser.lock
 L2=/d/systemp/claude/0fe865e4811eb60b/f8ed271f-373f-48f2-8ab8-74454c4c0e9f/scratchpad/browser.lock
 STAMP="${AGENT:-RECIPE} $(date '+%Y-%m-%d %H:%M:%S') $$"
+# (COORD 2026-12-11, user: a SECOND test-browser lane (browser2.lock) when memory allows: lane 1 needs >= 2 GB free RAM and
+#  commit, lane 2 >= 4 GB free commit and 3 GB free RAM, so two browsers never run the PC out of memory.)
+D1=${L1%/*}; D2=${L2%/*}; GOT=""
 while true; do
-  busy=0
-  for LOCK in $L1 $L2; do [ -f "$LOCK" ] && busy=1; done
-  if [ $busy = 1 ]; then echo "waiting: browser.lock held: $(cat $L1 $L2 2>/dev/null | head -1)" >&2; node -e "setTimeout(()=>{},15000)"; continue; fi
-  # (No test browser while the app build runs (flutter.lock, AGENT-RULES 9), and only with >= 2 GB free RAM and >= 2 GB
-  # free commit (FreeVirtualMemory): MODELQ6 2026-11-18, coordinator: a gate browser beside a flutter build nearly ran the
-  # PC out of memory.)
-  fl=0; for F in ${L1%/*}/flutter.lock ${L2%/*}/flutter.lock; do [ -f "$F" ] && fl=1; done
+  fl=0; for F in $D1/flutter.lock $D2/flutter.lock; do [ -f "$F" ] && fl=1; done
   if [ $fl = 1 ]; then echo "waiting: flutter.lock held (app build running)" >&2; node -e "setTimeout(()=>{},20000)"; continue; fi
   mem=$(powershell -NoProfile -Command "\$o = Get-CimInstance Win32_OperatingSystem; \"\$(\$o.FreePhysicalMemory) \$(\$o.FreeVirtualMemory)\"")
   free=$(echo "$mem" | awk '{print $1}' | tr -dc '0-9'); commit=$(echo "$mem" | awk '{print $2}' | tr -dc '0-9')
-  if [ "${free:-0}" -lt 2097152 ] || [ "${commit:-0}" -lt 2097152 ]; then echo "waiting: free RAM ${free} KB, free commit ${commit} KB" >&2; node -e "setTimeout(()=>{},20000)"; continue; fi
-  for LOCK in $L1 $L2; do echo "$STAMP" > "$LOCK"; done
-  node -e "setTimeout(()=>{},2000)"
-  ok=1; for LOCK in $L1 $L2; do [ "$(cat "$LOCK" 2>/dev/null)" = "$STAMP" ] || ok=0; done
-  [ $ok = 1 ] && break
-  # (RUGBYJ 2026-11-23, coordinator: another stamp won in one folder: take ours back out of the other folder before
-  #  waiting again, or the next round sees our own stamp there and waits on itself for ever.)
-  for LOCK in $L1 $L2; do [ "$(cat "$LOCK" 2>/dev/null)" = "$STAMP" ] && rm -f "$LOCK"; done
-  node -e "setTimeout(()=>{},$(( (RANDOM % 3000) + 1000 )))"
+  for NAME in browser.lock browser2.lock; do
+    if [ $NAME = browser.lock ]; then { [ "${free:-0}" -lt 2097152 ] || [ "${commit:-0}" -lt 2097152 ]; } && continue
+    else { [ "${free:-0}" -lt 3145728 ] || [ "${commit:-0}" -lt 4194304 ]; } && continue; fi
+    busy=0; for D in $D1 $D2; do [ -f "$D/$NAME" ] && busy=1; done
+    [ $busy = 1 ] && continue
+    for D in $D1 $D2; do echo "$STAMP" > "$D/$NAME"; done
+    node -e "setTimeout(()=>{},2000)"
+    ok=1; for D in $D1 $D2; do [ "$(cat "$D/$NAME" 2>/dev/null)" = "$STAMP" ] || ok=0; done
+    if [ $ok = 1 ]; then GOT=$NAME; break; fi
+    for D in $D1 $D2; do [ "$(cat "$D/$NAME" 2>/dev/null)" = "$STAMP" ] && rm -f "$D/$NAME"; done
+  done
+  [ -n "$GOT" ] && break
+  echo "waiting: browser lanes busy ($(cat $D1/browser.lock 2>/dev/null | head -1) | $(cat $D1/browser2.lock 2>/dev/null | head -1)); free RAM ${free} KB, commit ${commit} KB" >&2
+  node -e "setTimeout(()=>{},$(( (RANDOM % 5000) + 10000 )))"
 done
 "$@"; rc=$?
 # (Only our own lock is removed: another agent may hold it now.)
-for LOCK in $L1 $L2; do [ "$(cat "$LOCK" 2>/dev/null)" = "$STAMP" ] && rm -f "$LOCK"; done
+for D in $D1 $D2; do [ "$(cat "$D/$GOT" 2>/dev/null)" = "$STAMP" ] && rm -f "$D/$GOT"; done
 exit $rc

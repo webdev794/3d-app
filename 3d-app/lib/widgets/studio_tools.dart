@@ -9,7 +9,9 @@ import 'package:flutter/services.dart';
 import '../app_controller.dart';
 import '../design_document.dart';
 import '../own_patterns.dart';
+import '../garment_style.dart' show viewerGarmentOf;
 import '../gradient_presets.dart';
+import '../model_flags.dart';
 import '../project_sync.dart';
 import 'flow_ui.dart';
 import 'showroom.dart' show ColorWheel;
@@ -1552,14 +1554,31 @@ class TeamPresets {
   }
 
   /// A preset's picture: the bundled one, the saved still, or its colours.
-  Widget image(Map preset) {
+  /// With the kit [c], a 3DEEZI preset for every kit shows on the kit's own
+  /// 3D model (client 11 Dec: a basketball singlet on the Basketball kit, not
+  /// a T-shirt): presets/kits/<model>_<id>.webp (model_flags.dart
+  /// presetPictureKey), else on its plain garment, else the bundled picture.
+  Widget image(Map preset, [AppController? c]) {
     final id = '${preset['id']}';
     final thumb = preset['thumbnail'];
     if (bundledIds.contains(id)) {
-      return Image.asset(
+      Widget bundled() => Image.asset(
         'assets/images/presets/$id.webp',
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => swatch(preset),
+      );
+      if (c == null || !general(preset)) return bundled();
+      final garment = viewerGarmentOf(c.garment);
+      final model = presetPictureKey(garment, c.zoneColors);
+      Widget kit(String name, Widget Function() otherwise) => Image.asset(
+        'assets/images/presets/kits/${name}_$id.webp',
+        key: ValueKey('preset-picture-${name}_$id'),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => otherwise(),
+      );
+      return kit(
+        model,
+        () => model == garment ? bundled() : kit(garment, bundled),
       );
     }
     if (thumb is String && thumb.startsWith('data:')) {
@@ -1784,7 +1803,7 @@ class _StudioPresetsToolState extends State<StudioPresetsTool> {
 
   Widget _presetCard(Map preset, {bool mine = false}) {
     final card = _card(
-      image: _team.image(preset),
+      image: _team.image(preset, c),
       title: '${preset['name']}',
       subtitle: mine
           ? 'My preset'

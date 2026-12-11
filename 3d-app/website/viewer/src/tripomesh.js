@@ -48,6 +48,28 @@ const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer
 /** The model decoded (once): positions, normals, flat places (garment metres), side (bit 1: on the back half of the
  *  atlas; bit 2: a trim on the cloth, such as a bib tab), shade, triangles. */
 const decodedAll = new Map(), decoded = { has: (k) => decodedAll.has(k + areaMapTag()), get: (k) => decodedAll.get(k + areaMapTag()), set: (k, v) => decodedAll.set(k + areaMapTag(), v) }; // MODEL-PAINTER (was: new Map())
+// FIXER20-PW 11 Dec: the print's smooth places (data flatP: each point's place laid again smooth per half, the seams kept): per
+// half, each body triangle's place on the atlas now (`at`: x, y, 0 in parts of the half, y down, from flat) and the place its
+// print is taken from (`from`, from flatP), for main.js warpPrintHalf. Body = triangles of no part (triPart 0).
+function printWarpOf(M, uvAt) {
+  const fp = new Int16Array(bytes(M.data.flatP)), tp = M.data.triPart ? new Uint8Array(bytes(M.data.triPart)) : null, unit = M.data.flatUnit;
+  // (the model's own inside marks (data inner): printed plain, and they share the outside's places, so they are left out)
+  const inner = M.data.inner ? new Uint8Array(bytes(M.data.inner)) : null;
+  const out = [{ at: [], from: [] }, { at: [], from: [] }];
+  for (let t = 0; t < M.idx.length / 3; t++) {
+    if (tp && tp[t]) continue;
+    if (inner && (inner[M.idx[t * 3]] || inner[M.idx[t * 3 + 1]] || inner[M.idx[t * 3 + 2]])) continue;
+    const h = M.side[M.idx[t * 3]] & 1;
+    if ((M.side[M.idx[t * 3 + 1]] & 1) !== h || (M.side[M.idx[t * 3 + 2]] & 1) !== h) continue;
+    for (let k = 0; k < 3; k++) {
+      const i = M.idx[t * 3 + k], a = uvAt(M.flat[i * 2], M.flat[i * 2 + 1], h), b = uvAt(fp[i * 2] * unit, fp[i * 2 + 1] * unit, h);
+      out[h].at.push(a[0] * 2 - h, 1 - a[1], 0);
+      out[h].from.push(b[0] * 2 - h, 1 - b[1]);
+    }
+  }
+  return out.map((o) => ({ at: new Float32Array(o.at), from: new Float32Array(o.from) }));
+}
+
 function decode(name) {
   if (decoded.has(name)) return decoded.get(name);
   const D = window.TRIPO_MESHES[name], n = D.count;
@@ -843,7 +865,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     collar.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from({ length: m * 3 }, (_, k) => (k % 3 === 2 ? 0 : collarKey)), 3));
     if (UB || shUv) collar.setAttribute('uvBody', new THREE.BufferAttribute(collar.getAttribute('uv').array.slice(), 2));
   }
-  return { geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill, /* FIXER17b */ picZone: M.data.picZone?.L?.length ? ((z) => { const uvs = (g) => g.map((c, k) => (k & 1 ? (c - minY) / span : (0.5 * (c - minX)) / span)); return { ...z, L: uvs(z.L), R: uvs(z.R) }; })(M.data.picZone) : null, /* FIXER17d */ hipGap: Array.isArray(M.data.hipGap) && M.data.hipGap.length === 7 ? ((h) => [...uvAt(h[0], h[2], 0), ...uvAt(h[1], h[3], 0), h[4], ...uvAt(h[5], h[6], 0), span])(M.data.hipGap.map(Number)) : null, /* FIXER17c */ sideFold: Array.isArray(M.data.sideFold) && M.data.sideFold.length === 2 ? [uvAt(+M.data.sideFold[0], 0, 0)[0], uvAt(-M.data.sideFold[1], 0, 0)[0], uvAt(+M.data.sideFold[0], 0, 1)[0], uvAt(-M.data.sideFold[1], 0, 1)[0]] : null, /* FIXER17 */ panelSeams: M.data.panelSeams ? ((ps) => ({ y0: +ps.y0, dy: +ps.dy, n: +ps.n, L: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.L[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.L[i * 2 + 1], ps.y0 + ps.dy * i, 1)]), R: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.R[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.R[i * 2 + 1], ps.y0 + ps.dy * i, 1)]) }))(M.data.panelSeams) : null };
+  return { /* FIXER20-PW */ printWarp: M === decoded.get(name) && M.data.flatP ? printWarpOf(M, uvAt) : null, geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill, /* FIXER17b */ picZone: M.data.picZone?.L?.length ? ((z) => { const uvs = (g) => g.map((c, k) => (k & 1 ? (c - minY) / span : (0.5 * (c - minX)) / span)); return { ...z, L: uvs(z.L), R: uvs(z.R) }; })(M.data.picZone) : null, /* FIXER17d */ hipGap: Array.isArray(M.data.hipGap) && M.data.hipGap.length === 7 ? ((h) => [...uvAt(h[0], h[2], 0), ...uvAt(h[1], h[3], 0), h[4], ...uvAt(h[5], h[6], 0), span])(M.data.hipGap.map(Number)) : null, /* FIXER17c */ sideFold: Array.isArray(M.data.sideFold) && M.data.sideFold.length === 2 ? [uvAt(+M.data.sideFold[0], 0, 0)[0], uvAt(-M.data.sideFold[1], 0, 0)[0], uvAt(+M.data.sideFold[0], 0, 1)[0], uvAt(-M.data.sideFold[1], 0, 1)[0]] : null, /* FIXER17 */ panelSeams: M.data.panelSeams ? ((ps) => ({ y0: +ps.y0, dy: +ps.dy, n: +ps.n, L: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.L[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.L[i * 2 + 1], ps.y0 + ps.dy * i, 1)]), R: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.R[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.R[i * 2 + 1], ps.y0 + ps.dy * i, 1)]) }))(M.data.panelSeams) : null };
 }
 
 /**

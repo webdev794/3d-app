@@ -566,6 +566,26 @@ export default {
       log.push(`clear of the bindings (bibClear): ${out.F.length / 4} front, ${out.B.length / 4} back edges, ${CLEAR * 100} cm`);
       return out;
     })();
+    // (FIXER17h 11 Dec, QATEST -633: a few small pieces of cloth inside the side openings' bindings (band 0 islands touching
+    // only binding: the model's own texture read as cloth in a few spots) drew dark notches of the cloth's colour in the
+    // binding: they are binding (band 2). Points welded by position, so a point's copies stay together; bibClear as before.)
+    {
+      const key = (i) => `${Math.round(OP[i * 3] * 1e5)},${Math.round(OP[i * 3 + 1] * 1e5)},${Math.round(OP[i * 3 + 2] * 1e5)}`;
+      const ids = new Map(), W = new Int32Array(OBand.length);
+      for (let i = 0; i < OBand.length; i++) { const k = key(i); if (!ids.has(k)) ids.set(k, ids.size); W[i] = ids.get(k); }
+      const nw = ids.size, wb = new Int16Array(nw).fill(-1), adj = Array.from({ length: nw }, () => new Set());
+      for (let i = 0; i < OBand.length; i++) if (wb[W[i]] < 0) wb[W[i]] = OBand[i];
+      for (let t = 0; t < idx.length; t += 3) for (let k = 0; k < 3; k++) { const a = W[idx[t + k]], b = W[idx[t + ((k + 1) % 3)]]; if (a !== b) { adj[a].add(b); adj[b].add(a); } }
+      const seen = new Uint8Array(nw), toBinding = new Uint8Array(nw); let fixed = 0;
+      for (let s0 = 0; s0 < nw; s0++) {
+        if (seen[s0] || wb[s0] !== 0) continue;
+        const comp = [s0], nb = new Set(); seen[s0] = 1;
+        for (let c = 0; c < comp.length; c++) for (const u of adj[comp[c]]) { if (wb[u] === 0) { if (!seen[u]) { seen[u] = 1; comp.push(u); } } else nb.add(wb[u]); }
+        if (comp.length <= 100 && nb.size === 1 && nb.has(2)) { for (const v of comp) toBinding[v] = 1; fixed++; }
+      }
+      for (let i = 0; i < OBand.length; i++) if (toBinding[W[i]] && OBand[i] === 0) OBand[i] = 2;
+      log.push(`cloth islands inside the bindings made binding: ${fixed}`);
+    }
     const swatch = [[0.42, 0.7], [0.42, 0.6], [0.42, 0.5], [0.42, 0.4]];
     // (FIXER15 10 Dec: the viewer's own inside marks (data `inner`, tripomesh.js innerOf): the inside is its own plain group
     // (band 3) already; so no binding or cloth is marked (the facing rule marked the bindings' curled edges and turn-in at the
@@ -575,7 +595,7 @@ export default {
     return {
       data: {
         pos: Float32Array.from(OP), nor: Float32Array.from(ON), flat: Float64Array.from(OF), back: Uint8Array.from(OB), shade: Float64Array.from(OS), idx,
-        extra: { inside: [3], bibClear, scale: +scale.toFixed(6), tilt: 0, form: 'made', swatchSpread: 0.05, areas: [null, 'bibEdge', null, 'bibTies'], move: move.map((v) => +v.toFixed(6)), neck, swatch, band: Buffer.from(Uint8Array.from(OBand).buffer).toString('base64'), inner: Buffer.from(innerMark.buffer).toString('base64') },
+        extra: { inside: [3], bibClear, scale: +scale.toFixed(6), tilt: 0, form: 'made', swatchSpread: 0.05, areas: [null, 'bibEdge', null, 'bibTies'], narrowEdge: true, move: move.map((v) => +v.toFixed(6)), neck, swatch, band: Buffer.from(Uint8Array.from(OBand).buffer).toString('base64'), inner: Buffer.from(innerMark.buffer).toString('base64') },
       },
       report: log.join('\n'),
     };

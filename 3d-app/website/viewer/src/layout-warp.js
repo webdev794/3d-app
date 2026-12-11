@@ -1634,7 +1634,7 @@ export function drawingGrow(painter, swatches = []) {
  * 3D garment, sampling (and blurring) the print right at a seam, shows a dark line there, as where the two halves
  * of a sleeve meet on top of the arm.
  */
-function bleed(px, width, height, passes = 4) {
+/* FIXER19-VL: exported for varsitylayout.js */ export function bleed(px, width, height, passes = 4) {
   for (let i = 0; i < px.length; i += 4) {
     const a = px[i + 3];
     if (a > 0 && a < 255) for (let c = 0; c < 3; c++) px[i + c] = Math.min(255, Math.round((px[i + c] * 255) / a));

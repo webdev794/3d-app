@@ -10,6 +10,16 @@ import { fixedNeck, isModelCollar, modelCollarsFor } from './garmentStyle';
 export const MODEL_FLAGS = ['bballSinglet', 'bballBand', 'rlShorts', 'rlSocks', 'fbJersey', 'fbV', 'scJersey', 'netballBib', 'aflGuernsey', 'trainingShorts', 'womenRugbyShorts', 'trackPants', 'womenLeggings', 'fitnessBottoms', 'tsPants', 'poloShirt', 'trainingTee', 'fitnessTop', 'rashGuard', 'rugbyJersey', 'poloZip', 'rugbyVJersey', 'trainingSinglet', 'bballHoodie', 'fishingHoodie', 'womenRugbyJersey', 'tsJacket', 'tjModel', 'tpModel', 'baseballJersey', 'afJersey', 'hoodedTee', 'waterproofJacket', 'windbreakerJacket', 'womenFootballJersey', 'zipHoodie', 'sweatshirt', 'sleevelessHoodie', 'longsleevePolo', 'lsTee', 'womenTee', 'raglanLs', 'womenSinglet', 'cyclingJersey', 'mtbJersey', 'compressionPants', 'pufferVest', 'sportsBra', 'womenShorts', 'swimShorts', 'menTights', 'runningShorts', 'womenFootballShorts', 'afPants', 'raglanTee', 'raglanHoodie', 'varsityJacket', 'womenWindbreaker', 'capModel', 'beanieModel', 'bucketModel', 'tennisSkirt', 'fightShorts', 'pufferJacket', 'muaythaiShorts', 'helmetModel', 'footballShorts', 'varsityHoodie', 'poloPocket'] as const;
 
 type Colours = Record<string, string> | null | undefined;
+/**
+ * The name of a kit's 3D model in the PRESETS pictures (client 11 Dec: the preset pictures show the garment being designed,
+ * not a T-shirt): its viewer garment id and its model flags, sorted, joined by dots (a choice such as fbV left out), e.g.
+ * 'fullkit.bballBand.bballSinglet'; media presets/kits/<name>_<preset id>.webp. The apps make the same name
+ * (lib/model_flags.dart presetPictureKey).
+ */
+export function presetPictureKey(garment: string, zoneColors: Colours): string {
+    const flags = MODEL_FLAGS.filter(f => f !== 'fbV' && typeof zoneColors?.[f] === 'string').sort();
+    return [garment, ...flags].join('.');
+}
 /** `next` zoneColors (null: none) with the model flags of `was` it lacks put back; null when there is nothing. */
 export function keepModelFlags(was: Colours, next: Colours): Record<string, string> | null {
     const kept: Record<string, string> = {};

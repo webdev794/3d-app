@@ -899,7 +899,7 @@ class _AiGeneratingScreenState extends State<AiGeneratingScreen>
             accentColor: Color(second),
             pattern: pattern,
             fabric: 'Standard',
-            logoText: 'MANTIS',
+            logoText: '3DEEZI',
             renderPrompt: '',
             patternMotif: '',
           ),

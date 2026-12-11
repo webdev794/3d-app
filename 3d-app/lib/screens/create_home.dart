@@ -1673,7 +1673,8 @@ class _SportCarouselScreenState extends State<SportCarouselScreen> {
         name,
         backName: c.backName,
         number: c.number,
-        sampleName: c.logoText,
+        sampleName: AppController.sampleBackName,
+        teamName: c.logoText,
       );
       c
         ..sport = name
@@ -1695,7 +1696,8 @@ class _SportCarouselScreenState extends State<SportCarouselScreen> {
         sport,
         backName: c.backName,
         number: c.number,
-        sampleName: c.logoText,
+        sampleName: AppController.sampleBackName,
+        teamName: c.logoText,
       );
       c
         ..sport = sport

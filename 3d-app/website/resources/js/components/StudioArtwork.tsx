@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Check, Copy, FileUp, ImagePlus, Layers, LoaderCircl
 import { api, fetchFile, getToken, media, type Project } from '../api';
 import type { ArtworkLayer, Design } from '../types';
 import type { DesignLayout, KitViewerHandle } from './KitViewer';
-import { keepModelFlags } from '../modelFlags';
+import { keepModelFlags, presetPictureKey } from '../modelFlags';
 
 export type LibraryAsset = { id: number; name: string; type: string; src?: string; mime_type?: string; reused?: boolean };
 /** A name whose ending is doubled ("LEOPARDS NEW.pdf.pdf": a hidden ending typed again) keeps it once (user 9 Dec). */
@@ -285,6 +285,14 @@ export const designSignature = (d: Partial<Design>) => JSON.stringify(designKeys
 export const ownPatch = (d: Design): Partial<Design> => ({ gradient: null, gradients: null, layout: null, patternImage: null, layers: [], marks: {}, zoneColors: null, patternColorOwn: null, parts: null, fabric: null, neck: null, fit: null, ...d, zones: areas(d.zones) });
 
 /** "Preset designs": ready-made looks (All), the user's saved kits (My designs) and starred ones (Favourites); YOUR DESIGN first. */
+/** A preset's picture: the first of `srcs` that loads (the kit's own model, its plain garment, the usual picture). */
+function PresetThumb({ srcs }: { srcs: string[] }) {
+    const [at, setAt] = useState(0);
+    const key = srcs.join('|');
+    useEffect(() => setAt(0), [key]);
+    return <img className="preset-thumb" src={srcs[Math.min(at, srcs.length - 1)]} alt="" loading="lazy" onError={() => setAt(i => (i < srcs.length - 1 ? i + 1 : i))} />;
+}
+
 export function PresetPanel({ design, edit, onNotice, own, onOwn, beforePreset, user, snapshot, sport, sportName }: { /** The Studio's sport (catalogue id) and its name: a preset with a sport shows only there, in its own group first (PRESETRL 2026-11-19). */ sport?: string | null; sportName?: string; design: Design; edit: (patch: Partial<Design>) => void; onNotice: (text: string) => void; own?: OwnDesign | null; onOwn?: () => void; beforePreset?: () => Promise<void>; user?: { is_admin?: boolean; is_designer?: boolean } | null; snapshot?: () => Promise<string | null | undefined> }) {
     const [presets, setPresets] = useState<Preset[]>([]);
     // MY PRESETS (task 9.148): the signed-in user's private presets, shown first; null while loading or signed out.
@@ -360,8 +368,17 @@ export function PresetPanel({ design, edit, onNotice, own, onOwn, beforePreset, 
     const shownPresets = presets.filter(p => !p.sport && !ownGarment(p) && shows(p));
     const shownMyPresets = (myPresets ?? []).filter(shows);
     const thumbOf = (preset: Preset) => preset.thumbnail || (preset.team === false ? '' : media(`presets/${preset.id}.webp`));
+    // (A 3DEEZI preset for every kit on the kit's own 3D model, client 11 Dec: a basketball singlet on the Basketball kit,
+    // not a T-shirt; else on its plain garment, else its usual picture.)
+    const garment = design.garment ?? 'jersey', model = presetPictureKey(garment, design.zoneColors as Record<string, string> | null);
+    const thumbsOf = (preset: Preset): string[] => {
+        const own = thumbOf(preset);
+        const usual = !preset.thumbnail || preset.thumbnail.endsWith(`/presets/${preset.id}.webp`);
+        if (!usual || !own || preset.team === false || preset.sport || ownGarment(preset)) return own ? [own] : [];
+        return [...new Set([model, garment])].map(name => media(`presets/kits/${name}_${preset.id}.webp`)).concat(own);
+    };
     const presetCard = (preset: Preset) => <div key={preset.id} className={`preset-card ${matches(preset) ? 'selected' : ''}`}>
-        <button className="preset-apply" onClick={() => apply(preset.name, preset.design)} title={preset.description || `Apply ${preset.name}`} aria-pressed={matches(preset)}>{thumbOf(preset) ? <img className="preset-thumb" src={thumbOf(preset)} alt="" loading="lazy" /> : <span className="preset-thumb preset-thumb-empty" style={{ background: `linear-gradient(135deg,${preset.design.main},${preset.design.secondary})` }} />}<strong>{preset.name}</strong><small>{preset.mine ? 'My preset' : preset.design.layout ? 'Design picture' : preset.design.pattern}</small></button>
+        <button className="preset-apply" onClick={() => apply(preset.name, preset.design)} title={preset.description || `Apply ${preset.name}`} aria-pressed={matches(preset)}>{thumbOf(preset) ? <PresetThumb srcs={thumbsOf(preset)} /> : <span className="preset-thumb preset-thumb-empty" style={{ background: `linear-gradient(135deg,${preset.design.main},${preset.design.secondary})` }} />}<strong>{preset.name}</strong><small>{preset.mine ? 'My preset' : preset.design.layout ? 'Design picture' : preset.design.pattern}</small></button>
         <button className={`preset-star ${favourites.includes(preset.id) ? 'on' : ''}`} onClick={() => toggleFavourite(preset.id)} aria-label={favourites.includes(preset.id) ? `Remove ${preset.name} from favourites` : `Add ${preset.name} to favourites`}><Star size={14} /></button>
         {preset.mine && <span className="preset-own-actions"><button onClick={() => void renamePreset(preset)} aria-label={`Rename ${preset.name}`} title="Rename"><PenTool size={12} /></button><button onClick={() => void deletePreset(preset)} aria-label={`Delete ${preset.name}`} title="Delete"><Trash2 size={12} /></button></span>}
         {matches(preset) && <Check className="preset-check" size={15} />}

@@ -76,6 +76,19 @@ const modelFlags = [
   'poloPocket',
 ];
 
+/// The name of a kit's 3D model in the PRESETS pictures (client 11 Dec: the
+/// preset circles show the garment being designed, not a T-shirt): its
+/// viewer garment id and its model flags, sorted, joined by dots (a choice
+/// such as fbV left out), e.g. 'fullkit.bballBand.bballSinglet'. The
+/// website's presetPictureKey (modelFlags.ts) makes the same name.
+String presetPictureKey(String garmentId, Map<String, String> zoneColors) {
+  final flags = [
+    for (final f in modelFlags)
+      if (!_choiceOf.containsKey(f) && zoneColors[f] != null) f,
+  ]..sort();
+  return [garmentId, ...flags].join('.');
+}
+
 /// [next] zoneColors with the model flags of [was] it lacks put back.
 Map<String, String> keepModelFlags(
   Map<String, String> was,

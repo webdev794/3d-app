@@ -477,7 +477,12 @@ class AppController extends ChangeNotifier {
   Color secondaryColor = const Color(0xff00c2cc);
   Color accentColor = const Color(0xff36e3ee);
   String pattern = 'Chevron', fabric = 'Standard';
-  String logoText = 'MANTIS', backName = 'MANTIS', number = '23';
+  // The chest text starts as the 3DEEZI wordmark, as on the website (client
+  // 11 Dec: every design has the 3DEEZI logo); the back name a sample name.
+  String logoText = '3DEEZI', backName = sampleBackName, number = '23';
+
+  /// The sample back name a new kit starts with.
+  static const sampleBackName = 'MANTIS';
   Uint8List? patternTile, logoImage, sponsorImage;
 
   /// See [KitState.patternScale] and [KitState.patternBody].
@@ -2064,7 +2069,8 @@ class AppController extends ChangeNotifier {
     ownKit = ownThumb = null;
     _ownShot = null;
     _onPreset = false;
-    logoText = backName = 'MANTIS';
+    logoText = '3DEEZI';
+    backName = sampleBackName;
     number = '23';
     mainColor = const Color(0xff0b1016);
     _freshLook = _signature(kit);
@@ -2307,7 +2313,26 @@ class AppController extends ChangeNotifier {
       }
       if (logo != null) logoImage = logo;
       // The picture's own print all over the body (task 9.126).
-      if (print != null) patternTile = print;
+      if (print != null && reading.garment != 'Varsity jacket') patternTile = print;
+      // (FIXER19 11 Dec, client 1211 item 4b, as the website: a varsity jacket
+      // in the picture's own colours on its model's parts (body, sleeves, rib
+      // trims and their stripes, snaps), no all-over pattern, and no team name
+      // or number on the back that the picture does not have.)
+      if (reading.garment == 'Varsity jacket') {
+        String hex(Color c) =>
+            '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
+        pattern = 'None';
+        backName = reading.backName;
+        number = reading.number;
+        zoneColors = {
+          'body': hex(reading.mainColor),
+          'sleeves': hex(reading.mainColor),
+          'rib': hex(reading.mainColor),
+          'ribStripe': hex(reading.accentColor),
+          'pocketTrim': hex(reading.mainColor),
+          'snaps': hex(reading.accentColor),
+        };
+      }
     });
     _undo.clear();
     renderFront = concept.image;

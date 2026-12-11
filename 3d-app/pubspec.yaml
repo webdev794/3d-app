@@ -32,6 +32,8 @@ flutter:
     - assets/viewer/
     - assets/images/presets/
     - assets/images/presets/drawings/
+    # The 3DEEZI presets on each kit's own 3D model (client 11 Dec).
+    - assets/images/presets/kits/
     - assets/artboard/
     - assets/presets.json
   fonts:

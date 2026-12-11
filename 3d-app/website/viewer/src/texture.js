@@ -2056,6 +2056,7 @@ export class KitPainter {
       // The picture's own print all over the body (printTile), else the chosen pattern.
       if (this._print) this.fullPrint(design, back);
       else { this.proceduralPattern(design, design.pattern, ink ? this.gradientStyle(ink) : ownPatternInk(design) ?? undefined); /* FIXER17e */ if (this.bibClear && design.pattern && design.pattern !== 'None') this.clearByBindings(design, back); }
+      /* FIXER20-PW: the cloth's print laid again by the model's smooth places (main.js warpPrintHalf); a plain colour needs none */ if (this.warpPrint && (this._print || (design.pattern && design.pattern !== 'None') || body || ink)) this.warpPrint(back);
       const trim = this.zoneFill(design, 'secondary');
       // The socks: their hoops, top band, heel and toe (sockprint.js), then the areas' patterns and the seams.
       // The cap: its brim, side sweeps, piping and eyelets (capprint.js), then the areas' patterns and the stitching.

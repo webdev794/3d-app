@@ -106,7 +106,7 @@ class _PresetStripState extends State<PresetStrip> {
                         ],
                       ),
                       padding: const EdgeInsets.all(3),
-                      child: ClipOval(child: team.image(preset)),
+                      child: ClipOval(child: team.image(preset, c)),
                     ),
                   ),
                   // The glass bubble's shine.

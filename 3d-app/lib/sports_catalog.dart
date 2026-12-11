@@ -3669,20 +3669,24 @@ String sportForAi(String name) => sportNamed(name)?.forAi ?? name;
 /// The back name and number when a kit's sport changes from [from] to [to]
 /// (client 2026-10-26: "netball you don't have numbers or names"; the
 /// website's backForSport): a sport without player names / numbers drops
-/// the sample ones ([sampleName], the kit's wordmark, and [sampleNumber]),
-/// anything typed stays; leaving such a sport gives an empty back the
-/// samples again. Other sports keep theirs.
+/// the sample ones ([sampleName], or the kit's team text [teamName] that an
+/// AI design repeats on the back, and [sampleNumber]), anything typed stays;
+/// leaving such a sport gives an empty back the samples again. Other sports
+/// keep theirs.
 ({String backName, String number}) backForSport(
   String from,
   String to, {
   required String backName,
   required String number,
   required String sampleName,
+  String? teamName,
   String sampleNumber = '23',
 }) {
   final was = sportNamed(from), now = sportNamed(to);
   var name = backName, no = number;
-  if (now?.names == false && name == sampleName) name = '';
+  if (now?.names == false && (name == sampleName || name == teamName)) {
+    name = '';
+  }
   if (now?.numbers == false && no == sampleNumber) no = '';
   if (now != null && now.names && was?.names == false && name.isEmpty) {
     name = sampleName;

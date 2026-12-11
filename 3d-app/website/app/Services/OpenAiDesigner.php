@@ -1425,7 +1425,7 @@ class OpenAiDesigner
             'text' => ['format' => ['type' => 'json_schema', 'name' => 'design_for_3d', 'strict' => true, 'schema' => [
                 'type' => 'object',
                 'additionalProperties' => false,
-                'required' => ['seen', 'garment', 'exact', 'hood', 'mainColor', 'secondaryColor', 'accentColor', 'pattern', 'patternMotif', 'teamName', 'nameOnFront', 'backName', 'number', 'positionLetters', 'crest', 'printBox'],
+                'required' => ['seen', 'garment', 'exact', 'hood', 'mainColor', 'secondaryColor', 'accentColor', 'sleeveColor', 'pattern', 'patternMotif', 'teamName', 'nameOnFront', 'backName', 'number', 'positionLetters', 'crest', 'printBox'],
                 'properties' => [
                     'seen' => $string('The garment in the picture in 1-3 words, e.g. "netball dress", "soccer jersey".'),
                     'garment' => ['type' => 'string', 'enum' => array_keys(self::READ_GARMENTS), 'description' => 'The nearest of our 3D garments.'],
@@ -1434,6 +1434,7 @@ class OpenAiDesigner
                     'mainColor' => $string('Hex of the body\'s main colour as seen, e.g. #0B6E3A.'),
                     'secondaryColor' => $string('Hex of the second colour (panels, graphics, stripes) as seen.'),
                     'accentColor' => $string('Hex of the lettering and trims as seen; contrasts the main colour.'),
+                    'sleeveColor' => $string('Hex of the sleeves colour as seen (a varsity jacket leather sleeves); empty when the garment has no sleeves.'),
                     'pattern' => ['type' => 'string', 'enum' => self::PATTERNS, 'description' => 'The nearest of these patterns: Velocity (sweeping or flowing graphics, swirls, streaks), Chevron, Stripes (stripes or hoops), Solid (only a plain body with no graphics).'],
                     'patternMotif' => $string('The body\'s signature print as a black-and-white pattern description, max 20 words, no colours; empty when plain.'),
                     'teamName' => $string('The team or club name written on the garment (chest wordmark or back), exactly; empty if none. Never 3DEEZI.'),
@@ -1525,13 +1526,23 @@ class OpenAiDesigner
             }
         }
 
+        // (FIXER19 11 Dec, client 1211 item 4b: a varsity jacket goes on its model as the picture shows it: its body, sleeves, rib
+        // trims and their stripes in the picture's own colours (the model's zones), no all-over pattern, team name on the back or
+        // number that the picture does not have; its graphics (crest, back medallion) come from the picture itself.)
+        $varsity = $garment === 'varsity' ? [
+            'pattern' => 'None',
+            'backName' => $clean($s['backName'] ?? ''),
+            'number' => mb_substr(preg_replace('/\D/', '', (string) ($s['number'] ?? '')), 0, 3),
+            'zoneColors' => ['body' => $main, 'sleeves' => $hex($s['sleeveColor'] ?? '', $main), 'rib' => $main, 'ribStripe' => $hex($s['accentColor'] ?? '', '#FFFFFF'), 'pocketTrim' => $hex($s['sleeveColor'] ?? '', $main), 'snaps' => $hex($s['accentColor'] ?? '', '#FFFFFF')],
+        ] : [];
+
         return [
             'garment' => $garment,
-            'print' => $print,
+            'print' => $varsity ? null : $print,
             'seen' => mb_substr(trim((string) ($s['seen'] ?? '')), 0, 40),
             'exact' => (bool) ($s['exact'] ?? true),
             'hood' => (bool) ($s['hood'] ?? false),
-            'motif' => filled($s['patternMotif'] ?? null) ? mb_substr(trim((string) $s['patternMotif']), 0, 300) : null,
+            'motif' => ! $varsity && filled($s['patternMotif'] ?? null) ? mb_substr(trim((string) $s['patternMotif']), 0, 300) : null,
             'crest' => $crest,
             'design' => [
                 'garment' => $garment,
@@ -1548,6 +1559,7 @@ class OpenAiDesigner
                 ...($garment === 'trackjacket' ? ['trackStyle' => ($s['hood'] ?? false) ? 'hood' : 'collar'] : []),
                 ...($marks ? ['marks' => $marks] : []),
                 // Netball: the position letters large on the front too, below the crest (an editable text layer).
+                ...$varsity,
                 ...($m['positions'] ? ['layers' => [['id' => 'position-front', 'name' => 'Position letters', 'type' => 'text', 'part' => 'top', 'side' => 'front', 'x' => 0, 'y' => $garment === 'netball-dress' ? 0.5 : 0.36, 'rot' => 0, 'text' => $letters, 'size' => 0.17, 'color' => $hex($s['accentColor'] ?? '', '#FFFFFF')]]] : []),
             ],
         ];
