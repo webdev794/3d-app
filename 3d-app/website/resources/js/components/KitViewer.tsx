@@ -96,7 +96,7 @@ export function dressColour(design: { main?: string; secondary?: string; zoneCol
     return (key === 'body' ? design.main : design.secondary) ?? '#ffffff';
 }
 /** Bump when public/media/viewer/index.html is rebuilt, so browsers load the new 3D viewer. */
-export const VIEWER_VERSION = '2026-10-20-656';
+export const VIEWER_VERSION = '2026-10-20-659';
 
 /**
  * The browser's own private mode, in its own words and with its own shortcut (LIVEFIX L1 2026-11-12): what works at once
@@ -285,7 +285,7 @@ export interface KitViewerHandle {
      */
     checkLayout: (src: string, name: string, asset: number, options?: { drawing?: boolean; garment?: string; known?: boolean }) => Promise<LayoutCheck>;
 }
-export interface LayoutCheck { cancelled?: boolean; roles?: string[]; hemFold?: boolean; joinLines?: boolean; parts?: string[]; kind?: 'drawing'; panels?: { role: string; label: string }[] }
+export interface LayoutCheck { cancelled?: boolean; roles?: string[]; hemFold?: boolean; joinLines?: boolean; parts?: string[]; kind?: 'drawing'; panels?: { role: string; label: string }[]; /* FIXER21-FIT: the tile's own model takes the picture: keep its garment */ keep?: boolean }
 
 export interface KitViewerProps {
     design: Design;

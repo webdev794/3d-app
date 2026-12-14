@@ -457,6 +457,69 @@ function alongRun(run, f) {
   return len.map((l) => f(l / total));
 }
 
+// Bake both sides of the tights' cut into the existing atlas before drawing its marks.
+function tightsPatternWarp(geometry, model, frame) {
+  const idx = geometry.index.array;
+  const source = new Uint16Array(Uint8Array.from(atob(model.idx), c => c.charCodeAt(0)).buffer);
+  if (source.length !== idx.length) return null;
+  const smooth = new Int16Array(Uint8Array.from(atob(model.flatP), c => c.charCodeAt(0)).buffer);
+  const original = new Int16Array(Uint8Array.from(atob(model.flat), c => c.charCodeAt(0)).buffer);
+  const moved = new Uint8Array(model.count);
+  for (let v = 0; v < moved.length; v++) {
+    moved[v] = +(smooth[v * 2] !== original[v * 2] || smooth[v * 2 + 1] !== original[v * 2 + 1]);
+  }
+  const outer = atob(model.patternOuter);
+  const uv = geometry.getAttribute('uv');
+  const front = geometry.getAttribute('uvBody');
+  const piece = geometry.getAttribute('piece');
+  const { minX, maxX, minY, span } = frame;
+  const result = [{ at: [], from: [] }, { at: [], from: [] }];
+  const corner = (i, map, half, sign) => {
+    const v = idx[i], point = source[i] * 2;
+    const x = smooth[point] * model.flatUnit, y = smooth[point + 1] * model.flatUnit;
+    return [map.getX(v) * 2 - half, 1 - map.getY(v),
+      (half ? maxX - x : x - minX) / span, (y - minY) / span, sign * piece.getZ(v)];
+  };
+  const append = (corners, half) => {
+    const { at, from } = result[half];
+    for (let j = 1; j + 1 < corners.length; j++) {
+      for (const [x, y, u, v] of [corners[0], corners[j], corners[j + 1]]) {
+        at.push(x, y, 0);
+        from.push(u, v);
+      }
+    }
+  };
+  const clip = (tri) => {
+    const polygon = [];
+    for (let j = 0; j < 3; j++) {
+      const a = tri[j], b = tri[(j + 1) % 3];
+      if (a[4] >= 0) polygon.push(a);
+      if ((a[4] >= 0) !== (b[4] >= 0)) {
+        const t = a[4] / (a[4] - b[4]);
+        polygon.push(a.map((value, k) => value + t * (b[k] - value)));
+      }
+    }
+    return polygon;
+  };
+  // Prefer outside cloth where the folded edge projects onto the same print coordinates.
+  for (const outside of [false, true]) {
+    for (let i = 0; i < idx.length; i += 3) {
+      if (!moved[source[i]] && !moved[source[i + 1]] && !moved[source[i + 2]]) continue;
+      const t = i / 3;
+      if (!!(outer.charCodeAt(t >> 3) & (1 << (t & 7))) !== outside) continue;
+      const a = piece.getX(idx[i]), b = piece.getY(idx[i]);
+      if (front && a === 0 && b === 255) {
+        append(clip([corner(i, front, 0, 1), corner(i + 1, front, 0, 1), corner(i + 2, front, 0, 1)]), 0);
+        append(clip([corner(i, uv, 1, -1), corner(i + 1, uv, 1, -1), corner(i + 2, uv, 1, -1)]), 1);
+      } else {
+        const half = +(uv.getX(idx[i]) >= 0.5);
+        append([corner(i, uv, half, 1), corner(i + 1, uv, half, 1), corner(i + 2, uv, half, 1)], half);
+      }
+    }
+  }
+  return result.map(({ at, from }) => ({ at: Float32Array.from(at), from: Float32Array.from(from) }));
+}
+
 export class KitPainter {
   constructor(frame, outline, size = 2048, kind = 'jersey') {
     this.kind = kind;
@@ -774,7 +837,7 @@ export class KitPainter {
   markText(design, name, def, str, size, color, maxWidth, outline, family, squeeze = 1) {
     const own = design.marks?.[`${this.partName}_${name}`]?.color;
     const look = design.marks?.[`${this.partName}_${name}`]?.look;
-    const ink = /^#[0-9a-f]{6}$/i.test(own ?? '') ? own : color;
+    const ink0 = /^#[0-9a-f]{6}$/i.test(own ?? '') ? own : color; /* FIXER22-MZ */ const mz = this.model?.marksZone, ink = mz && (name === 'name' || name === 'number') && HEX.test(design.zoneColors?.[mz] ?? '') && (!own || /^#ffffff$/i.test(own)) ? design.zoneColors[mz] : ink0;
     // The default chest text 3DEEZI is the real brand wordmark (RL1); the user's own words, colour or look stay text.
     // (The socks' small word under the "3", sockWord, too: BR1 2026-11-02.)
     // (The soccer jersey's model, SCJERSEY: its back name line too, while it is the default 3DEEZI: painter.model.brandBack.)
@@ -1443,7 +1506,12 @@ export class KitPainter {
     // (The shorts' too: the same picture's flames down their sides.)
     if ((this.kind === 'jersey' || this.kind === 'shorts') && name === 'Blades' && this._jerseyBlades) return this.jerseyBlades(design, ink);
     // A garment wider than the patterns' metre (a hoodie's long sleeves) repeats them a metre to each side.
-    if (this.frame.maxX <= 0.5) return this.patternTile(design, name, ink);
+    if (this.frame.maxX <= 0.5) {
+      const patternTop = this.kind === 'trackpants' && HEX.test(design.zoneColors?.menTights ?? '')
+        ? Math.max(0.8, this.frame.maxY)
+        : 0.8;
+      return this.patternTile(design, name, ink, patternTop);
+    }
     const g = this.ctx;
     for (const dx of [-1, 0, 1]) {
       g.save();
@@ -1706,14 +1774,14 @@ export class KitPainter {
   }
 
   /** One metre of a pattern (x -0.5 to 0.5). */
-  patternTile(design, name, ink) {
+  patternTile(design, name, ink, patternTop = 0.8) {
     const g = this.ctx;
     g.strokeStyle = ink;
     g.fillStyle = ink;
     if (name === 'Hoops') {
       for (let y = 0.02; y < 0.8; y += 0.07) g.fillRect(-0.5, y, 1, 0.032);
     } else if (name === 'Dots') {
-      for (let y = 0.01; y < 0.8; y += 0.026) {
+      for (let y = 0.01; y < patternTop; y += 0.026) {
         for (let x = -0.5 + ((y * 100) % 2 ? 0.013 : 0); x < 0.5; x += 0.026) {
           g.beginPath();
           g.arc(x, y, 0.0055, 0, Math.PI * 2);
@@ -1756,7 +1824,7 @@ export class KitPainter {
       for (let x = -0.5; x <= 0.5; x += 0.028) {
         g.beginPath();
         g.moveTo(x, 0);
-        g.lineTo(x, 0.8);
+        g.lineTo(x, patternTop);
         g.stroke();
       }
     } else if (name === 'Chevron') {
@@ -2056,7 +2124,22 @@ export class KitPainter {
       // The picture's own print all over the body (printTile), else the chosen pattern.
       if (this._print) this.fullPrint(design, back);
       else { this.proceduralPattern(design, design.pattern, ink ? this.gradientStyle(ink) : ownPatternInk(design) ?? undefined); /* FIXER17e */ if (this.bibClear && design.pattern && design.pattern !== 'None') this.clearByBindings(design, back); }
-      /* FIXER20-PW: the cloth's print laid again by the model's smooth places (main.js warpPrintHalf); a plain colour needs none */ if (this.warpPrint && (this._print || (design.pattern && design.pattern !== 'None') || body || ink)) this.warpPrint(back);
+      const menTights = this.kind === 'trackpants' && HEX.test(design.zoneColors?.menTights ?? '');
+      const hasPattern = design.pattern && design.pattern !== 'None';
+      // Keep uploaded prints and the plain tights on their existing atlas. Draw marks after the cloth warp.
+      if (menTights) {
+        const model = window.TRIPO_MESHES?.['men-leggings'];
+        if (this.warpPrint && this.pieceGeometry && model?.patternOuter && !this._print
+          && (design.pattern === 'Stripes' || design.pattern === 'Dots')) {
+          this.tightsWarp ??= tightsPatternWarp(this.pieceGeometry, model, this.frame);
+          if (this.tightsWarp) {
+            this.printWarp = this.tightsWarp;
+            this.warpPrint(back);
+          }
+        }
+      } else if (this.warpPrint && (this._print || hasPattern || body || ink)) {
+        this.warpPrint(back);
+      }
       const trim = this.zoneFill(design, 'secondary');
       // The socks: their hoops, top band, heel and toe (sockprint.js), then the areas' patterns and the seams.
       // The cap: its brim, side sweeps, piping and eyelets (capprint.js), then the areas' patterns and the stitching.

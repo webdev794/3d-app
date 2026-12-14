@@ -77,7 +77,8 @@ export async function checkDrawing(viewer: KitViewerHandle, src: string, name: s
     const top = (result.parts?.[0] ?? 'singlet') as Design['garment'];
     // (FIXER21-FIT 14 Dec: a Shorts / pants tile keeps its own garment: the picture goes on its own model, the picture's front
     // on their front and its back on their back.)
-    return { garment: garment === 'shorts' ? 'shorts' : top, layout: { asset, name: name.slice(0, 160), roles: result.roles, kind: 'drawing', parts: [top] } };
+    // (and any tile whose own model takes uploads the one way (the viewer says `keep`): the picture goes on that model)
+    return { garment: garment === 'shorts' || result.keep ? (garment as Design['garment']) : top, layout: { asset, name: name.slice(0, 160), roles: result.roles, kind: 'drawing', parts: [top] } };
 }
 
 /**

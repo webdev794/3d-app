@@ -1034,7 +1034,8 @@ class AppController extends ChangeNotifier {
     edit(() {
       // (FIXER21-FIT 14 Dec: a Shorts / pants tile keeps its own garment: the
       // picture goes on its own model, its front on their front.)
-      if (garment != 'Shorts') garment = switch (top) {
+      // (and any tile whose own model takes uploads the one way: `keep`)
+      if (garment != 'Shorts' && result['keep'] != true) garment = switch (top) {
         'jersey' => 'Jersey',
         'tee' => 'Training Tee',
         'polo' => 'Polo',
