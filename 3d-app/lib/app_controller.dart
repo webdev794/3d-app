@@ -1031,11 +1031,13 @@ class AppController extends ChangeNotifier {
     final top = parts is List && parts.isNotEmpty
         ? '${parts.first}'
         : 'singlet';
+    // (read once outside the closure: result is nullable inside it, which iOS builds refuse)
+    final ownModel = result['keep'] == true;
     edit(() {
       // (FIXER21-FIT 14 Dec: a Shorts / pants tile keeps its own garment: the
       // picture goes on its own model, its front on their front.)
       // (and any tile whose own model takes uploads the one way: `keep`)
-      if (garment != 'Shorts' && result['keep'] != true) garment = switch (top) {
+      if (garment != 'Shorts' && !ownModel) garment = switch (top) {
         'jersey' => 'Jersey',
         'tee' => 'Training Tee',
         'polo' => 'Polo',
