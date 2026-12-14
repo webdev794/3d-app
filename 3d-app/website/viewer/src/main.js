@@ -44,6 +44,7 @@ import { buildSnaps, varsityRibMap, quiltMap, finishMap, varsityColour } from '.
 import { readLayout, findPanels, confirmPanels, hemFold, joinLines, drawPockets, ROLE_NAMES } from './layout.js';
 import { regionsFor, warpLayout, panelColour, panelSides, DRAWN, drawingSides, orderDrawing, lineColour, eraseOutline, drawnCut, drawnSleeves, sleevedShape, unprojectPhoto, drawingGrow, modelFlatOf } from './layout-warp.js';
 import { varsityLayout } from './varsitylayout.js'; /* FIXER19-VL */
+import { fitLayout, fitRestore, FIT_MODELS } from './fitlayout.js'; /* FIXER21-FIT */
 
 const params = new URLSearchParams(location.search);
 const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || params.has('mobile');
@@ -333,7 +334,7 @@ function addRelief(target, painter) {
   // collar), per pixel within hw of that line, beside a `slab`.)
   const nring = pieced && painter.model?.nring ? painter.model.nring : null;
   // (RUGBYJ 2026-12-04, item 216: a model's second line (tripomesh.js band2): its key's colour inside it, one pixel antialiased.)
-  const band2 = pieced && painter.model?.band2 ? painter.model.band2 : 0;
+  const band2 = pieced && painter.model?.band2 ? painter.model.band2 : 0; /* FIXER22-RG */ const band2L = band2 && painter.model?.band2L ? painter.model.band2L : 0;
   // (RUGBYJ 2026-12-04, item 221: its third, a pair of lines (tripomesh.js band3, the side stripe): drawn under the second.)
   const band3 = pieced && painter.model?.band3 ? painter.model.band3 : 0;
   // (FIXER5 2026-11-30 item 141: data `tintBlend`: a piece also takes its colour where the print is a blend of the Main and
@@ -359,7 +360,7 @@ function addRelief(target, painter) {
   const halfCut = painter.halfCut && Number.isFinite(+painter.halfCut.cut) ? +painter.halfCut.cut : null;
   /* FIXER17f: under a design picture the fold takes the other half's place (paintAll) */ if (Array.isArray(painter.sideFold)) target.userData.sfCross ??= { value: 0 };
   /* FIXER17c: the side seams' fold per pixel (u of the fold: front +x, front -x, back +x, back -x) */ const sideFold = !halfCut && Array.isArray(painter.sideFold) && painter.sideFold.length === 4 && painter.sideFold.every(Number.isFinite) ? painter.sideFold : null;
-  /* FIXER17d: tights' hip gap under the wordmark (uv box u0 v0 u1 v1, stretch, blank uv, span) */ const hipGap = !halfCut && !sideFold && Array.isArray(painter.hipGap) && painter.hipGap.length === 8 && painter.hipGap.every(Number.isFinite) ? painter.hipGap : null;
+  /* FIXER17d: tights' hip gap under the wordmark (uv box u0 v0 u1 v1, stretch, blank uv, span) */ const hipGap = !halfCut && !sideFold && Array.isArray(painter.hipGap) && painter.hipGap.length === 8 && painter.hipGap.every(Number.isFinite) ? painter.hipGap : null; if (hipGap) target.userData.hgOff ??= { value: 0 }; /* FIXER21-FIT */
   target.customProgramCacheKey = () => (knSides ? '-kn15' : '') + (ibIn ? '-ib15' : '') + (hipGap ? `-hg17-${hipGap.map((v) => (+v).toFixed(5)).join('_')}` : '') + (sideFold ? `-sf17-${sideFold.map((v) => v.toFixed(5)).join('_')}` : '') + (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (ownEdge ? '-ownedge' : '') + (altUv ? '-altuv' : '') + (inkSwap ? '-inkswap' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (nring ? `-nring${JSON.stringify(nring)}` : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '') + (panSeam ? '-ps17' : '') + (picZone ? '-pz17' : '');
   target.onBeforeCompile = (shader) => {
     if (innerPlain) {
@@ -385,10 +386,10 @@ function addRelief(target, painter) {
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n\tif ( pieceLip && dot( normal, vViewPosition ) < 0.0 ) normal = - normal;');
       shader.uniforms.pieceMain = target.userData.pieceMain; if (inkSwap) shader.uniforms.pieceInk = target.userData.pieceInk; if (colPic) shader.uniforms.collarPic = target.userData.collarPic; if (panSeam) shader.uniforms.panelFill = target.userData.panelFill;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;${band2 ? '\nattribute float band2;\nvarying float vBand2;' : ''}${band3 ? '\nattribute vec2 band3;\nvarying vec2 vBand3;' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nattribute vec2 uvBody;\nvarying vec2 vUvBody;' : ''}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvPiece = piece;${band2 ? '\n\tvBand2 = band2;' : ''}${band3 ? '\n\tvBand3 = band3;' : ''}${mcHide ? '\n\tvMcPos = position;' : ''}${slab ? '\n\tvSlabPos = position;' : ''}${nring ? '\n\tvNrPos = position;' : ''}${altUv ? '\n\t#ifdef USE_MAP\n\tvUvBody = ( mapTransform * vec3( uvBody, 1 ) ).xy;\n\t#endif' : ''}`);
+        .replace('#include <common>', `#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;${band2 ? '\nattribute float band2;\nvarying float vBand2;' + (band2L ? '\nvarying float vB2X;' : '') : ''}${band3 ? '\nattribute vec2 band3;\nvarying vec2 vBand3;' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nattribute vec2 uvBody;\nvarying vec2 vUvBody;' : ''}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvPiece = piece;${band2 ? '\n\tvBand2 = band2;' + (band2L ? '\n\tvB2X = position.x;' : '') : ''}${band3 ? '\n\tvBand3 = band3;' : ''}${mcHide ? '\n\tvMcPos = position;' : ''}${slab ? '\n\tvSlabPos = position;' : ''}${nring ? '\n\tvNrPos = position;' : ''}${altUv ? '\n\t#ifdef USE_MAP\n\tvUvBody = ( mapTransform * vec3( uvBody, 1 ) ).xy;\n\t#endif' : ''}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${colPic ? '\nuniform float collarPic;' : ''}${picZone ? ['L', 'R'].map((k) => `\nconst vec2 pz${k}[ ${picZone.nx * picZone.ny} ] = vec2[ ${picZone.nx * picZone.ny} ]( ${Array.from({ length: picZone.nx * picZone.ny }, (_, i) => `vec2( ${(+picZone[k][i * 2]).toFixed(5)}, ${(+picZone[k][i * 2 + 1]).toFixed(5)} )`).join(', ')} );`).join('') : ''}${panSeam ? `\nuniform vec3 panelFill;\nconst vec4 psL[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.L.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );\nconst vec4 psR[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.R.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );` : ''}${inkSwap ? '\nuniform float pieceInk;' : ''}${band2 ? '\nvarying float vBand2;' : ''}${band3 ? '\nvarying vec2 vBand3;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${colPic ? '\nuniform float collarPic;' : ''}${picZone ? ['L', 'R'].map((k) => `\nconst vec2 pz${k}[ ${picZone.nx * picZone.ny} ] = vec2[ ${picZone.nx * picZone.ny} ]( ${Array.from({ length: picZone.nx * picZone.ny }, (_, i) => `vec2( ${(+picZone[k][i * 2]).toFixed(5)}, ${(+picZone[k][i * 2 + 1]).toFixed(5)} )`).join(', ')} );`).join('') : ''}${panSeam ? `\nuniform vec3 panelFill;\nconst vec4 psL[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.L.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );\nconst vec4 psR[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.R.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );` : ''}${inkSwap ? '\nuniform float pieceInk;' : ''}${band2 ? '\nvarying float vBand2;' + (band2L ? '\nvarying float vB2X;' : '') : ''}${band3 ? '\nvarying vec2 vBand3;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 	int pieceA = int( vPiece.x + 0.5 ) - 1, pieceB = int( vPiece.y + 0.5 ) - 1;${altUv ? '\n\tif ( pieceA > 200 ) pieceA = -2;\n\tif ( pieceB > 200 ) pieceB = -2;\n\tbool pbA = pieceA >= 99 && pieceA < 149, pbB = pieceB >= 99 && pieceB < 149;\n\tif ( pieceA >= 99 && pieceA < 200 ) pieceA -= pieceA >= 149 ? 150 : 100;\n\tif ( pieceB >= 99 && pieceB < 200 ) pieceB -= pieceB >= 149 ? 150 : 100;' : ''}
 	float pieceSide = pieceA == pieceB ? 1.0 : clamp( 0.5 + vPiece.z / max( fwidth( vPiece.z ), 1e-4 ), 0.0, 1.0 );${altUv ? '\n#ifdef USE_MAP\n\tif ( ( pieceSide >= 0.5 ? ( pbA ? -1 : pieceA ) : ( pbB ? -1 : pieceB ) ) == -1 ) diffuseColor = vec4( diffuse, opacity ) * texture2D( map, vUvBody );\n#endif' : ''}${mcHide ? `
@@ -416,7 +417,7 @@ ${ownEdge ? ' { float oeM = 1.0 - smoothstep( 0.05, 0.16, distance( diffuseColor
 	float b3W = b3A.x * b3A.y * step( 0.5, b3T.w );
 	diffuseColor.rgb = mix( diffuseColor.rgb, b3T.rgb, b3W );
 	pieceW = max( pieceW, b3W );` : ''}${band2 ? `
-	vec4 b2T = partTint[ ${band2 - 1} ];
+	vec4 b2T = ${band2L ? `vB2X >= 0.0 ? partTint[ ${band2L - 1} ] : ` : ''}partTint[ ${band2 - 1} ];
 	float b2W = clamp( 0.5 + vBand2 / max( fwidth( vBand2 ), 1e-4 ), 0.0, 1.0 ) * step( 0.5, b2T.w );
 	diffuseColor.rgb = mix( diffuseColor.rgb, b2T.rgb, b2W );
 	pieceW = max( pieceW, b2W );` : ''}${slab ? `
@@ -527,7 +528,7 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform float sfCross;
-float sfFold( float u ) { if ( sfCross > 0.5 ) { if ( u < 0.5 ) { if ( u > ${f0} ) return ${f2} + ( u - ${f0} ); if ( u < ${f1} ) return ${f3} + ( u - ${f1} ); } else { if ( u < ${f2} ) return ${f0} + ( u - ${f2} ); if ( u > ${f3} ) return ${f1} + ( u - ${f3} ); } return u; } if ( u < 0.5 ) { if ( u > ${f0} ) return ${f0} * 2.0 - u; if ( u < ${f1} ) return ${f1} * 2.0 - u; } else { if ( u < ${f2} ) return ${f2} * 2.0 - u; if ( u > ${f3} ) return ${f3} * 2.0 - u; } return u; }`)
+float sfFold( float u ) { if ( sfCross > 1.5 ) return u; if ( sfCross > 0.5 ) { if ( u < 0.5 ) { if ( u > ${f0} ) return ${f2} + ( u - ${f0} ); if ( u < ${f1} ) return ${f3} + ( u - ${f1} ); } else { if ( u < ${f2} ) return ${f0} + ( u - ${f2} ); if ( u > ${f3} ) return ${f1} + ( u - ${f3} ); } return u; } if ( u < 0.5 ) { if ( u > ${f0} ) return ${f0} * 2.0 - u; if ( u < ${f1} ) return ${f1} * 2.0 - u; } else { if ( u < ${f2} ) return ${f2} * 2.0 - u; if ( u > ${f3} ) return ${f3} * 2.0 - u; } return u; }`)
         .replace('#include <map_fragment>', `#ifdef USE_MAP
 	vec2 sfMapUv = vec2( sfFold( vMapUv.x ), vMapUv.y ), sfDX = dFdx( vMapUv ), sfDY = dFdy( vMapUv ); /* FIXER20-SG */
 #define vMapUv sfMapUv
@@ -553,10 +554,12 @@ float sfFold( float u ) { if ( sfCross > 0.5 ) { if ( u < 0.5 ) { if ( u > ${f0}
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vHgPos;`).replace('#include <begin_vertex>', `#include <begin_vertex>
 	vHgPos = position;`);
+      shader.uniforms.hgOff = target.userData.hgOff; /* FIXER21-FIT */
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vHgPos;
-bool hgGap( vec2 uv ) { vec3 px = dFdx( vHgPos ), py = dFdy( vHgPos ); vec2 s2 = vec2( 2.0 * ${sp}, ${sp} ), ux = dFdx( uv ) * s2, uy = dFdy( uv ) * s2; float a = dot( px, px ), b = dot( px, py ), c = dot( py, py ), dt = a * c - b * b; if ( dt <= 0.0 ) return false; float m1 = ( c * ux.x * ux.x - 2.0 * b * ux.x * uy.x + a * uy.x * uy.x ) / dt, m2 = ( c * ux.y * ux.y - 2.0 * b * ux.y * uy.y + a * uy.y * uy.y ) / dt, m3 = ( c * ux.x * ux.y - b * ( ux.x * uy.y + uy.x * ux.y ) + a * uy.x * uy.y ) / dt, tr = m1 + m2; float s = sqrt( max( 0.5 * tr + sqrt( max( 0.25 * tr * tr - ( m1 * m2 - m3 * m3 ), 0.0 ) ), 0.0 ) ); return s > ${sm} && s < 25.0 && uv.x > ${u0} && uv.x < ${u1} && uv.y > ${v0} && uv.y < ${v1}; }`)
+uniform float hgOff;
+bool hgGap( vec2 uv ) { if ( hgOff > 0.5 ) return false; vec3 px = dFdx( vHgPos ), py = dFdy( vHgPos ); vec2 s2 = vec2( 2.0 * ${sp}, ${sp} ), ux = dFdx( uv ) * s2, uy = dFdy( uv ) * s2; float a = dot( px, px ), b = dot( px, py ), c = dot( py, py ), dt = a * c - b * b; if ( dt <= 0.0 ) return false; float m1 = ( c * ux.x * ux.x - 2.0 * b * ux.x * uy.x + a * uy.x * uy.x ) / dt, m2 = ( c * ux.y * ux.y - 2.0 * b * ux.y * uy.y + a * uy.y * uy.y ) / dt, m3 = ( c * ux.x * ux.y - b * ( ux.x * uy.y + uy.x * ux.y ) + a * uy.x * uy.y ) / dt, tr = m1 + m2; float s = sqrt( max( 0.5 * tr + sqrt( max( 0.25 * tr * tr - ( m1 * m2 - m3 * m3 ), 0.0 ) ), 0.0 ) ); return s > ${sm} && s < 25.0 && uv.x > ${u0} && uv.x < ${u1} && uv.y > ${v0} && uv.y < ${v1}; }`)
         .replace('#include <map_fragment>', `#ifdef USE_MAP
 	vec2 hgMapUv = hgGap( vMapUv ) ? vec2( ${bu}, ${bv} ) : vMapUv;
 #define vMapUv hgMapUv${shader.fragmentShader.includes('varying vec2 vUvBody;') ? `
@@ -686,8 +689,13 @@ const tileGarment = () => {
   const top = f('afJersey') || f('bballSinglet') || f('netballBib') || f('scJersey') || f('fbJersey') || Object.values(RECIPE_MODELS).some((r) => r.garment !== 'shorts' && r.part !== 'trackpants' && f(r.flag));
   return bottom ? (top ? 'fullkit' : 'shorts') : null;
 };
+/* FIXER21-FIT */ // (A Shorts / pants tile (its bottom model's flag, or the garment itself), and whether its bottom model has a fit (fitlayout.js):
+// such a tile keeps its own model under any upload, the upload laid on it the one way.)
+const bottomsTile = () => tileGarment() === 'shorts' || design.garment === 'shorts';
+const fitBottoms = () => { const was = layout, d = design; layout = null; design = { ...design, garment: 'shorts' }; try { return kitList('shorts').some((p) => FIT_MODELS.has(tripoOf(p))); } finally { layout = was; design = d; } };
+const fitPart = (part) => !!part.tripo && FIT_MODELS.has(tripoOf(part.painter.kind));
 // (FIXER20-KT: a design picture on such a tile: its garments kept.)
-const kitKeep = () => !!layout?.drawing && !!tileGarment();
+const kitKeep = () => !!layout && (layout.drawing ? !!tileGarment() : bottomsTile() && fitBottoms()); /* FIXER21-FIT: and a bottoms tile under a print layout or mockup, when its model has a fit */
 // (FIXER20-KT: the top a design picture goes on, whatever it was checked as: the AF tiles the AF jersey's model, the Basketball kit
 // the basketball singlet's model, another kit its jersey, a top tile its own model's garment; null: the picture's own garment, as before.)
 const kitTop = () => (HEX6.test(design.zoneColors?.afJersey ?? '') ? 'nfljersey' : HEX6.test(design.zoneColors?.bballSinglet ?? '') && HEX6.test(design.zoneColors?.bballBand ?? '') ? 'singlet' : tileGarment() === 'fullkit' ? 'jersey' : HEX6.test(design.zoneColors?.bballSinglet ?? '') || HEX6.test(design.zoneColors?.netballBib ?? '') ? 'singlet' : Object.values(RECIPE_MODELS).find((r) => r.garment !== 'shorts' && Object.hasOwn(DRAWN, r.part) && HEX6.test(design.zoneColors?.[r.flag] ?? ''))?.part ?? null);
@@ -697,13 +705,13 @@ const kitTop = () => (HEX6.test(design.zoneColors?.afJersey ?? '') ? 'nfljersey'
 // look, no flag needed; a model with its look's flag set comes first.)
 /* FIXER19-VL */ const VARSITY_JACKET = 'varsity-jacket';
 /** (FIXER19-VL 11 Dec) A Varsity jacket under a factory print layout: shown on its own model, the layout's pieces on its pieces (varsitylayout.js). */
-const varsityLayoutOn = (kind) => kind === 'varsity' && !!layout && !layout.drawing && recipeFor('varsity') === VARSITY_JACKET;
+const varsityLayoutOn = (kind) => !!layout && FIT_MODELS.has(recipeFor(kind)); /* FIXER21-FIT: any tile whose model has a fit keeps its model under an upload */
 const recipeFor = (part) => {
   // (A design picture (a garment drawing, the AI designer's) of a singlet goes on the singlet's model as on a real
   // garment, never on the made shape (MODELQ4 2026-11-17, user 575): the picture is laid onto the model's own pattern.)
   // (FIXER19-VL 11 Dec, client 1211 item 4: a factory print layout on a Varsity jacket tile goes on the varsity jacket's own
   // model, never the made raglan tee; every other garment under a print layout as before.)
-  if (layout && !drawnOn(part) && !(part === 'varsity' && !layout.drawing) && !kitKeep()) return null; /* FIXER20-KT */
+  const gated = layout && !drawnOn(part) && !kitKeep(); /* FIXER20-KT; FIXER21-FIT: a model with a fit is kept (below) */
   // (A Full kit's shorts / jersey on a Shorts / Jersey / Football jersey model when its look sets the flag: CLIENTOPS 2026-11-23.)
   const all = Object.entries(RECIPE_MODELS).filter(([, m]) => m.part === part && (!m.garment || m.garment === design.garment || (design.garment === 'fullkit' && m.part === m.garment && ['shorts', 'jersey', 'nfljersey'].includes(m.part))));
   // (the retired football-jersey model's flag (fbJersey) counts as the rugby jersey's: old saved designs show the new model)
@@ -712,7 +720,7 @@ const recipeFor = (part) => {
   // Hoodie but the Basketball Warm-up hoodie and the Fishing hoodie, flags bballHoodie / fishingHoodie).)
   // (A wide model's flag on another garment shows it there too: the Hooded Tracksuits' zip hoodie, CLIENTOPS 2026-11-23.)
   const found = (all.find(([, m]) => !m.wide && flagged(m.flag)) ?? all.find(([, m]) => m.wide && design.garment !== part && flagged(m.flag)) ?? all.find(([, m]) => m.wide && design.garment === part && !(m.except ?? []).some((f) => HEX6.test(design.zoneColors?.[f] ?? ''))))?.[0] ?? null;
-  /* FIXER19-VL */ return layout && !layout.drawing && part === 'varsity' && found !== VARSITY_JACKET ? null : found;
+  /* FIXER21-FIT */ return gated && !FIT_MODELS.has(found) ? null : found;
 };
 // The singlet's model (the basketball singlet's or a recipe one's, both mapped as the basketball singlet's: data neckFront,
 // insert, bands), or null.
@@ -805,6 +813,7 @@ function paintPlains(part, design) {
   if (layout) part.material.userData.pieceMain?.value.setRGB(-9, -9, -9); else part.material.userData.pieceMain?.value.set(design.main ?? '#ffffff');
   part.tripo.partKeys.forEach((key, k) => {
     if (k >= PART_TINTS) return;
+    /* FIXER22-RF */ { const rf = part.tripo.data?.raglanFlag, off = !!rf && !HEX6.test(design.zoneColors?.[rf] ?? ''); if (rf && key.endsWith('|raglan') && (off || layout)) { tint[k].set(1, 1, 1, 0); return; } if (off && key === part.tripo.data.seamHalves) { const c = new THREE.Color(design.accent ?? '#ffffff'); tint[k].set(c.r, c.g, c.b, 1); return; } }
     /* FIXER19-VL: the varsity model under a factory print layout: every part shows the layout's own piece (varsitylayout.js). */ if (layout && part.varsityLayout) { tint[k].set(1, 1, 1, 0); return; }
     // (No colour of its own ('area:<name>' the design does not colour): the cloth's print shows on that part.)
     // (A model's lips never take a colour of their own: they show what is round them. Under a design picture the parts'
@@ -832,7 +841,7 @@ function paintPlains(part, design) {
     // (Its part's own look printed in it: its colour only where the print shows the Main, or the print itself: PATTERNDND-6.)
     if (!layout) { const w = pieceTintW(part.painter, design, k, '#' + c.getHexString()); if (w !== null) tint[k].w = w; }
   });
-  /* FIXER12 */ if (part.material.userData.collarPic) part.material.userData.collarPic.value = layout && part.tripo?.data?.pictureSides ? 1 : 0;
+  /* FIXER12 */ if (part.material.userData.collarPic) part.material.userData.collarPic.value = layout && part.tripo?.data?.pictureSides && !part.varsityLayout?.fit /* FIXER21-FIT */ ? 1 : 0;
   /* FIXER17 */ if (part.material.userData.panelFill) part.material.userData.panelFill.value.set(layout ? part.painter?.layoutFill ?? design.main ?? '#ffffff' : '#ffffff');
   /* FIXER7-INK */ if (part.material.userData.pieceInk) { const hex = HEX6.test(design.patternColor ?? '') ? design.patternColor : design.secondary, ink = !layout && design.pattern && design.pattern !== 'None' && HEX6.test(hex ?? '') ? new THREE.Color(hex) : null, near = (t) => { const c = new THREE.Color(t.x, t.y, t.z).getHex(), i = ink.getHex(); return Math.hypot(((c >> 16) & 255) - ((i >> 16) & 255), ((c >> 8) & 255) - ((i >> 8) & 255), (c & 255) - (i & 255)) < 40; }; part.material.userData.pieceInk.value = ink && part.tripo.partKeys.some((key, k) => k < PART_TINTS && tint[k].w === 1 && near(tint[k])) ? 1 : 0; }
 }
@@ -1130,7 +1139,7 @@ function buildKit(kind) {
     // (A model with its parts per triangle: the painter paints none of the made garment's trims and gives the parts' colours.)
     // (A collar style laid on the model: its own collar (and a V's cloth) not drawn: addRelief.)
     const mcData = partKind === 'jersey' && mCollar && tripo?.data?.neckRing ? tripo.data : null;
-    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.drawn ? { drawn: tripo.data.drawn } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.ownEdge ? { ownEdge: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.nring ? { nring: tripo.data.nring } : {}), ...(tripo.data?.band2 && tripo.geometry?.getAttribute('band2') ? { band2: +tripo.data.band2.key } : {}), ...(tripo.data?.band3 && tripo.geometry?.getAttribute('band3') ? { band3: +tripo.data.band3.key } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.inkSwap ? { inkSwap: true } : {}), ...((tripo.data?.seamHalves || (tripo.data?.seamPrint && !tripo.data?.flatB)) && tripo.geometry?.getAttribute('uvBody') ? { seamHalves: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
+    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), ...(tripo.data?.drawn ? { drawn: tripo.data.drawn } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.ownEdge ? { ownEdge: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.nring ? { nring: tripo.data.nring } : {}), ...(tripo.data?.band2 && tripo.geometry?.getAttribute('band2') ? { band2: +tripo.data.band2.key, ...(tripo.data.band2.keyL ? { band2L: +tripo.data.band2.keyL } : {}) } : {}), ...(tripo.data?.band3 && tripo.geometry?.getAttribute('band3') ? { band3: +tripo.data.band3.key } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.inkSwap ? { inkSwap: true } : {}), ...((tripo.data?.seamHalves || (tripo.data?.seamPrint && !tripo.data?.flatB)) && tripo.geometry?.getAttribute('uvBody') ? { seamHalves: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
     // (A model split into its pieces: its shape, for each part's own look inside its own pieces, PATTERNDND-5 piecepaint.js.)
     /* FIXER17 */ if (painter.model && tripo?.partKeys && tripo?.panelSeams) painter.model.panelSeams = tripo.panelSeams;
     /* FIXER17b */ if (painter.model && tripo?.partKeys && tripo?.picZone) painter.model.picZone = tripo.picZone;
@@ -1453,6 +1462,7 @@ function buildKit(kind) {
     if (fbSpec && design.fit === 'tight') { group.scale.x *= 0.95; group.scale.z *= 0.96; }
     // (FX-H 2026-11-02, DT11: the hoodies broader from the front, as the pictures (the form's shoulders fix the cut's width).)
     if ((partKind === 'hoodie' || partKind === 'ziphoodie') && !tripo) group.scale.x *= 1.11; if (partKind === 'hoodie' && !tripo) group.scale.y *= 1.05; // (FN14: the lower hood's height back) // (FN13, DT11 on -230/-231: wider, h/w 1.20)
+    if (partKind === 'bballshorts' && list.includes('singlet')) { } /* COORD-BB-SMALLER width+depth only, 8% (user: 'lower size width'; -648's uniform 5% lowered the waistband, tester FAIL); height and place unchanged; (client 11 Dec: 'lower size a little' so the Basketball kit's shorts sit inside the singlet's hem; 5%) */
     if (partKind === 'varsity' && varsityBoxy) { group.scale.x *= VARSITY_BOXY.wide; group.scale.z *= VARSITY_BOXY.wide; group.scale.y *= VARSITY_BOXY.tall; }
     // In a full kit the jersey sits over the shorts' waistband.
     // Look 2: a garment shown on a form with legs (the netball dress) stands a little higher (garment.js lift).
@@ -1466,7 +1476,7 @@ function buildKit(kind) {
     parts[parts.length - 1].cordStrips = cordStrips;
   }
   { const sh = parts.find((p) => p.painter.partName === 'shorts' && p.tripo), je = parts.find((p) => p.painter.kind === 'jersey' && p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['rugby-vneck-jersey']); if (sh && je && sh.tripo.data === window.TRIPO_MESHES?.[RL_SHORTS]) tuckShortsUnderHem(sh, je); } /* FIXER7-TUCK-B */
-  { const sh = parts.find((p) => p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['basketball-shorts']), je = parts.find((p) => p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['basketball-singlet']); if (sh && je && sh !== je && sh.rim && je.rim) tuckShortsUnderHem(sh, je, 0.95); } /* COORD-TUCK-BB (client 11 Dec: the Basketball kit's shorts waistband showed through the singlet's front; the Rugby Kit's tuck) */
+  { const sh = parts.find((p) => p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['basketball-shorts']), je = parts.find((p) => p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['basketball-singlet']); if (sh && je && sh !== je && sh.rim && je.rim) { tuckShortsUnderHem(sh, je, 0.95); { const gs = sh.rim.parent, gj = je.rim.parent, pj = je.tripo.geometry.getAttribute('position'), BINS = 48, hem = new Float32Array(BINS).fill(9); const bin = (x, z) => (((Math.round((Math.atan2(x, z) / (2 * Math.PI)) * BINS) % BINS) + BINS) % BINS); for (let i = 0; i < pj.count; i++) { const b = bin(pj.getX(i) * gj.scale.x, pj.getZ(i) * gj.scale.z), y = pj.getY(i) * gj.scale.y + gj.position.y; if (y < hem[b]) hem[b] = y; } const cut = Float32Array.from(hem, (h, b) => Math.min(h, hem[(b + 1) % BINS], hem[(b + BINS - 1) % BINS])); const gS = gs.scale.clone(), gP = gs.position.clone(); gs.traverse((o) => { if (!o.isMesh || !o.material) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey; m.onBeforeCompile = function (sd, r) { if (prev) prev.call(this, sd, r); sd.uniforms.bbHem = { value: cut }; sd.uniforms.bbS = { value: gS }; sd.uniforms.bbP = { value: gP }; sd.vertexShader = sd.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBbK;\nuniform vec3 bbS;\nuniform vec3 bbP;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n\tvBbK = transformed * bbS + bbP;'); sd.fragmentShader = sd.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBbK;\nuniform float bbHem[ 48 ];').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n\t{ float bbA = atan( vBbK.x, vBbK.z ); int bbB = int( mod( floor( bbA / 6.2831853 * 48.0 + 0.5 ), 48.0 ) ); if ( abs( bbA ) < 1.45 && vBbK.y > bbHem[ bbB ] ) discard; }'); }; m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '-bbhem'; }; m.needsUpdate = true; } }); } } /* COORD-BB-CLIP (user: no bit of the Basketball kit shorts may show over the singlet; tester -652): in that kit only, the shorts are cut off per pixel exactly at the singlet's hem line at the front and sides (shape unchanged, nothing moved); full width again (the 8% narrowing showed the waistband from below at the sides) */ } /* COORD-TUCK-BB (client 11 Dec: the Basketball kit's shorts waistband showed through the singlet's front; the Rugby Kit's tuck) */
   dressParts(true);
   frameKit();
   // The labels after framing (the camera frames the kit as it is without them).
@@ -1874,7 +1884,8 @@ async function paintAll() {
     }
     /* FIXER17e: the bib's inside (its own plain material) as every kit's inside, not white */ if (part.insideFront && part.painter.bibModel) part.insideFront.color.copy(part.inside.color);
     part.material.userData.insidePlain?.value.copy(part.inside.color);
-    /* FIXER17f */ if (part.material.userData.sfCross) part.material.userData.sfCross.value = layout || design.patternImage ? 1 : 0;
+    /* FIXER21-FIT */ if (part.material.userData.hgOff) part.material.userData.hgOff.value = part.varsityLayout?.fit ? 1 : 0;
+    /* FIXER17f */ if (part.material.userData.sfCross) part.material.userData.sfCross.value = part.varsityLayout?.fit ? 2 /* FIXER21-FIT: no fold on an upload's own print places */ : layout || design.patternImage ? 1 : 0;
     // (A model's printed piping: the trim colour (the painter's, texture.js model.colours[1]), else the Secondary; under a
     // design picture its band colour.)
     // (A model's own seam piping (data `ownPiping`, FIXER6 2026-11-26, item 198: the women's fitness top): the piping colour
@@ -1937,7 +1948,7 @@ function applyDesign(next) {
     // (FN12: and its zone colours: a full kit's crewNeck left over made the Rugby League jersey's V round, images/320.)
     const whole = typeof next.garment === 'string' ? { trackStyle: null, neck: null, fit: null, zoneColors: null } : {};
     design = { ...design, ...whole, ...next };
-    /* FIXER20-KT: a design picture keeps the tile's own garment */ if (design.layout?.kind === 'drawing') { const own = tileGarment(); if (own && design.garment !== own) design = { ...design, garment: own }; }
+    /* FIXER20-KT: a design picture keeps the tile's own garment */ if (design.layout?.kind === 'drawing' || (design.layout && tileGarment() === 'shorts' && fitBottoms()) /* FIXER21-FIT: a bottoms tile under any upload */) { const own = tileGarment(); if (own && design.garment !== own) design = { ...design, garment: own }; }
     try {
       await paintAll();
     } catch (error) {
@@ -2207,10 +2218,11 @@ function bindingColour(image, panel, body, edge = panel.outline) {
 }
 /** Each part's print, drawn from the layout's panels (once per part), and its collar or waistband colour. */
 function warpParts() {
+  /* FIXER21-FIT */ for (const part of parts) if (part.tripo && !(layout && part.varsityLayout?.fit)) fitRestore(part.tripo);
   if (!layout) return;
   const byRole = Object.fromEntries(layout.panels.map((p) => [p.role, p]));
   for (const part of parts) {
-    /* FIXER20-KT: a kept tile's other garments keep their own look */ if (kitKeep() && part.painter.kind !== layout.garment) continue;
+    /* FIXER20-KT: a kept tile's other garments keep their own look */ if (kitKeep() && part.painter.kind !== layout.garment && !(bottomsTile() && fitPart(part))) continue; /* FIXER21-FIT: a bottoms tile's own model takes the upload */
     if (part.painter.layoutBase || part.garment.socks || part.garment.skirt || part.garment.cap || part.garment.hat) continue;
     const { painter } = part, shorts = painter.kind === 'shorts';
     // (A drawing on a ready-made model with its own sleeves measured: its sleeves printed on them (layout-warp.js
@@ -2220,7 +2232,9 @@ function warpParts() {
     const grow = own ? drawingGrow(painter, painter.model?.swatch?.length ? painter.model.swatch : BAND_SWATCH) : null;
     // (FIXER19-VL 11 Dec: a factory print layout on the varsity jacket's model: each layout piece on its own piece of the model,
     // read from the file as it is (its sleeves' white lines not joined: the model's cuffs are pieces of their own).)
-    part.varsityLayout = !layout.drawing && part.tripo && tripoOf(painter.kind) === VARSITY_JACKET ? varsityLayout(renderer, layoutFiles.get(design.layout?.asset)?.image ?? layout.image, layout.panels, painter, part.tripo, byRole.front ?? byRole.back ? panelColour(layout.image, byRole.front ?? byRole.back, 0.45, 0.8) : design.main) : null;
+    /* FIXER21-FIT: one upload path: a model with a fit takes every upload through it (fitlayout.js) */ const fitImg = layoutFiles.get(design.layout?.asset)?.image ?? layout.print ?? layout.image, fitMain = byRole.front ?? byRole.back ?? byRole.legL ?? byRole.legR;
+    part.varsityLayout = part.tripo && FIT_MODELS.has(tripoOf(painter.kind)) ? fitLayout(layout.drawing ? layout.print ?? layout.image : fitImg, layout.panels, painter, part.tripo, fitMain ? panelColour(layout.image, fitMain, 0.45, 0.8, !!layout.drawing) : design.main, { drawing: !!layout.drawing }) : null;
+    if (!part.varsityLayout) part.varsityLayout = !layout.drawing && part.tripo && tripoOf(painter.kind) === VARSITY_JACKET ? varsityLayout(renderer, layoutFiles.get(design.layout?.asset)?.image ?? layout.image, layout.panels, painter, part.tripo, byRole.front ?? byRole.back ? panelColour(layout.image, byRole.front ?? byRole.back, 0.45, 0.8) : design.main) : null;
     painter.layoutBase = part.varsityLayout?.canvas ?? warpLayout(renderer, own?.erase && layout.drawing ? eraseOutline(layout.print ?? layout.image, layout.image, layout.panels, own.erase, own.shrink) : layout.print ?? layout.image, regionsFor(painter, layout.panels, layout.image, { drawing: !!layout.drawing, own }), painter.canvas.width, painter.canvas.height, grow);
     const main = shorts ? byRole.legL ?? byRole.legR : byRole.front ?? byRole.back;
     // (A drawing: its commonest colour, never a blend of its colours: CLIENT598.)
@@ -2233,6 +2247,7 @@ function warpParts() {
     }
     // The inside's colour: the print's commonest colour (label.js).
     part.layoutInside = main ? mainColour(layout.image, main) : null;
+    /* FIXER21-FIT: a model under the one upload path: its collar / bands in the upload's own trim colour, its inside its body's */ if (part.varsityLayout?.fit && (!part.varsityLayout.drawing || part.varsityLayout.bottoms)) { if (part.varsityLayout.trim) part.layoutRim = part.layoutBand = part.varsityLayout.trim; } if (part.varsityLayout?.fit) { painter.layoutFill = part.varsityLayout.plain ?? painter.layoutFill; part.layoutInside = part.layoutInside ?? part.varsityLayout.plain; } /* (and its fill and inside the upload's own body colour, never the tile's: a top's picture on shorts) */
     /* FIXER19-VL2: the varsity model's inside in its layout's body colour (a lighter mean showed as a grey patch on the shoulders) */ if (part.varsityLayout?.body) part.layoutInside = part.varsityLayout.body;
     // (A ready-made model (MODELQ4): its bands take the drawing's own binding colour (bindingColour), else the neckline's.)
     part.layoutBand = null;

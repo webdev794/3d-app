@@ -494,3 +494,5 @@ export function varsityLayout(renderer, image, panels, painter, tripo, plain = '
   og.putImageData(data, 0, 0);
   return { canvas: out, bands, body: marks?.body ?? null, snaps: marks ? (marks.buttons.length ? marks.buttonColour : marks.body) : null };
 }
+/* FIXER21-FIT: shared with fitlayout.js (the one upload path) */
+export { pageBackground, readPanel, rowAt, pieceCanvas, plainPiece, canvasOf, frontMarks, bodySides };

@@ -75,7 +75,9 @@ export async function checkDrawing(viewer: KitViewerHandle, src: string, name: s
     const result = await viewer.checkLayout(src, name, asset, { drawing: true, garment, known });
     if (result.cancelled || !result.roles) return null;
     const top = (result.parts?.[0] ?? 'singlet') as Design['garment'];
-    return { garment: top, layout: { asset, name: name.slice(0, 160), roles: result.roles, kind: 'drawing', parts: [top] } };
+    // (FIXER21-FIT 14 Dec: a Shorts / pants tile keeps its own garment: the picture goes on its own model, the picture's front
+    // on their front and its back on their back.)
+    return { garment: garment === 'shorts' ? 'shorts' : top, layout: { asset, name: name.slice(0, 160), roles: result.roles, kind: 'drawing', parts: [top] } };
 }
 
 /**
@@ -87,7 +89,8 @@ export async function checkPrintLayout(viewer: KitViewerHandle, src: string, nam
     if (result.cancelled || !result.roles) return null;
     // The garment shows what the layout makes: a top and shorts are the full kit.
     const parts = result.parts ?? [];
-    const garment = (parts.includes('shorts') && parts.includes('raglan') ? 'fullkit' : parts.includes('shorts') ? 'shorts' : ['shorts', 'fullkit'].includes(current) ? 'tee' : current) as Design['garment'];
+    // (FIXER21-FIT 14 Dec: a top's layout on a Shorts / pants tile stays on the shorts or pants: the viewer lays its front and back on them.)
+    const garment = (parts.includes('shorts') && parts.includes('raglan') ? 'fullkit' : parts.includes('shorts') ? 'shorts' : current === 'fullkit' ? 'tee' : current) as Design['garment'];
     return { patch: { garment, layout: { asset, name: name.slice(0, 160), roles: result.roles, hemFold: result.hemFold !== false, joinLines: result.joinLines === true, parts: result.parts } }, panels: result.panels?.length ?? 0 };
 }
 

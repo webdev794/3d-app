@@ -909,7 +909,9 @@ class AppController extends ChangeNotifier {
           ? 'Full Kit'
           : legs
           ? 'Shorts'
-          : garment == 'Shorts' || garment == 'Full Kit'
+          // (FIXER21-FIT 14 Dec: a top's layout on a Shorts / pants tile stays
+          // on them: the viewer lays its front and back on them.)
+          : garment == 'Full Kit'
           ? 'Training Tee'
           : garment;
       layout = copyLayout({
@@ -1030,7 +1032,9 @@ class AppController extends ChangeNotifier {
         ? '${parts.first}'
         : 'singlet';
     edit(() {
-      garment = switch (top) {
+      // (FIXER21-FIT 14 Dec: a Shorts / pants tile keeps its own garment: the
+      // picture goes on its own model, its front on their front.)
+      if (garment != 'Shorts') garment = switch (top) {
         'jersey' => 'Jersey',
         'tee' => 'Training Tee',
         'polo' => 'Polo',

@@ -24,14 +24,18 @@
       },
       "rightSleeve": {
         "colour": "#11183f"
+      },
+      "collar": {
+        "colour": "#11183f"
       }
     },
     "zoneColors": {
-      "rugbyVJersey": "#11183f"
+      "rugbyVJersey": "#11183f",
+      "ruRaglan": "#11183f"
     },
     "marks": {
       "top_number": {
-        "color": "#ffffff"
+        "color": "#26357a"
       },
       "top_frontNumber": {
         "hidden": true
@@ -47,7 +51,8 @@
         "scale": 0.85
       },
       "top_name": {
-        "color": "#ffffff"
+        "color": "#26357a",
+        "scale": 0.7
       }
     },
     "layers": []
