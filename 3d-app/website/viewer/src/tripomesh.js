@@ -592,7 +592,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // and the back half printed all on one, never smeared across the print), even with none of its own bands printed.)
   if (pieceData && !band) band = new Array(n).fill(0);
   const SW = M.data.swatch ?? BAND_SWATCH, spread = M.data.swatchSpread ?? 0;
-  let pos = M.pos, nor = M.nor, uvs = uv, cols = col, index = hiddenOf(M), insideGroup = null, partGroups = null, uvHalf = null, halfSel = null;
+  let pos = M.pos, nor = M.nor, uvs = uv, cols = col, index = hiddenOf(M), triOrder = null, insideGroup = null, partGroups = null, uvHalf = null, halfSel = null;
   if (band) {
     // Each point's print: its band's swatch, else its own place on the front or back half. Over the straps' tops (the top
     // 8 cm) the half is the one the cloth faces (its normal forward or back), so the shoulder line there is clean.
@@ -662,10 +662,12 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     // group of their own, drawn in a plain material of one even colour (main.js): printed from one point of the pattern
     // they have no direction for the fabric's weave, which showed on them as blotches (user 2026-11-13, image 540).)
     if (M.data.inside && !triPart) {
-      const clothTris = [], insideTris = [];
-      for (let t = 0; t < idx.length; t += 3) (insideModes.has(triMode[t / 3]) ? insideTris : clothTris).push(idx[t], idx[t + 1], idx[t + 2]);
+      const clothTris = [], insideTris = [], clothT = [], insideT = [];
+      for (let t = 0; t < idx.length; t += 3) { const ins = insideModes.has(triMode[t / 3]); (ins ? insideTris : clothTris).push(idx[t], idx[t + 1], idx[t + 2]); (ins ? insideT : clothT).push(t / 3); }
       idx.length = 0;
       idx.push(...clothTris, ...insideTris);
+      // (FIXER25: each drawn triangle's own place in the data, for the upload path's fit (fitlayout.js): it is per data triangle)
+      triOrder = Uint32Array.from([...clothT, ...insideT]);
       insideGroup = [clothTris.length, insideTris.length];
     }
     pos = Float32Array.from(P); nor = Float32Array.from(N); uvs = Float32Array.from(U); cols = Float32Array.from(C);
@@ -840,6 +842,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   if (shUv && shUv.length === uvs.length) geometry.setAttribute('uvBody', new THREE.BufferAttribute(shUv, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geometry.setIndex(new THREE.BufferAttribute(index === M.idx ? M.idx.slice() : index, 1));
+  if (triOrder && triOrder.length * 3 === geometry.index.count) geometry.userData.triOrder = triOrder; /* FIXER25-FIT */
   if (insideGroup) { geometry.addGroup(0, insideGroup[0], 0); geometry.addGroup(insideGroup[0], insideGroup[1], 1); }
   if (partKey) geometry.setAttribute('partKey', new THREE.BufferAttribute(partKey, 1));
   if (uvHalf && uvHalf.length === uvs.length && halfSel.length === pos.length / 3) { geometry.setAttribute('uvHalf', new THREE.BufferAttribute(uvHalf, 2)); geometry.setAttribute('halfSel', new THREE.BufferAttribute(halfSel, 1)); }

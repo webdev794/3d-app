@@ -904,6 +904,7 @@ class AppController extends ChangeNotifier {
     // The garment shows what the layout makes: a top and shorts are the full kit.
     final parts = result['parts'] is List ? result['parts'] as List : const [];
     final top = parts.contains('raglan'), legs = parts.contains('shorts');
+    final keepKit = result['keep'] == true;
     edit(() {
       garment = top && legs
           ? 'Full Kit'
@@ -911,7 +912,9 @@ class AppController extends ChangeNotifier {
           ? 'Shorts'
           // (FIXER21-FIT 14 Dec: a top's layout on a Shorts / pants tile stays
           // on them: the viewer lays its front and back on them.)
-          : garment == 'Full Kit'
+          // (FIXER27-FIT: a kit whose parts all take the layout (the RL kit,
+          // the viewer's `keep`) stays a kit.)
+          : garment == 'Full Kit' && !keepKit
           ? 'Training Tee'
           : garment;
       layout = copyLayout({

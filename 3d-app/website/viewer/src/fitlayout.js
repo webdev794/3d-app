@@ -31,10 +31,16 @@ function fitOf(data) {
   const F = data.fit, tri = new Uint16Array(bytes(F.tri).buffer), q = new Uint16Array(bytes(F.uv).buffer), uv = new Float32Array(q.length);
   for (let i = 0; i < q.length; i++) uv[i] = q[i] / 65535;
   // (each piece's first place of every cloth point (by its stored position), for sewing pieces of one group together)
-  let seams = null;
+  let seams = null, P = null, DI = null, VK = null;
   if (data.pos && data.idx) {
     const q = new Uint16Array(bytes(data.pos).buffer), I = new Uint16Array(bytes(data.idx).buffer);
     if (I.length === tri.length * 3) {
+      // (each cloth point where it is (the data's own places), for a picture laid on the model as seen from its side)
+      const lo = data.lo ?? [0, 0, 0], hi = data.hi ?? [1, 1, 1];
+      P = new Float32Array(q.length);
+      for (let i = 0; i < q.length; i++) { const c = i % 3; P[i] = lo[c] + (q[i] / 65535) * (hi[c] - lo[c]); }
+      DI = I;
+      VK = new Float64Array(q.length / 3); for (let v = 0; v < VK.length; v++) VK[v] = q[v * 3] * 4294967296 + q[v * 3 + 1] * 65536 + q[v * 3 + 2];
       seams = F.islands.map(() => new Map());
       for (let t = 0; t < tri.length; t++) for (let k = 0; k < 3; k++) { const v = I[t * 3 + k], key = q[v * 3] * 4294967296 + q[v * 3 + 1] * 65536 + q[v * 3 + 2], m = seams[tri[t]]; if (m && !m.has(key)) m.set(key, [uv[(t * 3 + k) * 2], uv[(t * 3 + k) * 2 + 1]]); }
       // (only points more than one piece has)
@@ -43,9 +49,106 @@ function fitOf(data) {
       for (const m of seams) for (const k of [...m.keys()]) if (count.get(k) < 2) m.delete(k);
     }
   }
-  const out = { islands: F.islands, tri, uv, groupings: new Map(), seams };
+  // (a model whose flat map came out wrong: a body / sleeve / leg piece far bigger than the model itself)
+  let broken = false;
+  if (data.lo && data.hi) { const W = data.hi[0] - data.lo[0], H = data.hi[1] - data.lo[1]; broken = F.islands.some((I) => I && I.tris > 500 && /^(body|sleeve[LR]|leg[LR])$/.test(I.label) && (I.w > 1.6 * W || I.h > 1.6 * H)); }
+  const out = { islands: F.islands, tri, uv, groupings: new Map(), seams, P, DI, VK, broken };
   FITS.set(data, out);
   return out;
+}
+
+/**
+ * FIXER25 15 Dec: the body's cloth seen from its side, with the cloth that turns away round its sides rolled out: seen straight on,
+ * that cloth was squeezed into a thin strip at the picture's edge (smears down a dress's or a jacket's sides). Where the cloth
+ * has turned more than about 55 degrees round from the middle line, the length it has round there beyond its straight-on width is
+ * added on, so the picture runs on round to the side seams; the front, as seen straight on, is kept exactly as it was.
+ * Per height band (NB) and side (front / back half, left / right): the cloth's mean distance from the band's middle in each
+ * of NA angle steps (0 = straight ahead, PI = straight behind), the length round it from the middle line and its x there.
+ */
+function unrollOf(F) {
+  if (F.unroll !== undefined) return F.unroll;
+  F.unroll = null;
+  if (!F.P || !F.DI) return null;
+  const NB = 40, NA = 36, body = F.islands.map((I) => !!I && I.label === 'body');
+  let y0 = 1e9, y1 = -1e9;
+  for (let t = 0; t < F.tri.length; t++) if (body[F.tri[t]]) for (let k = 0; k < 3; k++) { const y = F.P[F.DI[t * 3 + k] * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (!(y1 > y0)) return null;
+  const bandOf = (y) => Math.min(NB - 1, Math.max(0, Math.floor(((y - y0) / (y1 - y0)) * NB)));
+  // (each band's middle front to back: halfway between its frontmost and backmost cloth)
+  const zlo = new Float32Array(NB).fill(1e9), zhi = new Float32Array(NB).fill(-1e9);
+  for (let t = 0; t < F.tri.length; t++) if (body[F.tri[t]]) for (let k = 0; k < 3; k++) { const i = F.DI[t * 3 + k] * 3, b = bandOf(F.P[i + 1]), z = F.P[i + 2]; if (z < zlo[b]) zlo[b] = z; if (z > zhi[b]) zhi[b] = z; }
+  const cz = Float32Array.from(zlo, (z, b) => (zhi[b] >= z ? (z + zhi[b]) / 2 : NaN));
+  for (let b = 0; b < NB; b++) if (Number.isNaN(cz[b])) for (let d = 1; d < NB; d++) { const o = [b - d, b + d].find((x) => x >= 0 && x < NB && !Number.isNaN(cz[x])); if (o !== undefined) { cz[b] = cz[o]; break; } }
+  // (distance from the middle per band, half, side and angle step)
+  const key = (b, h, s, a) => ((b * 2 + h) * 2 + s) * NA + a, sum = new Float32Array(NB * 4 * NA), cnt = new Uint32Array(NB * 4 * NA);
+  const angle = (x, z, b, h) => Math.atan2(Math.abs(x), (z - cz[b]) * (h ? -1 : 1));
+  for (let t = 0; t < F.tri.length; t++) {
+    const j = F.tri[t]; if (!body[j]) continue;
+    const h = F.islands[j].half ? 1 : 0;
+    for (let k = 0; k < 3; k++) {
+      const i = F.DI[t * 3 + k] * 3, x = F.P[i], z = F.P[i + 2], b = bandOf(F.P[i + 1]), a = Math.min(NA - 1, Math.floor((angle(x, z, b, h) / Math.PI) * NA)), c = key(b, h, x < 0 ? 0 : 1, a);
+      sum[c] += Math.hypot(x, z - cz[b]); cnt[c]++;
+    }
+  }
+  // (the length round from the middle line to each angle step's start, per band, half and side; steps with no cloth take
+  // their neighbours' distance)
+  const arc = new Float32Array(NB * 4 * (NA + 1)), ax = new Float32Array(NB * 4 * (NA + 1));
+  for (let b = 0; b < NB; b++) for (let h = 0; h < 2; h++) for (let s = 0; s < 2; s++) {
+    const r = new Float32Array(NA);
+    for (let a = 0; a < NA; a++) { const c = key(b, h, s, a); r[a] = cnt[c] ? sum[c] / cnt[c] : NaN; }
+    for (let a = 0; a < NA; a++) if (Number.isNaN(r[a])) { let lo = a - 1, hi = a + 1; while (lo >= 0 && Number.isNaN(r[lo])) lo--; while (hi < NA && Number.isNaN(r[hi])) hi++; r[a] = lo >= 0 && hi < NA ? (r[lo] + r[hi]) / 2 : lo >= 0 ? r[lo] : hi < NA ? r[hi] : 0; }
+    const base = ((b * 2 + h) * 2 + s) * (NA + 1), da = Math.PI / NA;
+    let L = 0, px = 0, pz = r[0];
+    arc[base] = 0; ax[base] = 0;
+    for (let a = 0; a < NA; a++) { const th = (a + 1) * da, ra = a + 1 < NA ? (r[a] + r[a + 1]) / 2 : r[a], x = ra * Math.sin(th), z = ra * Math.cos(th); L += Math.hypot(x - px, z - pz); px = x; pz = z; arc[base + a + 1] = L; ax[base + a + 1] = x; }
+  }
+  // (only where the cloth turns away to the side (more than AC steps round): the length it has round there beyond its straight-on
+  // width, added on; the front, as seen straight on, is kept exactly as it was (its badge and wordmark unchanged))
+  const AC = Math.round(NA * 0.3);
+  const extra = (x, z, b, h) => {
+    const s = x < 0 ? 0 : 1, f = (angle(x, z, b, h) / Math.PI) * NA;
+    if (f <= AC) return 0;
+    const a = Math.min(NA - 1, Math.floor(f)), base = ((b * 2 + h) * 2 + s) * (NA + 1), w = f - a;
+    const L = arc[base + a] + (arc[base + a + 1] - arc[base + a]) * w, X = ax[base + a] + (ax[base + a + 1] - ax[base + a]) * w;
+    return Math.max(0, L - arc[base + AC] - (X - ax[base + AC]));
+  };
+  // (FIXER27 15 Dec: where the cloth has turned away, its place round the body from the band's own smooth shape (the length round
+  // to its angle), no longer its own x plus that: creases in a side wall moved each point in and out, and the picture's stripes
+  // wiggled there; blended in over 3 angle steps past AC so the front stays exactly as it was)
+  const rolled = (x, z, b, h) => {
+    const s = x < 0 ? 0 : 1, f = (angle(x, z, b, h) / Math.PI) * NA, own = Math.abs(x) + extra(x, z, b, h);
+    if (f <= AC) return own;
+    const a = Math.min(NA - 1, Math.floor(f)), base = ((b * 2 + h) * 2 + s) * (NA + 1), w = f - a;
+    const smooth = ax[base + AC] + arc[base + a] + (arc[base + a + 1] - arc[base + a]) * w - arc[base + AC], k = Math.min(1, (f - AC) / 3);
+    return own * (1 - k) + smooth * k;
+  };
+  // (FIXER27 15 Dec: each band's rolled-out cloth brought in to one side line: per band, half and side, where its cloth reaches
+  // when rolled out (95 % of its points); a band reaching past the body's usual reach (the middle over its 15-80 % height) has
+  // its turned-away part (past the straight-on width) drawn in to it, so the side seam lies on one straight line, which falls on
+  // the picture's edge; the bands' reaches differed, and their cloth went past the picture by different amounts (stepped sides))
+  const reachKey = (b, h, s) => (b * 2 + h) * 2 + s, reach = Array.from({ length: NB * 4 }, () => []);
+  for (let t = 0; t < F.tri.length; t++) {
+    const j = F.tri[t]; if (!body[j]) continue;
+    const h = F.islands[j].half ? 1 : 0;
+    for (let k = 0; k < 3; k++) { const i = F.DI[t * 3 + k] * 3, x = F.P[i], z = F.P[i + 2], b = bandOf(F.P[i + 1]); reach[reachKey(b, h, x < 0 ? 0 : 1)].push(rolled(x, z, b, h)); }
+  }
+  const M = reach.map((l) => (l.length >= 8 ? Float64Array.from(l).sort()[Math.floor(0.95 * (l.length - 1))] : 0));
+  const S = [0, 1, 2, 3].map((hs) => { const l = []; for (let b = Math.floor(0.15 * NB); b <= Math.floor(0.8 * NB); b++) if (M[b * 4 + hs] > 0) l.push(M[b * 4 + hs]); return l.length ? l.sort((p, q) => p - q)[l.length >> 1] : 0; });
+  // (only on a top with no sleeves (singlet, bib, dress, vest): its sides show whole; a sleeved top's sides lie under its arms,
+  // and drawing them in there made its back's picture larger)
+  const sleeveless = !F.islands.some((I) => I && /^sleeve[LR]$/.test(I.label));
+  const squeeze = (R, b, h, s) => {
+    if (!sleeveless) return R;
+    const k = reachKey(b, h, s), A = ax[k * (NA + 1) + AC], m = M[k], lim = S[h * 2 + s];
+    return lim > A && m > lim && R > A ? A + ((R - A) * (lim - A)) / (m - A) : R;
+  };
+  // (between two bands' middles: both bands' lengths blended, so the picture runs on smoothly up the body)
+  F.unroll = (x, y, z, half) => {
+    const h = half ? 1 : 0, s = x < 0 ? 0 : 1, fy = Math.min(NB - 1, Math.max(0, ((y - y0) / (y1 - y0)) * NB - 0.5)), b = Math.floor(fy), w = fy - b, c = Math.min(NB - 1, b + 1);
+    const R = squeeze(rolled(x, z, b, h), b, h, s) * (1 - w) + squeeze(rolled(x, z, c, h), c, h, s) * w;
+    return x < 0 ? -R : R;
+  };
+  return F.unroll;
 }
 
 /**
@@ -53,12 +156,14 @@ function fitOf(data) {
  * w, h in metres, y up; the back as seen from behind). Per group: its box, its outline per row (its first and last x in NB
  * rows, smoothed) and a sample of its points; per piece its group. `gxy`: a place on a piece as a part of its group's box.
  */
-function groupsOf(F, name, keyOf) {
+function groupsOf(F, name, keyOf, proj = false) {
+  proj = proj && !!F.P;
+  name += proj ? '|proj' : '';
   if (F.groupings.has(name)) return F.groupings.get(name);
   const NB = 64, groups = new Map();
   F.islands.forEach((I, j) => {
     const k = keyOf(I);
-    if (!k || I.ox === undefined) return;
+    if (!k || (!proj && I.ox === undefined)) return;
     const g = groups.get(k) ?? groups.set(k, { key: k, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, lo: new Float32Array(NB).fill(2), hi: new Float32Array(NB).fill(-1), pts: [] }).get(k);
   });
   const gOf = F.islands.map((I) => groups.get(keyOf(I)) ?? null);
@@ -79,19 +184,49 @@ function groupsOf(F, name, keyOf) {
         shift[j] = [shift[j][0] + dx / n, shift[j][1] + dy / n]; placed.push(j); rest.delete(j); more = true;
       }
     }
+    // (FIXER27 15 Dec: how far apart the group's big pieces still are along the seams they share, laid so (the middle gap,
+    // metres): a body made as a patchwork (the raglan tee's back: one big piece round three smaller ones) whose flat pieces
+    // cannot meet, so a picture laid on them broke at their edges; such a group is laid as seen instead (fitLayout))
+    if (!proj) {
+      const gaps = [], big = placed.filter((j) => F.islands[j].tris > 300);
+      for (let a = 0; a < big.length; a++) for (let b = a + 1; b < big.length; b++) {
+        const A = F.seams[big[a]], B = F.seams[big[b]], small = A.size < B.size ? A : B;
+        for (const k of small.keys()) if (A.has(k) && B.has(k)) { const p = at(big[a], k), q = at(big[b], k); gaps.push(Math.hypot(p[0] - q[0], p[1] - q[1])); }
+      }
+      g.gap = gaps.length >= 20 ? gaps.sort((p, q) => p - q)[gaps.length >> 1] : 0;
+      // (and is one of its big pieces set into the biggest (60 % of its edge on it): a patch, not a side-by-side panel)
+      g.patch = false;
+      if (g.gap > 0.02 && F.VK && big.length > 1) {
+        const own = new Set(), edges = new Map();
+        for (let t = 0; t < F.tri.length; t++) if (F.tri[t] === big[0]) for (let k = 0; k < 3; k++) own.add(F.VK[F.DI[t * 3 + k]]);
+        for (let t = 0; t < F.tri.length; t++) { const j = F.tri[t]; if (j === big[0] || !big.includes(j)) continue; for (let k = 0; k < 3; k++) { const a = F.VK[F.DI[t * 3 + k]], b = F.VK[F.DI[t * 3 + ((k + 1) % 3)]], m = edges.get(j) ?? edges.set(j, new Map()).get(j), key = a < b ? a + ',' + b : b + ',' + a; m.set(key, (m.get(key) ?? 0) + 1); } }
+        for (const m of edges.values()) {
+          const rim = new Set();
+          for (const [key, n] of m) if (n === 1) for (const s of key.split(',')) rim.add(+s);
+          let on = 0; for (const s of rim) if (own.has(s)) on++;
+          if (rim.size && on >= 0.6 * rim.size) g.patch = true;
+        }
+      }
+    }
   }
-  const view = (j, u, v) => { const I = F.islands[j]; return [I.ox + u * I.w + shift[j][0], I.oy + v * I.h + shift[j][1]]; };
-  F.islands.forEach((I, j) => { const g = gOf[j]; if (!g || I.ox === undefined) return; const [sx, sy] = shift[j]; g.x0 = Math.min(g.x0, I.ox + sx); g.y0 = Math.min(g.y0, I.oy + sy); g.x1 = Math.max(g.x1, I.ox + I.w + sx); g.y1 = Math.max(g.y1, I.oy + I.h + sy); });
-  const gxy = (j, u, v) => { const g = gOf[j], [X, Y] = view(j, u, v); return [(X - g.x0) / ((g.x1 - g.x0) || 1), (Y - g.y0) / ((g.y1 - g.y0) || 1)]; };
+  // (`c`: the triangle corner; `proj`: seen from its side, the point's own place, x turned round for the back)
+  const ur = proj ? unrollOf(F) : null;   /* FIXER25: the body's cloth rolled out round the body */
+  const view = proj
+    ? (j, u, v, c) => { const i = F.DI[c] * 3, I = F.islands[j], x = ur && I.label === 'body' ? ur(F.P[i], F.P[i + 1], F.P[i + 2], I.half) : F.P[i]; return [I.half ? -x : x, F.P[i + 1]]; }
+    : (j, u, v) => { const I = F.islands[j]; return [I.ox + u * I.w + shift[j][0], I.oy + v * I.h + shift[j][1]]; };
+  if (proj) {
+    for (let t = 0; t < F.tri.length; t++) { const j = F.tri[t], g = gOf[j]; if (!g) continue; for (let k = 0; k < 3; k++) { const [X, Y] = view(j, 0, 0, t * 3 + k); if (X < g.x0) g.x0 = X; if (X > g.x1) g.x1 = X; if (Y < g.y0) g.y0 = Y; if (Y > g.y1) g.y1 = Y; } }
+  } else F.islands.forEach((I, j) => { const g = gOf[j]; if (!g || I.ox === undefined) return; const [sx, sy] = shift[j]; g.x0 = Math.min(g.x0, I.ox + sx); g.y0 = Math.min(g.y0, I.oy + sy); g.x1 = Math.max(g.x1, I.ox + I.w + sx); g.y1 = Math.max(g.y1, I.oy + I.h + sy); });
+  const gxy = (j, u, v, c) => { const g = gOf[j], [X, Y] = view(j, u, v, c); return [(X - g.x0) / ((g.x1 - g.x0) || 1), (Y - g.y0) / ((g.y1 - g.y0) || 1)]; };
   const step = Math.max(1, Math.floor(F.tri.length / 40000));
   for (let t = 0; t < F.tri.length; t++) {
     const j = F.tri[t], g = gOf[j];
     if (!g || F.islands[j].tris < 60) continue;
     for (let k = 0; k < 3; k++) {
-      const u = F.uv[(t * 3 + k) * 2], v = F.uv[(t * 3 + k) * 2 + 1], [x, y] = gxy(j, u, v), b = Math.min(NB - 1, Math.max(0, Math.floor(y * NB)));
+      const u = F.uv[(t * 3 + k) * 2], v = F.uv[(t * 3 + k) * 2 + 1], [x, y] = gxy(j, u, v, t * 3 + k), b = Math.min(NB - 1, Math.max(0, Math.floor(y * NB)));
       if (x < g.lo[b]) g.lo[b] = x;
       if (x > g.hi[b]) g.hi[b] = x;
-      if (k === 0 && t % step === 0) g.pts.push(view(j, u, v));
+      if (k === 0 && t % step === 0) g.pts.push(view(j, u, v, t * 3 + k));
     }
   }
   for (const g of groups.values()) {
@@ -235,7 +370,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     // (its two biggest whole shapes clear of the picture's edge (a boxy body drawn as a near rectangle is taken for a framed
     // photo by the reader, which then names its sleeves front and back): those, left the front; else the mockup cut-out)
     const free = panels.filter((p) => p.outline && p.x0 > 2 && p.y0 > 2 && p.x1 < image.width - 2 && p.y1 < image.height - 2).sort((a, b) => boxArea(b) - boxArea(a)).slice(0, 2).sort((a, b) => a.x0 - b.x0);
-    if (free.length && boxArea(free[0]) >= 0.08 * image.width * image.height) byRole = free.length > 1 ? { front: free[0], back: free[1] } : { front: free[0] };
+    if (free.length && boxArea(free[0]) >= 0.08 * image.width * image.height) { byRole = free.length > 1 ? { front: free[0], back: free[1] } : { front: free[0] }; plain = panelColour(image, free[0], 0.45, 0.8, true); }   /* FIXER27: its plain colour then the shape's found (below) */
     else {
       // (else read as a flat layout of pieces on its page (the two biggest shapes the front and back, the next two the sleeves);
       // only if that finds no big piece, the mockup cut-out)
@@ -243,12 +378,15 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
       let found = [];
       try { found = findPanels(image, [], { drawing: false }); } catch { found = []; }
       const named = Object.fromEntries(found.filter((p) => p.role && p.role !== 'none').map((p) => [p.role, p]));
-      if (Math.max(boxArea(named.front), boxArea(named.back)) >= 0.08 * image.width * image.height) byRole = named;
+      // (FIXER27 15 Dec: its plain colour then the garment's found, never the rejected patch's (an AI mockup's sky: light-blue blocks
+      // where the singlet's inside pieces show at its sides))
+      if (Math.max(boxArea(named.front), boxArea(named.back)) >= 0.08 * image.width * image.height) { byRole = named; plain = panelColour(image, named.front ?? named.back, 0.45, 0.8, true); }
     }
   }
   /* a picture with no flat pieces (an AI mockup): its garments cut out of their scene */
   let mockHem = null;
-  if (!drawing && !byRole.front && !byRole.back && !byRole.legL && !byRole.legR) { const mp = mockupPage(image, bottoms); if (mp) { mockHem = mp.hem; image = mp.image; byRole = Object.fromEntries(mp.panels.map((p) => [p.role, p])); if (byRole.front ?? byRole.back) plain = panelColour(image, byRole.front ?? byRole.back, 0.45, 0.8, true); } }  /* (its plain colour then the garment's own, never the tile's) */
+  let mocked = false;
+  if (!drawing && !byRole.front && !byRole.back && !byRole.legL && !byRole.legR) { const mp = mockupPage(image, bottoms); if (mp) { mocked = true; mockHem = mp.hem; image = mp.image; byRole = Object.fromEntries(mp.panels.map((p) => [p.role, p])); if (byRole.front ?? byRole.back) plain = panelColour(image, byRole.front ?? byRole.back, 0.45, 0.8, true); } }  /* (its plain colour then the garment's own, never the tile's) */
   const read = {}, views = {};
   if (drawing) {
     for (const side of ['front', 'back']) if (byRole[side]) views[side] = drawnSide(image, byRole[side]);
@@ -290,7 +428,20 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
 
   // ---- where each piece of the model goes on the page
   const legsMode = bottoms && !(read.legL || read.legR);
-  const Gp = groupsOf(F, 'parts', PART_KEY), G = legsMode ? groupsOf(F, 'legs', LEGS_KEY) : Gp;
+  // (A design picture or a mockup shows a top as seen from the front and the back: laid on the model as seen from each side
+  // (each point at its own place). A factory layout's pieces are the flat cloth: laid on the flat map. A model whose flat map came
+  // out wrong takes every upload as seen. Bottoms keep their own way (rows, seam strips).)
+  const proj = !bottoms && (drawing || mocked || !!F.broken);
+  let Gp = groupsOf(F, 'parts', PART_KEY, proj);
+  // (FIXER27 15 Dec: a factory layout on a top whose body (one side of it) is a patchwork of flat pieces that do not meet at
+  // their seams (more than 2 cm apart, a piece set into the biggest): that side laid as seen from its side, as a design picture is; the
+  // other parts keep their flat map)
+  const seenKeys = new Set(!proj && !bottoms && F.P ? [...Gp.groups.values()].filter((g) => /^body\|/.test(g.key) && g.patch).map((g) => g.key) : []);
+  if (seenKeys.size) {
+    const Gs = groupsOf(F, 'parts', PART_KEY, true), Gf = Gp, pick = (j) => (seenKeys.has(PART_KEY(F.islands[j])) ? Gs : Gf);
+    Gp = { gOf: F.islands.map((_, j) => pick(j).gOf[j]), gxy: (j, u, v, c) => pick(j).gxy(j, u, v, c), view: (j, u, v, c) => pick(j).view(j, u, v, c), groups: Gf.groups, seen: (j) => pick(j) === Gs };
+  }
+  const G = legsMode ? groupsOf(F, 'legs', LEGS_KEY) : Gp;
   // (Near-similarity, never row by row (a noisy outline would tear stripes): x by one straight map from the group's sides to
   // the piece's sides, both the median over their middle rows; y from the group's top to its bottom. Logos stay round, lines
   // straight. `part`: 0 the piece's whole width, -1 its left half, 1 its right half.)
@@ -336,18 +487,18 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     // (bottoms under a top's picture: row by row, the legs' own sides at each height on the picture's sides, so their side
     // seams always fall on the picture's edges (its seam strip there), never across its stripes; the rows smoothed)
     const rowWise = legsMode && g && y0 !== m.y0 || (legsMode && g && (LEG.test(F.islands[j]?.label) || F.islands[j]?.label === 'waist' || /^cuff[LR]$/.test(F.islands[j]?.label ?? '')));
-    if (rowWise) return (u, v) => { const [x, y] = G.gxy(j, u, v), [lo, hi] = g.row(y); return [pa + ((x - lo) / Math.max(1e-4, hi - lo)) * (pc - pa), y0 + (1 - y) * (m.y1 - y0)]; };
-    return (u, v) => { const [x, y] = g ? G.gxy(j, u, v) : [u, v]; return [pa + ((x - ga) / Math.max(1e-4, gc - ga)) * (pc - pa), y0 + (1 - y) * (m.y1 - y0)]; };
+    if (rowWise) return (u, v, c) => { const [x, y] = G.gxy(j, u, v, c), [lo, hi] = g.row(y); return [pa + ((x - lo) / Math.max(1e-4, hi - lo)) * (pc - pa), y0 + (1 - y) * (m.y1 - y0)]; };
+    return (u, v, c) => { const [x, y] = g ? G.gxy(j, u, v, c) : [u, v]; return [pa + ((x - ga) / Math.max(1e-4, gc - ga)) * (pc - pa), y0 + (1 - y) * (m.y1 - y0)]; };
   };
   // (a band: the whole group (a waistband's two halves, a collar's two ends) laid on the band's box)
-  const boxFit = (box, j) => (u, v) => { const [x, y] = G.gOf[j] ? G.gxy(j, u, v) : [u, v]; return [box.x0 + x * (box.x1 - box.x0), box.y0 + (1 - y) * (box.y1 - box.y0)]; };
+  const boxFit = (box, j) => (u, v, c) => { const [x, y] = G.gOf[j] ? G.gxy(j, u, v, c) : [u, v]; return [box.x0 + x * (box.x1 - box.x0), box.y0 + (1 - y) * (box.y1 - box.y0)]; };
   // (a sleeve seen in a design picture: along its line from the armhole to the cuff, across at the drawn sleeve's width)
   const axisFit = (s, j) => {
     const g = G.gOf[j];
     if (!g || g.pts.length < 10) return null;
     const a = axisOf(g), e = [s.C[0] - s.A[0], s.C[1] - s.A[1]], el = Math.hypot(...e) || 1, m = [-e[1] / el, e[0] / el], k = s.w / a.w;
-    return (u, v) => {
-      const [X, Y] = G.view(j, u, v), p = [X - a.mx, -Y - a.my], t = (p[0] * a.d[0] + p[1] * a.d[1] - a.tA) / ((a.tC - a.tA) || 1), q = (p[0] * a.n[0] + p[1] * a.n[1] - a.sc) * k;
+    return (u, v, c) => {
+      const [X, Y] = G.view(j, u, v, c), p = [X - a.mx, -Y - a.my], t = (p[0] * a.d[0] + p[1] * a.d[1] - a.tA) / ((a.tC - a.tA) || 1), q = (p[0] * a.n[0] + p[1] * a.n[1] - a.sc) * k;
       return [s.A[0] + e[0] * t + m[0] * q, s.A[1] + e[1] * t + m[1] * q];
     };
   };
@@ -365,7 +516,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
       const j = F.tri[t], I = F.islands[j];
       if (!I || I.half !== h || !G.gOf[j]) continue;
       const kind = I.label === 'waist' ? 'waist' : /^cuff[LR]$/.test(I.label) ? 'cuff' : null;
-      if (kind && t % 3 === 0) gys[kind].push(G.gxy(j, F.uv[t * 6], F.uv[t * 6 + 1])[1]);
+      if (kind && t % 3 === 0) gys[kind].push(G.gxy(j, F.uv[t * 6], F.uv[t * 6 + 1], t * 3)[1]);
     }
     const m = r.main, y0 = belowNeckOnce(r), pct = (l, f) => { const s = Float64Array.from(l).sort(); return s[Math.floor(f * (s.length - 1))]; };
     const ch = cv.height, cy = (gy) => pc0.at(m.x0, y0 + (1 - gy) * (m.y1 - y0))[1] * ch;
@@ -387,13 +538,41 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     bandedCache.set(key, out);
     return out;
   };
+  // (a trim out at the sides of a model with no sleeves: its middle farther out than 70 % of the body's widest cloth)
+  const armTrim = (() => {
+    if (!F.P || F.islands.some((I) => I && /^sleeve[LR]$/.test(I.label))) return () => false;
+    const sx = new Float64Array(F.islands.length), n = new Uint32Array(F.islands.length);
+    let wide = 0;
+    for (let t = 0; t < F.tri.length; t++) { const j = F.tri[t], L = F.islands[j]?.label; if (L !== 'body' && L !== 'trim') continue; for (let k = 0; k < 3; k++) { const x = Math.abs(F.P[F.DI[t * 3 + k] * 3]); sx[j] += x; n[j]++; if (L === 'body' && x > wide) wide = x; } }
+    return (j) => n[j] > 0 && wide > 0 && sx[j] / n[j] > 0.7 * wide;
+  })();
+  // (FIXER27 15 Dec: the picture's outline per row, smoothed (the middle of its rows over 12 % of its height): a point laid past
+  // it (cloth at a side seam, a flared hem or skirt) runs on a little past it, eased (at most 5 % of the row's width past it, where
+  // the picture's edge colours run on); held at the raw outline row by row, every row took its own edge colour and the sides
+  // showed stepped blocks)
+  const smoothCache = new Map();
+  const smoothRow = (r, py) => {
+    let T = smoothCache.get(r);
+    if (!T) {
+      const m = r.main, N = 200, raw = [];
+      for (let i = 0; i < N; i++) raw.push(rowAt(r, m.y0 + ((i + 0.5) / N) * (m.y1 - m.y0)));
+      const md = (l) => l.sort((p, q) => p - q)[l.length >> 1];
+      T = raw.map((_, i) => { const w = []; for (let d = -12; d <= 12; d++) { const x = raw[Math.min(N - 1, Math.max(0, i + d))]; if (x) w.push(x); } return w.length ? [md(w.map((x) => x[0])), md(w.map((x) => x[1]))] : null; });
+      smoothCache.set(r, T);
+    }
+    const m = r.main, i = Math.min(T.length - 1, Math.max(0, Math.floor(((py - m.y0) / ((m.y1 - m.y0) || 1)) * T.length)));
+    return T[i];
+  };
   const plan = F.islands.map((I, j) => {
     if (!I) return null;
     const L = I.label, h = I.half, side = h ? 'back' : 'front', other = h ? 'front' : 'back';
     if (L === 'body' || (legsMode && (LEG.test(L) || L === 'waist' || /^cuff[LR]$/.test(L)))) {
       const r = read[side] ?? read[other];
       if (!r) return null;
-      return { pc: legsMode ? banded(read[side] ? side : other, r, h) : main(read[side] ? side : other, r), at: flatFit(r, j) };
+      // (FIXER25 15 Dec: a picture seen from the front laid on a top: a point beyond the picture's own outline on its row (a dress's
+      // flared skirt wider than the drawn shirt) takes the outline's colour just inside it, never the smeared fill outside it)
+      const at = flatFit(r, j);
+      return { pc: legsMode ? banded(read[side] ? side : other, r, h) : main(read[side] ? side : other, r), at: (proj || G.seen?.(j)) && !legsMode ? (u, v, c) => { const q = at(u, v, c), row = smoothRow(r, q[1]); if (row) { const k = 0.05 * (row[1] - row[0]); if (q[0] > row[1]) q[0] = row[1] + k * Math.tanh((q[0] - row[1]) / k); else if (q[0] < row[0]) q[0] = row[0] - k * Math.tanh((row[0] - q[0]) / k); } return q; } : at };
     }
     if (LEG.test(L)) {
       // (a leg piece laid outside up: its middle the leg's outer side; the front of the left leg its left half, of the right leg its right half)
@@ -409,7 +588,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
       }
       const own = L === 'sleeveL' ? 'sleeveL' : 'sleeveR', role = read[own] ? own : read.sleeveL ? 'sleeveL' : read.sleeveR ? 'sleeveR' : null;
       // (a sleeve laid outside up: its middle the arm's outer side; the front half of the left sleeve its left half, of the right sleeve its right half)
-      return role ? { pc: main(role), at: flatFit(read[role], j, (L === 'sleeveL') === (h === 0) ? -1 : 1) } : null;
+      return role ? { pc: main(role), at: flatFit(read[role], j, mocked ? 0 : (L === 'sleeveL') === (h === 0) ? -1 : 1) } : null;   /* (a mockup's sleeve is seen from the front: the whole crop) */
     }
     if (drawing) {
       // (a design picture's trims: its neckline's colour on the collar, each cuff's on its cuff, its hem's on the waistband)
@@ -443,10 +622,43 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     if (p || !F.islands[j]) return;
     const L = F.islands[j].label, h = F.islands[j].half;
     if (L === 'inside' || L === 'hood') { plan[j] = { pc: bottoms && legsMode ? plainOf(bandHex) : bodyPlain, at: null }; return; }
+    // (FIXER25 15 Dec: a sleeveless model's armhole bindings (trims out at its sides) under a mockup or a print layout: its body's
+    // colour; the upload has sleeves there, no binding, and its band colour (a varsity's white rib) showed as white blotches)
+    if (L === 'trim' && !drawing && !bottoms && armTrim(j)) { plan[j] = { pc: bodyPlain, at: null }; return; }
     if (L === 'collar' || L === 'trim' || (bottoms && L === 'waist')) { plan[j] = { pc: bandPlain, at: null }; return; }
     const role = L === 'waist' ? (h ? 'back' : 'front') : L === 'cuffL' ? (bottoms ? 'legL' : 'sleeveL') : L === 'cuffR' ? (bottoms ? 'legR' : 'sleeveR') : null;
     const r = role && read[role] ? read[role] : bottoms && /^cuff/.test(L) ? read[h ? 'back' : 'front'] ?? fr : null;
     if (r) plan[j] = { pc: plainOf(boxHex(edgeBox(r))), at: null };
+  });
+  // (FIXER25 15 Dec: a pocket / pouch (welt) on the body: the picture the body's cloth round it takes, carried on across it (one
+  // straight map, least squares, from where the body's points round the pocket are, seen from the front, to their places on the
+  // picture), so a badge or wordmark under it runs on across it, with a print layout's flat pieces as with a picture (it stayed
+  // plain and cut them; the body is often cut away under a pocket, so its own cloth there cannot be used))
+  if (F.P && !bottoms) F.islands.forEach((I, j) => {
+    if (I?.label !== 'welt') return;
+    const h = I.half ? 1 : 0, pt = (c) => F.DI[c] * 3;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let t = 0; t < F.tri.length; t++) if (F.tri[t] === j) for (let k = 0; k < 3; k++) { const i = pt(t * 3 + k), x = F.P[i], y = F.P[i + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const pad = 0.04, M = new Float64Array(9), bx = new Float64Array(3), by = new Float64Array(3);
+    let any = null, n = 0;
+    for (let t = 0; t < F.tri.length; t += 1) {
+      const jb = F.tri[t], B = F.islands[jb];
+      if (B?.label !== 'body' || (B.half ? 1 : 0) !== h || !plan[jb]?.at) continue;
+      const i = pt(t * 3), x = F.P[i], y = F.P[i + 1];
+      if (x < x0 - pad || x > x1 + pad || y < y0 - pad || y > y1 + pad) continue;
+      const q = plan[jb].at(F.uv[t * 6], F.uv[t * 6 + 1], t * 3);
+      if (!q) continue;
+      any ??= plan[jb]; n++;
+      const v = [x, y, 1];
+      for (let a = 0; a < 3; a++) { bx[a] += v[a] * q[0]; by[a] += v[a] * q[1]; for (let b = 0; b < 3; b++) M[a * 3 + b] += v[a] * v[b]; }
+    }
+    if (!any || n < 12) return;
+    // (3 x 3 solve, Cramer)
+    const det = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]), D = det(M);
+    if (Math.abs(D) < 1e-18) return;
+    const solve = (b) => [0, 1, 2].map((c) => { const m = Float64Array.from(M); for (let r = 0; r < 3; r++) m[r * 3 + c] = b[r]; return det(m) / D; });
+    const ax = solve(bx), ay = solve(by);
+    plan[j] = { pc: any.pc, at: (u, v, c) => { const i = pt(c), x = F.P[i], y = F.P[i + 1]; return [ax[0] * x + ax[1] * y + ax[2], ay[0] * x + ay[1] * y + ay[2]]; } };
   });
   // Shelf-pack the used pieces on the painter's canvas.
   const W = painter.canvas.width, H = painter.canvas.height;
@@ -464,13 +676,14 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   // Every triangle corner its place; a point used by two islands gets a copy per island (data only).
   const geo = tripo.geometry;
   if (!geo.userData.fitBase) geo.userData.fitBase = { index: geo.index.array.slice(), n: geo.getAttribute('position').count, attrs: Object.fromEntries(Object.entries(geo.attributes).map(([k, a]) => [k, a])) };
-  const base = geo.userData.fitBase, idx0 = base.index, T = F.tri.length;
+  const base = geo.userData.fitBase, idx0 = base.index, T = F.tri.length, order = geo.userData.triOrder?.length === T ? geo.userData.triOrder : null;
   const key = new Map(), src = [], uvs = [], idx = new Uint32Array(T * 3);
   for (let t = 0; t < T; t++) {
-    const isl = F.tri[t], p = plan[isl], pc = p?.pc ?? fallback, [x, y, w, h] = rectOf.get(pc);
+    // (FIXER25: a model that draws its triangles in another order (its inside last): each drawn triangle's own data triangle)
+    const td = order ? order[t] : t, isl = F.tri[td], p = plan[isl], pc = p?.pc ?? fallback, [x, y, w, h] = rectOf.get(pc);
     for (let k = 0; k < 3; k++) {
-      const v = idx0[t * 3 + k], c = (t * 3 + k) * 2, u = F.uv[c], vv = F.uv[c + 1];
-      const [s, q] = p?.at ? pc.at(...p.at(u, vv)) : pc.at();
+      const v = idx0[t * 3 + k], c = (td * 3 + k) * 2, u = F.uv[c], vv = F.uv[c + 1];
+      const [s, q] = p?.at ? pc.at(...p.at(u, vv, td * 3 + k)) : pc.at();
       const U = (x + 1 + clamp01(s) * (w - 2)) / W, V = 1 - (y + 1 + clamp01(q) * (h - 2)) / H;
       // (one copy per point and island; within an island Blender's map is one piece, so corners agree)
       const kk = v * 65536 + isl;
@@ -506,7 +719,7 @@ export function fitRestore(tripo) {
   geo.setIndex(new THREE.BufferAttribute(base.index.slice(), 1));
   delete geo.userData.fitBase;
 }
-export const FIT_MODELS = new Set(['varsity-jacket', 'training-tee', 'men-leggings', 'afootball-pants', 'training-shorts', 'compression-pants', 'track-pants', 'tracksuit-pants', 'women-fitness-bottoms', 'women-leggings', 'basketball-shorts', 'rugby-shorts', 'fight-shorts', 'football-shorts', 'muaythai-shorts', 'running-shorts', 'swim-shorts', 'women-football-shorts', 'women-rugby-shorts', 'women-shorts', 'cycling-jersey', 'football-shirt', 'hooded-tee', 'hoodie', 'longsleeve-polo', 'longsleeve-tee', 'mtb-jersey', 'polo-shirt', 'polo-zip', 'puffer-vest', 'afootball-jersey']); // (models whose fit is merged; grows per roll-out batch)
+export const FIT_MODELS = new Set(['varsity-jacket', 'training-tee', 'men-leggings', 'afootball-pants', 'training-shorts', 'compression-pants', 'track-pants', 'tracksuit-pants', 'women-fitness-bottoms', 'women-leggings', 'basketball-shorts', 'rugby-shorts', 'fight-shorts', 'football-shorts', 'muaythai-shorts', 'running-shorts', 'swim-shorts', 'women-football-shorts', 'women-rugby-shorts', 'women-shorts', 'cycling-jersey', 'football-shirt', 'hooded-tee', 'hoodie', 'longsleeve-polo', 'longsleeve-tee', 'mtb-jersey', 'polo-shirt', 'polo-zip', 'puffer-vest', 'afootball-jersey', 'afl-guernsey', 'baseball-jersey', 'basketball-hoodie', 'cricket-polo-jersey', 'netball-dress', 'polo-pocket', 'puffer-jacket2', 'raglan-longsleeve', 'sleeveless-hoodie', 'sports-bra', 'sweatshirt', 'track-jacket', 'tracksuit-jacket', 'training-singlet', 'varsity-hoodie', 'waterproof-jacket', 'windbreaker', 'women-football-jersey', 'women-singlet', 'women-tee', 'women-windbreaker', 'basketball-singlet', 'netball-bib', 'rugby-jersey', 'zip-hoodie', 'raglan-hoodie', 'women-rugby-jersey', 'raglan-tee']); // (models whose fit is merged; grows per roll-out batch)
 
 /**
  * A picture with no flat pieces on a plain page (an AI mockup, a photo: the garment(s) in a scene): the garments' pieces cut

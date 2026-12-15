@@ -2038,7 +2038,9 @@ export class KitPainter {
       }
       // (A model printed from its swatches under a design picture (main.js layoutSwatch, MODELQ6 2026-11-17): its bindings in
       // the picture's binding colour, its inside facings in the picture's own colour, never what the warped picture has there.)
-      if (this.layoutSwatch && this.model?.swatch?.length) {
+      // (FIXER27-FIT: not on a print laid through the model's fit (model.drawn 'fit'): its places are the fit's own, and the
+      // squares fell on random spots of it: light-blue blocks on the basketball singlet under an AI mockup)
+      if (this.layoutSwatch && this.model?.swatch?.length && this.model.drawn !== 'fit') {
         this.side(false);
         this.model.swatch.forEach(([x, y], which) => { g.fillStyle = which <= 1 || (which === 3 && !this.model.insert) ? this.layoutSwatch.band : this.layoutSwatch.inside; g.fillRect(x - 0.02, y - 0.02, 0.04, 0.04); });
         g.setTransform(1, 0, 0, 1, 0, 0);

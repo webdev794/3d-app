@@ -91,7 +91,7 @@ export async function checkPrintLayout(viewer: KitViewerHandle, src: string, nam
     // The garment shows what the layout makes: a top and shorts are the full kit.
     const parts = result.parts ?? [];
     // (FIXER21-FIT 14 Dec: a top's layout on a Shorts / pants tile stays on the shorts or pants: the viewer lays its front and back on them.)
-    const garment = (parts.includes('shorts') && parts.includes('raglan') ? 'fullkit' : parts.includes('shorts') ? 'shorts' : current === 'fullkit' ? 'tee' : current) as Design['garment'];
+    const garment = (parts.includes('shorts') && parts.includes('raglan') ? 'fullkit' : parts.includes('shorts') ? 'shorts' : current === 'fullkit' && !result.keep /* FIXER27-FIT: a kit whose parts all take the layout (the RL kit) stays a kit */ ? 'tee' : current) as Design['garment'];
     return { patch: { garment, layout: { asset, name: name.slice(0, 160), roles: result.roles, hemFold: result.hemFold !== false, joinLines: result.joinLines === true, parts: result.parts } }, panels: result.panels?.length ?? 0 };
 }
 

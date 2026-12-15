@@ -696,9 +696,12 @@ const fitBottoms = () => { const was = layout, d = design; layout = null; design
 const fitPart = (part) => !!part.tripo && FIT_MODELS.has(tripoOf(part.painter.kind));
 // (A tile whose own model takes any upload the one way: the host keeps its garment under a design picture (it is not switched
 // to the picture's drawn garment), so the picture goes on that model. Kits keep theirs as before (kitKeep).)
-const fitKeepsGarment = () => { const was = layout; layout = null; try { const g = design.garment; return !!g && g !== 'fullkit' && kitList(g).some((p) => FIT_MODELS.has(tripoOf(p))); } finally { layout = was; } };
+const fitKeepsGarment = () => { const was = layout; layout = null; try { const g = design.garment; return !!g && (g !== 'fullkit' || (!(design.garment === 'fullkit' && HEX6.test(design.zoneColors?.bballSinglet ?? '') && HEX6.test(design.zoneColors?.bballBand ?? '')) && kitList(g).length > 1 && kitList(g).every((p) => FIT_MODELS.has(tripoOf(p))))) /* FIXER25-FIT */ && kitList(g).some((p) => FIT_MODELS.has(tripoOf(p)) || uploadModel(p)); } finally { layout = was; } };
 // (FIXER20-KT: a design picture on such a tile: its garments kept.)
-const kitKeep = () => !!layout && (layout.drawing ? !!tileGarment() : bottomsTile() && fitBottoms()); /* FIXER21-FIT: and a bottoms tile under a print layout or mockup, when its model has a fit */
+/* FIXER25-FIT */ // (A tile made of several parts whose models all have a fit (the RL kit, the Hooded Tracksuit, the Tracksuit): it keeps those
+// parts under any upload, each part's model taking the upload the one way. The Basketball kit keeps its own handling (COORD).)
+const fitKit = () => { if (!layout || (design.garment === 'fullkit' && HEX6.test(design.zoneColors?.bballSinglet ?? '') && HEX6.test(design.zoneColors?.bballBand ?? ''))) return false; const was = layout; layout = null; try { const l = kitList(design.garment); return l.length > 1 && l.every((p) => FIT_MODELS.has(tripoOf(p))); } finally { layout = was; } };
+const kitKeep = () => !!layout && (fitKit() || (layout.drawing ? !!tileGarment() : bottomsTile() && fitBottoms())); /* FIXER21-FIT: and a bottoms tile under a print layout or mockup, when its model has a fit */
 // (FIXER20-KT: the top a design picture goes on, whatever it was checked as: the AF tiles the AF jersey's model, the Basketball kit
 // the basketball singlet's model, another kit its jersey, a top tile its own model's garment; null: the picture's own garment, as before.)
 const kitTop = () => (HEX6.test(design.zoneColors?.afJersey ?? '') ? 'nfljersey' : HEX6.test(design.zoneColors?.bballSinglet ?? '') && HEX6.test(design.zoneColors?.bballBand ?? '') ? 'singlet' : tileGarment() === 'fullkit' ? 'jersey' : HEX6.test(design.zoneColors?.bballSinglet ?? '') || HEX6.test(design.zoneColors?.netballBib ?? '') ? 'singlet' : Object.values(RECIPE_MODELS).find((r) => r.garment !== 'shorts' && Object.hasOwn(DRAWN, r.part) && HEX6.test(design.zoneColors?.[r.flag] ?? ''))?.part ?? null);
@@ -784,7 +787,11 @@ const SC_JERSEY = 'soccer-jersey';
 // (RUGBYV 2026-11-19, the user: the soccer-jersey model is retired: its flag scJersey now shows the Football jersey's new model,
 // football-shirt, through the shared recipe (recipeFor), on the Jersey and in the Football Full kit.)
 const scJerseyOn = () => false && (!layout || drawnOn('jersey')) && design.garment === 'jersey' && HEX6.test(design.zoneColors?.scJersey ?? '');
-const tripoOf = (part) => TRIPO_PARTS[part] ?? (part === 'singlet' && singletModel() ? singletModel() : part === 'jersey' && fbJerseyOn() ? FB_JERSEY : null) ?? (part === 'shorts' && rlShortsOn() ? RL_SHORTS : null) ?? (part === 'socks' && rlSocks() ? 'rugby-socks' : null) ?? (part === 'singlet' && netballBib() ? 'netball-bib' : null) ?? (part === 'jersey' && scJerseyOn() ? SC_JERSEY : null) ?? (part !== 'singlet' ? recipeFor(part) : null);
+/* FIXER25-FIT */ // (A tile shown in the made shape (no model of its own) under an upload: its garment's own fitted model, so the
+// upload keeps the garment and lands on it (the Football Track jacket tile turned into a singlet / tee). Never without an upload.)
+const UPLOAD_MODELS = { trackjacket: 'track-jacket' };
+const uploadModel = (part) => (part === design.garment && design.trackStyle !== 'hood' && FIT_MODELS.has(UPLOAD_MODELS[part]) ? UPLOAD_MODELS[part] : null);
+const tripoOf = (part) => TRIPO_PARTS[part] ?? (part === 'singlet' && singletModel() ? singletModel() : part === 'jersey' && fbJerseyOn() ? FB_JERSEY : null) ?? (part === 'shorts' && rlShortsOn() ? RL_SHORTS : null) ?? (part === 'socks' && rlSocks() ? 'rugby-socks' : null) ?? (part === 'singlet' && netballBib() ? 'netball-bib' : null) ?? (part === 'jersey' && scJerseyOn() ? SC_JERSEY : null) ?? (part !== 'singlet' ? recipeFor(part) : null) ?? (layout ? uploadModel(part) : null) /* FIXER25-FIT */;
 /**
  * A 'plain:' part key's colour by its chain (as texture.js paintModelSwatches chainHex: the first set of 'zone:<name>',
  * 'main', 'secondary', 'accent' or '#rrggbb'), for a painter that has no partColours (the hat painters: the helmet's face
@@ -1894,7 +1901,8 @@ async function paintAll() {
     // Main, as its facings are printed (texture.js paintModelSwatches).)
     if (part.painter.model?.insert) {
       // (Under a design picture: the picture's own inside colour, as its facings are printed then: texture.js layoutSwatch.)
-      part.inside.color.set(layout && part.painter.layoutSwatch ? part.painter.layoutSwatch.inside ?? design.main : HEX6.test(design.zoneColors?.reverseSide ?? '') ? design.zoneColors.reverseSide : design.main).multiplyScalar(0.9);
+      /* FIXER27-FIT: under a mockup or print layout laid through the fit: the fit's own plain colour (the picture's inside colour was read from the mockup's scene: light-blue blocks where the inside shows at the sides) */ const fitPlain = layout && part.varsityLayout?.fit && !part.varsityLayout.drawing && HEX6.test(part.varsityLayout.plain ?? '') ? part.varsityLayout.plain : null;
+      part.inside.color.set(fitPlain ? fitPlain : layout && part.painter.layoutSwatch ? part.painter.layoutSwatch.inside ?? design.main : HEX6.test(design.zoneColors?.reverseSide ?? '') ? design.zoneColors.reverseSide : design.main).multiplyScalar(0.9);
       part.insideFront?.color.copy(part.inside.color);
     }
     /* FIXER17e: the bib's inside (its own plain material) as every kit's inside, not white */ if (part.insideFront && part.painter.bibModel) part.insideFront.color.copy(part.inside.color);
@@ -2234,10 +2242,12 @@ function bindingColour(image, panel, body, edge = panel.outline) {
 /** Each part's print, drawn from the layout's panels (once per part), and its collar or waistband colour. */
 function warpParts() {
   /* FIXER21-FIT */ for (const part of parts) if (part.tripo && !(layout && part.varsityLayout?.fit)) fitRestore(part.tripo);
+  /* FIXER25-FIT: the tile's own objects (ids 'tile-...', a netball bib's GA) are not printed over an upload on a model with a fit (as the
+  // American football jersey's, texture.js paintLayers): they sat at the hem */ for (const part of parts) if (part.painter.model && part.painter.model.drawn === 'fit' && !(layout && part.varsityLayout?.fit)) part.painter.model.drawn = undefined;
   if (!layout) return;
   const byRole = Object.fromEntries(layout.panels.map((p) => [p.role, p]));
   for (const part of parts) {
-    /* FIXER20-KT: a kept tile's other garments keep their own look */ if (kitKeep() && part.painter.kind !== layout.garment && !(bottomsTile() && fitPart(part))) continue; /* FIXER21-FIT: a bottoms tile's own model takes the upload */
+    /* FIXER20-KT: a kept tile's other garments keep their own look */ if (kitKeep() && (fitKit() /* FIXER25-FIT: a kept multi-part tile: its top(s) take the upload, its shorts / pants keep their own look */ ? ['shorts', 'trackpants', 'bballshorts'].includes(part.painter.kind) : part.painter.kind !== layout.garment && !(bottomsTile() && fitPart(part)))) continue; /* FIXER21-FIT: a bottoms tile's own model takes the upload */
     if (part.painter.layoutBase || part.garment.socks || part.garment.skirt || part.garment.cap || part.garment.hat) continue;
     const { painter } = part, shorts = painter.kind === 'shorts';
     // (A drawing on a ready-made model with its own sleeves measured: its sleeves printed on them (layout-warp.js
@@ -2249,6 +2259,7 @@ function warpParts() {
     // read from the file as it is (its sleeves' white lines not joined: the model's cuffs are pieces of their own).)
     /* FIXER21-FIT: one upload path: a model with a fit takes every upload through it (fitlayout.js) */ const fitImg = layoutFiles.get(design.layout?.asset)?.image ?? layout.print ?? layout.image, fitMain = byRole.front ?? byRole.back ?? byRole.legL ?? byRole.legR;
     part.varsityLayout = part.tripo && FIT_MODELS.has(tripoOf(painter.kind)) ? fitLayout(layout.drawing ? layout.print ?? layout.image : fitImg, layout.panels, painter, part.tripo, fitMain ? panelColour(layout.image, fitMain, 0.45, 0.8, !!layout.drawing) : design.main, { drawing: !!layout.drawing }) : null;
+    /* FIXER25-FIT */ if (part.varsityLayout?.fit && painter.model && !painter.model.drawn) painter.model.drawn = 'fit';
     if (!part.varsityLayout) part.varsityLayout = !layout.drawing && part.tripo && tripoOf(painter.kind) === VARSITY_JACKET ? varsityLayout(renderer, layoutFiles.get(design.layout?.asset)?.image ?? layout.image, layout.panels, painter, part.tripo, byRole.front ?? byRole.back ? panelColour(layout.image, byRole.front ?? byRole.back, 0.45, 0.8) : design.main) : null;
     painter.layoutBase = part.varsityLayout?.canvas ?? warpLayout(renderer, own?.erase && layout.drawing ? eraseOutline(layout.print ?? layout.image, layout.image, layout.panels, own.erase, own.shrink) : layout.print ?? layout.image, regionsFor(painter, layout.panels, layout.image, { drawing: !!layout.drawing, own }), painter.canvas.width, painter.canvas.height, grow);
     const main = shorts ? byRole.legL ?? byRole.legR : byRole.front ?? byRole.back;
@@ -2272,7 +2283,7 @@ function warpParts() {
       const w = main.x1 - main.x0, middle = [(main.x0 + main.x1) / 2, (main.y0 + main.y1) / 2], neckline = drawingSides(main.outline, !!DRAWN[layout.garment]?.CT).sides[0];
       part.layoutBand = bindingColour(layout.image, main, lineColour(layout.image, neckline, middle, Math.max(8, 0.06 * w)), DRAWN[layout.garment]?.CT ? neckline : main.outline) ?? part.layoutRim;
     }
-    painter.layoutSwatch = layout.drawing && painter.model?.swatch?.length && (!painter.model.keys || painter.model.areas) ? { band: part.layoutBand ?? part.layoutRim, inside: part.layoutInside ?? painter.layoutFill } : null;
+    painter.layoutSwatch = (layout.drawing || part.varsityLayout?.fit /* FIXER25-FIT: a print layout / mockup on a model with a fit too (the basketball singlet's bindings and inside kept the tile's colour) */) && painter.model?.swatch?.length && (!painter.model.keys || painter.model.areas) ? { band: part.layoutBand ?? part.layoutRim, inside: part.layoutInside ?? painter.layoutFill } : null;
     // The trim colour (the neck trim's), for the shorts' eyelets and cord tips.
     part.layoutAccent = byRole.neck ? panelColour(layout.image, byRole.neck) : null;
   }
@@ -2330,7 +2341,7 @@ async function checkLayout({ id, src, name = 'Print layout', asset = null, drawi
     const used = namePanels(file.image, file.found, choice.roles, !drawing && choice.fold);
     const panels = used.map((p) => ({ role: p.role, label: p.label }));
     if (drawing) post({ type: 'layout', id, kind: 'drawing', roles: choice.roles, parts: [drawnGarment(choice.garment)], panels, /* FIXER21-FIT */ keep: fitKeepsGarment() });
-    else post({ type: 'layout', id, roles: choice.roles, hemFold: choice.fold, joinLines: choice.join, parts: layoutParts(used), panels });
+    else post({ type: 'layout', id, roles: choice.roles, hemFold: choice.fold, joinLines: choice.join, parts: layoutParts(used), panels, /* FIXER27-FIT: a print layout on a tile whose parts all take uploads (the RL kit): its garment kept */ keep: fitKeepsGarment() });
   } catch (error) {
     post({ type: 'layout', id, error: error.message });
   }
