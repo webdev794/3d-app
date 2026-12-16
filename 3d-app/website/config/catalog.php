@@ -354,7 +354,8 @@ $look = function (string $name, array $extra = []): array {
     $looks['rugbyKitModel'] = ['main' => '#ffca00', 'zoneColors' => $looks['rugbyTile']['zoneColors'] + ['rlShorts' => '#27282a', 'rugbyVJersey' => '#27282a', 'ruRaglan' => '#11183f', 'ruLining' => '#11183f', 'ruMarks' => '#26357a'], 'parts' => $looks['rugbyTile']['parts'] + ['shortsFront' => ['colour' => '#27282a'], 'shortsBack' => ['colour' => '#27282a'], 'leftSleeve' => ['colour' => '#11183f'], 'rightSleeve' => ['colour' => '#11183f'], 'collar' => ['colour' => '#11183f']]] + $looks['rugbyTile'];
     $looks['rlKitShortsModel'] = ['zoneColors' => $looks['rlKitModel']['zoneColors'] + ['rlShorts' => '#27282a']] + $looks['rlKitModel'];
     $looks['tribalKitModel'] = ['zoneColors' => $looks['tribalKit']['zoneColors'] + ['trainingShorts' => '#27282a', 'scJersey' => '#27282a']] + $looks['tribalKit'];
-    $looks['nflgameModel'] = ['zoneColors' => ['trainingShorts' => '#27282a', 'afJersey' => '#27282a']] + $looks['nflgame'];
+    // (FIXER28 16 Dec, client 1215: the Game Kit shows the Game Pants (their model, flag afPants) as its picture, not shorts.)
+    $looks['nflgameModel'] = ['zoneColors' => ['afPants' => '#27282a', 'afJersey' => '#27282a']] + $looks['nflgame'];
     $looks['tribalScJersey'] = ['zoneColors' => ['scJersey' => '#27282a']] + $looks['tribal'];
     $looks['tribalPolo'] = ['zoneColors' => []] + $looks['tribal'];
     $looks['bibsModel'] = ['zoneColors' => ['netballBib' => '#27282a']] + $looks['bibs'];

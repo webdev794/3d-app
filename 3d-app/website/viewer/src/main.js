@@ -719,7 +719,7 @@ const recipeFor = (part) => {
   // model, never the made raglan tee; every other garment under a print layout as before.)
   const gated = layout && !drawnOn(part) && !kitKeep(); /* FIXER20-KT; FIXER21-FIT: a model with a fit is kept (below) */
   // (A Full kit's shorts / jersey on a Shorts / Jersey / Football jersey model when its look sets the flag: CLIENTOPS 2026-11-23.)
-  const all = Object.entries(RECIPE_MODELS).filter(([, m]) => m.part === part && (!m.garment || m.garment === design.garment || (design.garment === 'fullkit' && m.part === m.garment && ['shorts', 'jersey', 'nfljersey'].includes(m.part))));
+  const all = Object.entries(RECIPE_MODELS).filter(([, m]) => m.part === part && (!m.garment || m.garment === design.garment || (design.garment === 'fullkit' && ((m.part === m.garment && ['shorts', 'jersey', 'nfljersey'].includes(m.part)) || (m.part === 'trackpants' && m.garment === 'shorts' /* FIXER28: a kit's pants */)))));
   // (the retired football-jersey model's flag (fbJersey) counts as the rugby jersey's: old saved designs show the new model)
   const flagged = (f) => HEX6.test(design.zoneColors?.[f] ?? '') || (f === 'rugbyJersey' && HEX6.test(design.zoneColors?.fbJersey ?? ''));
   // (`except`: a wide model's tiles that keep another model of their own (HOODIE 2026-11-19: the pullover hoodie's model on every
@@ -979,6 +979,9 @@ function kitList(kind) {
   if (kind === 'fullkit' && bballKitOn()) list = BBALL_KIT;
   // (The American Football Game Kit (zoneColors.afJersey): its jersey on the AF game jersey's model, CLIENTOPS 2026-11-23.)
   if (kind === 'fullkit' && !layout && HEX6.test(design.zoneColors?.afJersey ?? '')) list = list.map((p) => (p === 'jersey' ? 'nfljersey' : p));
+  // (FIXER28 16 Dec, client 1215: a Full kit whose look sets a full-length pants model's flag (the Game Kit's zoneColors.afPants)
+  // shows those pants (their model, as the Game Pants tile) in place of its shorts, as the kit's picture)
+  if (kind === 'fullkit' && !layout && recipeFor('trackpants')) list = list.map((p) => (p === 'shorts' ? 'trackpants' : p));
   // (Ready-made full-length pants and leggings added by the shared recipe (MODELQ2 2026-11-16: models with part
   // 'trackpants' and garment 'shorts'): a Shorts tile whose look sets such a model's flag shows those pants alone, as the
   // track pants' part and print (trackpants.js), on their own model.)

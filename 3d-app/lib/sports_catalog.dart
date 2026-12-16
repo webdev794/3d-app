@@ -1539,10 +1539,12 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'scJersey': '#27282a',
     },
   };
+  // (FIXER28 16 Dec, client 1215: the Game Kit shows the Game Pants (their
+  // model, flag afPants) as its picture, not shorts; as config/catalog.php.)
   looks['nflgameModel'] = {
     ...looks['nflgame']!,
     'zoneColors': <String, String>{
-      'trainingShorts': '#27282a',
+      'afPants': '#27282a',
       'afJersey': '#27282a',
     },
   };

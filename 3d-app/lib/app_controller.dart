@@ -2317,7 +2317,16 @@ class AppController extends ChangeNotifier {
       if (team.isEmpty || !reading.nameOnFront) {
         hidden['top_wordmark'] = {'hidden': true};
       }
-      marks = hidden;
+      // (FIXER28 16 Dec, client 15 Dec: the tile's own mark places are kept
+      // (the wordmark and the "3" either side of the chest, as its mockup);
+      // reset to the defaults, the team name sat centred over the "3". A
+      // team name read from the picture shows even where the tile hid it.)
+      final kept = copyMarks(marks);
+      final word = kept['top_wordmark'];
+      if (team.isNotEmpty && reading.nameOnFront && word is Map) {
+        kept['top_wordmark'] = Map<String, dynamic>.from(word)..remove('hidden');
+      }
+      marks = {...kept, ...hidden};
       if (reading.garment == 'Track jacket') {
         trackStyle = reading.hood ? 'hood' : 'collar';
       }

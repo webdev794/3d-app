@@ -835,6 +835,7 @@ export class KitPainter {
   }
 
   markText(design, name, def, str, size, color, maxWidth, outline, family, squeeze = 1) {
+    if (name === 'wordmark') maxWidth = this.wordRoom(design, name, def, size, maxWidth);
     const own = design.marks?.[`${this.partName}_${name}`]?.color;
     const look = design.marks?.[`${this.partName}_${name}`]?.look;
     const ink0 = /^#[0-9a-f]{6}$/i.test(own ?? '') ? own : color; /* FIXER22-MZ */ const mz = this.model?.marksZone, ink = mz && (name === 'name' || name === 'number') && HEX.test(design.zoneColors?.[mz] ?? '') && (!own || /^#ffffff$/i.test(own)) ? design.zoneColors[mz] : ink0;
@@ -859,6 +860,26 @@ export class KitPainter {
     const narrow = (draw) => (g) => { if (squeeze !== 1) g.scale(squeeze, 1); const s = draw(g); return s && squeeze !== 1 ? { ...s, w: s.w * squeeze } : s; };
     if (str && look) this.mark(design, name, def, narrow((g) => drawWord(g, str, size, ink, maxWidth, look, outline, design.main, family)));
     else if (str) this.mark(design, name, def, narrow(() => this.centredText(str, size, ink, maxWidth, outline, family)));
+  }
+
+  /**
+   * FIXER28 16 Dec (client 15 Dec, af-gamekit-app-3d.png: the team name MANTIS ran over the "3" on the chest): the room a chest
+   * word has beside a text object at its height on the same side (the AF kits' "3" on the other side of the chest): at most
+   * twice its distance to that object's near edge (less 1.2 cm), so a long team name is drawn narrower, never over it. A word
+   * already clear of it keeps its own width.
+   */
+  wordRoom(design, name, def, size, maxWidth) {
+    const o = design.marks?.[`${this.partName}_${name}`] ?? {}, num = (v, d) => (Number.isFinite(v) ? v : d);
+    const side = o.side === 'front' || o.side === 'back' ? o.side : def.side, X = num(o.x, def.x), Y = num(o.y, def.y), s = num(o.scale, 1) || 1;
+    let room = maxWidth;
+    for (const l of design.layers ?? []) {
+      if (l?.type !== 'text' || l.hidden || !l.text || (l.part ?? 'top') !== this.partName || (l.side ?? 'front') !== side || !Number.isFinite(l.x) || !Number.isFinite(l.y)) continue;
+      const h = Number.isFinite(l.size) ? l.size : 0.06, half = 0.31 * h * String(l.text).length;
+      if (Math.abs(l.y - Y) > (h + size * s) / 2) continue;
+      const gap = Math.abs(l.x - X) - half - 0.012;
+      if (gap > 0.02) room = Math.min(room, (2 * gap) / s);
+    }
+    return room;
   }
 
   /** An image mark fitted into boxW x boxH metres. */
@@ -3238,7 +3259,9 @@ export class KitPainter {
       if ((layer.part ?? 'top') !== this.partName) continue;
       // (FIXER8 2026-12-08, the American football jersey under a design picture: the tile's own objects (ids 'tile-...') are
       // not printed over the customer's picture.)
-      if (this.model?.drawn && design.layout && this.layoutBase && String(layer.id ?? '').startsWith('tile-')) continue;
+      // (FIXER29-AFL 16 Dec, user: the tile look's own shapes (its band / bib shapes) are never drawn over any upload, on any
+      // model: the AFL guernsey's chest bands hid the customer's picture. Texts and marks as before.)
+      if ((this.model?.drawn || layer.type === 'shape') && design.layout && this.layoutBase && String(layer.id ?? '').startsWith('tile-')) continue;
       const back = layer.side === 'back';
       const img = layer.type === 'image' ? await this.image(layer.src) : null;
       if (layer.type === 'image' && !img) continue;
