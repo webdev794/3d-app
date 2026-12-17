@@ -45,6 +45,7 @@ import { readLayout, findPanels, confirmPanels, hemFold, joinLines, drawPockets,
 import { regionsFor, warpLayout, panelColour, panelSides, DRAWN, drawingSides, orderDrawing, lineColour, eraseOutline, drawnCut, drawnSleeves, sleevedShape, unprojectPhoto, drawingGrow, modelFlatOf } from './layout-warp.js';
 import { varsityLayout } from './varsitylayout.js'; /* FIXER19-VL */
 import { fitLayout, fitRestore, FIT_MODELS } from './fitlayout.js'; /* FIXER21-FIT */
+import { createBackgroundChooser } from './backgrounds.js';
 
 const params = new URLSearchParams(location.search);
 const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || params.has('mobile');
@@ -138,6 +139,9 @@ const HQ = hqWanted(params);
 
 const scene = new THREE.Scene();
 scene.background = backdrop();
+// Shared website/app control. Because it changes the Three scene itself, every
+// existing capture, mockup and 3D download automatically uses the chosen background.
+const backgroundChooser = createBackgroundChooser(scene, scene.background, (background) => post({ type: 'background', background }));
 const pmrem = new THREE.PMREMGenerator(renderer);
 // The tiers: the stadium's own light (floodlights, a warm key, cool rims) in every reflection and sheen.
 const environmentLight = () => pmrem.fromScene(Q ? stadiumEnvironment({ softbox: LOOK2 }) : new RoomEnvironment(), Q ? 0.03 : 0.04);
@@ -185,7 +189,7 @@ const environmentReady = new Promise((resolve) => {
       texture = new THREE.CanvasTexture(soft);
       texture.colorSpace = THREE.SRGBColorSpace;
     }
-    scene.background = texture;
+    backgroundChooser.setStudio(texture);
     coverBackground();
     resolve();
   }, undefined, () => resolve());
@@ -1500,6 +1504,19 @@ function buildKit(kind) {
     parts[parts.length - 1].piping = piping;
     parts[parts.length - 1].cordStrips = cordStrips;
   }
+  // American Football Game Kit only: both ready-made pieces are worn by one player. The pants model is naturally
+  // much broader at its waistband than the jersey model is at its hem, and the generic full-kit stack puts the jersey
+  // above that band. Display transforms bring their join to one body: shoulder-pad jersey wider/longer and lowered over
+  // a narrower, slightly shorter pair of Game Pants. Standalone Game Jersey / Game Pants never enter this branch.
+  if (kind === 'fullkit' && !layout && HEX6.test(design.zoneColors?.afJersey ?? '') && HEX6.test(design.zoneColors?.afPants ?? '')) {
+    const pants = parts.find((p) => p.tripo?.data === window.TRIPO_MESHES?.['afootball-pants']);
+    const jersey = parts.find((p) => p.tripo?.data === window.TRIPO_MESHES?.['afootball-jersey']);
+    if (pants && jersey) {
+      pants.rim.parent.scale.set(0.82, 0.90, 0.88);
+      jersey.rim.parent.scale.set(1.15, 1.15, 1.18);
+      jersey.rim.parent.position.y = 0.80;
+    }
+  }
   { const sh = parts.find((p) => p.painter.partName === 'shorts' && p.tripo), je = parts.find((p) => p.painter.kind === 'jersey' && p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['rugby-vneck-jersey']); if (sh && je && sh.tripo.data === window.TRIPO_MESHES?.[RL_SHORTS]) tuckShortsUnderHem(sh, je); } /* FIXER7-TUCK-B */
   { const sh = parts.find((p) => p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['basketball-shorts']), je = parts.find((p) => p.tripo?.data && p.tripo.data === window.TRIPO_MESHES?.['basketball-singlet']); if (sh && je && sh !== je && sh.rim && je.rim) { tuckShortsUnderHem(sh, je, 0.95); { const gs = sh.rim.parent, gj = je.rim.parent, pj = je.tripo.geometry.getAttribute('position'), BINS = 48, hem = new Float32Array(BINS).fill(9); const bin = (x, z) => (((Math.round((Math.atan2(x, z) / (2 * Math.PI)) * BINS) % BINS) + BINS) % BINS); for (let i = 0; i < pj.count; i++) { const b = bin(pj.getX(i) * gj.scale.x, pj.getZ(i) * gj.scale.z), y = pj.getY(i) * gj.scale.y + gj.position.y; if (y < hem[b]) hem[b] = y; } const cut = Float32Array.from(hem, (h, b) => Math.min(h, hem[(b + 1) % BINS], hem[(b + BINS - 1) % BINS])); const gS = gs.scale.clone(), gP = gs.position.clone(); gs.traverse((o) => { if (!o.isMesh || !o.material) return; for (const m of (Array.isArray(o.material) ? o.material : [o.material])) { const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey; m.onBeforeCompile = function (sd, r) { if (prev) prev.call(this, sd, r); sd.uniforms.bbHem = { value: cut }; sd.uniforms.bbS = { value: gS }; sd.uniforms.bbP = { value: gP }; sd.vertexShader = sd.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBbK;\nuniform vec3 bbS;\nuniform vec3 bbP;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n\tvBbK = transformed * bbS + bbP;'); sd.fragmentShader = sd.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBbK;\nuniform float bbHem[ 48 ];').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n\t{ float bbA = atan( vBbK.x, vBbK.z ); int bbB = int( mod( floor( bbA / 6.2831853 * 48.0 + 0.5 ), 48.0 ) ); if ( abs( bbA ) < 1.45 && vBbK.y > bbHem[ bbB ] ) discard; }'); }; m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + '-bbhem'; }; m.needsUpdate = true; } }); } } /* COORD-BB-CLIP (user: no bit of the Basketball kit shorts may show over the singlet; tester -652): in that kit only, the shorts are cut off per pixel exactly at the singlet's hem line at the front and sides (shape unchanged, nothing moved); full width again (the 8% narrowing showed the waistband from below at the sides) */ } /* COORD-TUCK-BB (client 11 Dec: the Basketball kit's shorts waistband showed through the singlet's front; the Rugby Kit's tuck) */
   dressParts(true);
@@ -2039,6 +2056,7 @@ async function readLayoutFile(src, drawing = false) {
   const long = Math.min(mobile ? 3000 : 4800, renderer.capabilities.maxTextureSize);
   const read = await readLayout(String(src ?? ''), { long });
   let image = read.image;
+  /* FIXER27 17 Dec: a PDF's picture marked as one (fitlayout.js: the RU jersey's seam lift leaves factory layouts as they are) */ if (/^data:application\/pdf/i.test(String(src ?? '').slice(0, 48))) image.fromPdf = true;
   const found = findPanels(image, read.labels, { drawing });
   if (!found.length) throw new Error(drawing ? 'No garment was found in this picture: it needs the garment on a plain background.' : 'No garment panels were found in this file.');
   if (drawing) orderDrawing(found);
@@ -3236,11 +3254,7 @@ function calmStadium() {
 
 /** Crops the stadium photo like CSS background-size: cover, so it never stretches. */
 function coverBackground() {
-  const tex = scene.background;
-  if (!tex?.image?.width) return;
-  const view = innerWidth / innerHeight, image = tex.image.width / tex.image.height;
-  if (view > image) { tex.repeat.set(1, image / view); tex.offset.set(0, (1 - image / view) * 0.55); }
-  else { tex.repeat.set(view / image, 1); tex.offset.set((1 - view / image) / 2, 0); }
+  backgroundChooser.cover();
 }
 addEventListener('resize', resize);
 resize();
@@ -3395,6 +3409,9 @@ window.viewer = {
   captureDataUrl: capture,
   textureDataUrl: () => parts[0].painter.canvas.toDataURL('image/jpeg', 0.8),
   reset: () => setView('Front'),
+  /** 'studio' | 'charcoal' | 'navy' | 'grey' | 'white', or {dataUrl}; the on-screen chooser calls the same path. */
+  setBackground: (value) => backgroundChooser.set(value),
+  background: () => backgroundChooser.value,
   /** {id} -> posts {type: 'neckShot', id, data}: the neck close-up (Garment style's NECK DETAIL) once the design is on. */
   neckShot: async ({ id } = {}) => { await paintQueue; post({ type: 'neckShot', id, data: neckShot() }); },
   /** {id, x, y} normalised -> posts {type:'pick', id, hit, part, side, x, y, zone}. */
@@ -3442,6 +3459,7 @@ window.viewer = {
   insets: (v = {}) => {
     const n = (k) => Math.max(0, Number(v?.[k]) || 0), first = !appView;
     appView = { top: n('top'), right: n('right'), bottom: n('bottom'), left: n('left') };
+    backgroundChooser.insets(appView);
     document.body.classList.add('in-app');
     if (first && (selected || addSpot)) drawBar();
     else if (barFor && barAt) moveBar(fitBar(barAt.x, barAt.y));
@@ -3456,7 +3474,7 @@ window.viewer = {
   receive: (msg) => {
     try {
       const m = typeof msg === 'string' ? JSON.parse(msg) : msg;
-      const allowed = ['setDesign', 'setView', 'capture', 'reset', 'pick', 'processImage', 'board', 'select', 'boardZoom', 'captureBoard', 'checkLayout', 'layoutFile', 'features', 'colourPick', 'dragHover', 'partPick', 'glowPart', 'objectEdit', 'imageChosen', 'neckShot', 'insets'];
+      const allowed = ['setDesign', 'setView', 'capture', 'reset', 'setBackground', 'pick', 'processImage', 'board', 'select', 'boardZoom', 'captureBoard', 'checkLayout', 'layoutFile', 'features', 'colourPick', 'dragHover', 'partPick', 'glowPart', 'objectEdit', 'imageChosen', 'neckShot', 'insets'];
       if (m && allowed.includes(m.cmd)) Promise.resolve(window.viewer[m.cmd](m.arg)).catch((error) => post({ type: 'error', command: m.cmd, message: error.message }));
     } catch (error) { post({ type: 'error', message: error.message }); }
   },
@@ -3476,6 +3494,7 @@ addEventListener('pagehide', (event) => {
   if (event.persisted || released) return;
   released = true;
   try {
+    backgroundChooser.dispose();
     const textures = new Set([...reliefs.values()]);
     scene.traverse((o) => {
       o.geometry?.dispose();

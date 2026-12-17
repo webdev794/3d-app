@@ -172,7 +172,9 @@ function groupsOf(F, name, keyOf, proj = false) {
   // size round their middles overlapped there, and the picture's middle showed twice.)
   const shift = F.islands.map(() => [0, 0]);
   if (F.seams) for (const g of new Set(gOf.filter(Boolean))) {
-    const js = F.islands.map((I, j) => j).filter((j) => gOf[j] === g && F.islands[j].ox !== undefined).sort((a, b) => F.islands[b].tris - F.islands[a].tris);
+    const legH = Math.max(0, ...F.islands.map((I, j) => (gOf[j] === g && I.ox !== undefined && LEG.test(I.label ?? '') ? I.h : 0)));
+    const legFirst = name === 'legs' ? (j) => (F.islands[j].label === 'waist' && F.islands[j].h > 0.6 * legH ? 1 : 0) : () => 0;   /* FIXER28 17 Dec */
+    const js = F.islands.map((I, j) => j).filter((j) => gOf[j] === g && F.islands[j].ox !== undefined).sort((a, b) => legFirst(a) - legFirst(b) || F.islands[b].tris - F.islands[a].tris);
     if (js.length < 2) continue;
     const placed = [js[0]], rest = new Set(js.slice(1)), at = (j, k) => { const [u, v] = F.seams[j].get(k), I = F.islands[j]; return [I.ox + u * I.w + shift[j][0], I.oy + v * I.h + shift[j][1]]; };
     for (let more = true; more && rest.size;) {
@@ -347,13 +349,15 @@ function drawnSide(image, panel, deep = 0.05) {
   const pkd = pkg.getImageData(0, 0, 8, 8).data, page = [0, 1, 2].map((ch) => Math.round(([0, 7, 56, 63].reduce((s, i) => s + pkd[i * 4 + ch], 0)) / 4));
   const avg = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const out = { rim: lineColour(image, walk(c.Nl, c.Nr), mid, edge), hem: lineColour(image, walk(c.Hr, c.Hl), mid, edge), sleeves: {} };
+  // (the whole drawn garment, body and sleeves in one, read when a model asks for it (fitLayout torsoFrame))
+  let whole; out.whole = () => (whole === undefined ? (whole = polyRead(image, o, inset, 1000, page, deep)) : whole);
   if (!sleeved || c.CTr == null || c.CTl == null) { out.body = polyRead(image, o, inset, 700, page, deep); return out; }
   const plumb = (a, b, u) => { let best = a, bd = Infinity; for (let k = a; ; k = (k + 1) % n) { const e = Math.abs(o[k][0] - o[u][0]); if (e < bd) { bd = e; best = k; } if (k === b) break; } return best; };
   const Sr = plumb(c.Nr, c.CTr, c.Ur), Sl = plumb(c.CTl, c.Nl, c.Ul);
   out.body = polyRead(image, [...walk(Sl, Sr), ...walk(c.Ur, c.Ul)], inset, 700, page, deep);
   const sleeve = (poly, S, U, CT, CB) => {
     const read = polyRead(image, poly, inset, 700, page), A = avg(o[S], o[U]), C = avg(o[CT], o[CB]);
-    return read && { read, A, C, w: (dist(o[S], o[U]) + dist(o[CT], o[CB])) / 2, cuff: lineColour(image, walk(CT, CB), A, edge) };
+    return read && { read, A, C, S: o[S], U: o[U], CT: o[CT][1] <= o[CB][1] ? o[CT] : o[CB], CB: o[CT][1] <= o[CB][1] ? o[CB] : o[CT], w: (dist(o[S], o[U]) + dist(o[CT], o[CB])) / 2, cuff: lineColour(image, walk(CT, CB), A, edge) };
   };
   // (`right`, `left`: on the picture; from the front the wearer's left sleeve is on the picture's right, from behind his right)
   out.sleeves.right = sleeve(walk(Sr, c.Ur), Sr, c.Ur, c.CTr, c.CBr);
@@ -367,6 +371,8 @@ function drawnSide(image, panel, deep = 0.05) {
  * picture's front and back with their outlines); `plain`: the colour of a piece the upload does not give (and of the cloth's
  * inside); `opts.drawing`: the upload is a design picture.
  */
+// (FIXER27 17 Dec: per upload, the RU jersey back's lift by height (see `lift`))
+const liftTabs = new WeakMap();
 export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts = {}) {
   if (!fitReady(tripo)) return null;
   const F = fitOf(tripo.data);
@@ -459,7 +465,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   const seenKeys = new Set(!proj && !bottoms && F.P ? [...Gp.groups.values()].filter((g) => /^body\|/.test(g.key) && (g.patch || F.islands.some((I) => I?.hold && PART_KEY(I) === g.key))).map((g) => g.key) : []);   /* FIXER27: or marked `hold` */
   if (seenKeys.size) {
     const Gs = groupsOf(F, 'parts', PART_KEY, true), Gf = Gp, pick = (j) => (seenKeys.has(PART_KEY(F.islands[j])) ? Gs : Gf);
-    Gp = { gOf: F.islands.map((_, j) => pick(j).gOf[j]), gxy: (j, u, v, c) => pick(j).gxy(j, u, v, c), view: (j, u, v, c) => pick(j).view(j, u, v, c), groups: Gf.groups, seen: (j) => pick(j) === Gs };
+    Gp = { gOf: F.islands.map((_, j) => pick(j).gOf[j]), gxy: (j, u, v, c) => pick(j).gxy(j, u, v, c), view: (j, u, v, c) => pick(j).view(j, u, v, c), groups: Gf.groups, seen: (j) => pick(j) === Gs, Gs };
   }
   const G = legsMode ? groupsOf(F, 'legs', LEGS_KEY) : Gp;
   // (Near-similarity, never row by row (a noisy outline would tear stripes): x by one straight map from the group's sides to
@@ -525,8 +531,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   // (a band: the whole group (a waistband's two halves, a collar's two ends) laid on the band's box)
   const boxFit = (box, j) => (u, v, c) => { const [x, y] = G.gOf[j] ? G.gxy(j, u, v, c) : [u, v]; return [box.x0 + x * (box.x1 - box.x0), box.y0 + (1 - y) * (box.y1 - box.y0)]; };
   // (a sleeve seen in a design picture: along its line from the armhole to the cuff, across at the drawn sleeve's width)
-  const axisFit = (s, j) => {
-    const g = G.gOf[j];
+  const axisFit = (s, j, g = G.gOf[j]) => {
     if (!g || g.pts.length < 10) return null;
     const a = axisOf(g), e = [s.C[0] - s.A[0], s.C[1] - s.A[1]], el = Math.hypot(...e) || 1, m = [-e[1] / el, e[0] / el], k = s.w / a.w;
     return (u, v, c) => {
@@ -561,19 +566,33 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
       if (!Number.isNaN(R.e[b])) continue;
       for (let d = 1; d < NA / 2; d++) { const a = R.e[(b - d + NA) % NA], c = R.e[(b + d) % NA]; if (!Number.isNaN(a) || !Number.isNaN(c)) { R.e[b] = Number.isNaN(a) ? c : Number.isNaN(c) ? a : (a + c) / 2; break; } }
     }
-    // (a leg triangle wholly above the waistband's edge there, or wholly below its own leg's cuff edge there)
+    // (FIXER28 17 Dec: the edge evened out round the body: the band piece's own lower edge runs up and down in the model's
+    // triangle steps (a saw-tooth colour edge); per direction the low quarter of its lowest points over 13 steps (a cuff: the high
+    // quarter of its highest), then down to the lowest of its 7 nearest steps, never more than 1 cm below that quarter (a cuff: up;
+    // a belt loop or a lone low point is passed over), then their mean over 7, read across between the steps)
+    for (const R of [W, C.cuffL, C.cuffR]) if (R) {
+      const lo = R === W, sg = lo ? 1 : -1, q = (l) => { l.sort((a, b) => a - b); return l[lo ? Math.floor(0.25 * (l.length - 1)) : Math.ceil(0.75 * (l.length - 1))]; };
+      const a = Float64Array.from(R.e, (_, b) => { const k = q(Array.from({ length: 13 }, (_, d) => R.e[(b + d - 6 + NA) % NA])); let m = k; for (let d = -3; d <= 3; d++) { const e = R.e[(b + d + NA) % NA]; if (sg * (e - m) < 0 && sg * (k - e) <= 0.01) m = e; } return m; });
+      R.L = Float64Array.from(a, (_, b) => { let m = 0; for (let d = -3; d <= 3; d++) m += a[(b + d + NA) % NA]; return m / 7; });
+    }
+    const lineAt = (R, i) => { const a = ((Math.atan2(P[i] - R.cx, P[i + 2] - R.cz) / (2 * Math.PI) + 1) % 1) * NA - 0.5, b = Math.floor(a), f = a - b; return R.L[(b + NA) % NA] * (1 - f) + R.L[(b + 1) % NA] * f; };
+    // (a leg triangle wholly above the waistband's edge there, or wholly below its own leg's cuff edge there, in the band colour;
+    // one the edge runs through kept with how far above (below at a cuff) the edge each corner is, for its own small copy below)
+    const edge = [];
     for (let t = 0; t < T; t++) {
       const I = F.islands[F.tri[t]];
       if (!I || !LEG.test(I.label)) continue;
       const Cf = C[I.label === 'legL' ? 'cuffL' : 'cuffR'];
-      let up = !!W, down = !!Cf;
-      for (let k = 0; k < 3; k++) {
-        const i = pt(t * 3 + k), y = P[i + 1];
-        if (W && !(y > W.e[dir(W, i)] + 1e-4)) up = false;
-        if (Cf && !(y < Cf.e[dir(Cf, i)] - 1e-4)) down = false;
+      for (const [R, sg, ro] of [[W, 1, 0], [Cf, -1, I.label === 'legL' ? 1 : 2]]) {
+        if (!R) continue;
+        const d = [0, 1, 2].map((k) => { const i = pt(t * 3 + k); return sg * (P[i + 1] - lineAt(R, i)); }), n = d.filter((x) => x > 0).length;
+        if (n === 3) { out[t] = 1; break; }
+        // (in order round their edge, so the copies lie on the canvas beside their neighbours on the model: seen from afar, where
+        // the canvas is read blurred, a copy runs into a like one)
+        if (n) { const i = pt(t * 3); edge.push({ t, d, o: ro + ((Math.atan2(P[i] - R.cx, P[i + 2] - R.cz) / (2 * Math.PI) + 1) % 1) }); break; }
       }
-      if (up || down) out[t] = 1;
     }
+    out.edge = edge;
     return out;
   })() : null;
   // (the waistband's lower edge in each half's group, its lowest 5 % (1: no waistband))
@@ -581,8 +600,14 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   const legTop = (h) => {
     if (legTops.has(h)) return legTops.get(h);
     const l = [];
-    for (let t = 0; t < F.tri.length; t += 1) { const j = F.tri[t], I = F.islands[j]; if (I?.label !== 'waist' || I.half !== h || !G.gOf[j]) continue; const c = t * 3; l.push(G.gxy(j, F.uv[c * 2], F.uv[c * 2 + 1], c)[1]); }
-    const s = Float64Array.from(l).sort(), y = s.length > 20 ? Math.min(1, Math.max(0.5, s[Math.floor(0.05 * (s.length - 1))])) : 1;
+    // (FIXER28 17 Dec: a waist piece laid out as tall as a third of its group is no band (the RL Training Shorts' back: a ring
+    // laid flat); then the legs' own top, their highest 2 %: the waist's lowest put the legs' top a third down, the picture's
+    // first row drawn out over the seat)
+    const tall = (j) => { const I = F.islands[j], g = G.gOf[j]; return I.h !== undefined && I.h > 0.33 * ((g.y1 - g.y0) || 1); };
+    let wild = false;
+    for (let t = 0; t < F.tri.length; t += 1) { const j = F.tri[t], I = F.islands[j]; if (I?.label !== 'waist' || I.half !== h || !G.gOf[j]) continue; if (I.tris > 300 && tall(j)) { wild = true; continue; } const c = t * 3; l.push(G.gxy(j, F.uv[c * 2], F.uv[c * 2 + 1], c)[1]); }
+    if (wild) { l.length = 0; for (let t = 0; t < F.tri.length; t += 1) { const j = F.tri[t], I = F.islands[j]; if (!LEG.test(I?.label ?? '') || I.half !== h || !G.gOf[j] || I.tris < 60) continue; const c = t * 3; l.push(G.gxy(j, F.uv[c * 2], F.uv[c * 2 + 1], c)[1]); } }
+    const s = Float64Array.from(l).sort(), y = s.length > 20 ? Math.min(1, Math.max(0.5, s[Math.floor((wild ? 0.98 : 0.05) * (s.length - 1))])) : 1;
     legTops.set(h, y);
     return y;
   };
@@ -604,7 +629,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     // a narrow seam strip in the picture's own colour on each side (outside the piece and 1.5 % in), so both sides meet in one colour)
     // (FIXER28 16 Dec: straight, where the legs' sides are laid (the piece's sides, flatFit), never along the picture's own outline
     // (its sleeves, its waist): there the strip missed the seam in places and the side seams showed broken stripes and dashes)
-    const cw = cv.width, [sa, sc] = sidesOf(r, 0), xa = pc0.at(sa, m.y0)[0] * cw, xc = pc0.at(sc, m.y0)[0] * cw, inX = 0.025 * (xc - xa);
+    const cw = cv.width, [sa, sc] = sidesOf(r, 0), xa = pc0.at(sa, m.y0)[0] * cw, xc = pc0.at(sc, m.y0)[0] * cw, inX = (F.P && F.VK ? 0.006 : 0.025) * (xc - xa);   /* FIXER28 17 Dec: the seam line (below) instead; only past the picture's own edge pixels */
     g.fillStyle = plain; g.fillRect(0, 0, Math.max(0, xa + inX), ch); g.fillRect(xc - inX, 0, cw - (xc - inX), ch);
     if (bandHex && !triBand) {
       g.fillStyle = bandHex;
@@ -666,6 +691,288 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     reachCache.set(key, out);
     return out;
   };
+  // (FIXER27 17 Dec: a design picture on a top whose sleeve pieces run on down its sides to the hem, sewn to the body all the
+  // way (the American football jersey: yoke, sleeve and side panel one piece of the model): its torso laid as one, seen from
+  // the front, from the whole drawn garment: the body and the sleeve pieces' cloth on the torso (where, so laid, it does not
+  // fall on the picture's sleeve) by the torso's own width (body and side panels together) on the picture's body width; the
+  // arm along the picture's sleeve as before, by the arm's own line. Before, the narrow body piece was stretched to the
+  // picture's whole body and the side panels and yoke were laid along a line through the whole sleeve piece: torn, spiky
+  // edges at the shoulders, smeared sleeves. Ordinary sleeves (not sewn to the body down to its lower part) are left as they were.)
+  const torsoSleeves = (() => {
+    const out = new Set();
+    if (!drawing || !proj || legsMode || !F.P || !F.VK) return out;
+    const bodyKeys = new Set();
+    let y0 = 1e9, y1 = -1e9;
+    for (let t = 0; t < F.tri.length; t++) if (F.islands[F.tri[t]]?.label === 'body') for (let k = 0; k < 3; k++) { const i = F.DI[t * 3 + k]; bodyKeys.add(F.VK[i]); const y = F.P[i * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!(y1 > y0)) return out;
+    // (sewn to the body in at least 12 of the 13 twentieths of its height below 60 %: a seam down the side, not a cuff resting on a hip)
+    for (const L of ['sleeveL', 'sleeveR']) {
+      const bands = new Set();
+      for (let t = 0; t < F.tri.length; t++) if (F.islands[F.tri[t]]?.label === L) for (let k = 0; k < 3; k++) { const i = F.DI[t * 3 + k], f = (F.P[i * 3 + 1] - y0) / (y1 - y0); if (f < 0.6 && bodyKeys.has(F.VK[i])) bands.add(Math.round(f * 20)); }
+      if (bands.size >= 12) out.add(L);
+    }
+    // (both sides, or none: a model with one such side (its other side panel part of the body) is left as it was)
+    if (out.size < 2) out.clear();
+    return out;
+  })();
+  const frameCache = new Map();
+  // (FIXER27 17 Dec, TESTER14 FAIL -691: the arm (its shoulder cap and sleeve) laid round its own line, not as seen: each point by
+  // how far out along the arm it is (from the torso's side to the arm's end: the picture sleeve's armhole to its cuff) and by its
+  // angle round the arm (the top of the arm the sleeve's upper edge, its front / back the middle, under the arm its lower edge).
+  // As seen, the cap's top and the sleeve's sides (turned up, down, away) took one line of the picture each, drawn out into
+  // streaks, and the wrinkles gave saw-tooth edges. The front and back halves meet on the arm's top and under it, where both take
+  // the same edge of the sleeve.)
+  const armCache = new Map();
+  const armOf = (L, s) => {
+    const key = L + '|' + s.A.join(',') + (s.hang ? '|h' : '');
+    if (armCache.has(key)) return armCache.get(key);
+    const P = F.P, idx = [];
+    let n = 0, mx = 0, my = 0, mz = 0, bx0 = 1e9, bx1 = -1e9;
+    for (let t = 0; t < F.tri.length; t++) if (F.islands[F.tri[t]]?.label === L) for (let k = 0; k < 3; k++) { const i = F.DI[t * 3 + k] * 3; idx.push(i); }
+    for (let k = 0; k < idx.length; k++) { const x = P[idx[k]]; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; }
+    // (the torso's side as seen (both halves' sides alike: the front half's), on this arm's side of the body)
+    const T0 = torsoSides();
+    if (!T0) { armCache.set(key, null); return null; }
+    const sg = bx0 + bx1 > 0 ? 1 : -1, side = sg > 0 ? T0[1] : -T0[0], w = T0[1] - T0[0];
+    const pts = idx.filter((i) => P[i] * sg > side + 0.04 * w);
+    if (pts.length < 30) { armCache.set(key, null); return null; }
+    for (const i of pts) { mx += P[i]; my += P[i + 1]; mz += P[i + 2]; n++; }
+    mx /= n; my /= n; mz /= n;
+    // (the arm's line: its cloth's main direction (out from the body), through its middle)
+    const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (const i of pts) { const v = [P[i] - mx, P[i + 1] - my, P[i + 2] - mz]; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a][b] += v[a] * v[b]; }
+    let d = [sg, -0.5, 0];
+    for (let it = 0; it < 30; it++) { const q = [0, 1, 2].map((a) => C[a][0] * d[0] + C[a][1] * d[1] + C[a][2] * d[2]), l = Math.hypot(...q) || 1; d = q.map((v) => v / l); }
+    if (d[0] * sg < 0) d = d.map((v) => -v);
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+    const up = norm([0 - d[1] * d[0], 1 - d[1] * d[1], 0 - d[1] * d[2]]);
+    // (along: 0 where the line leaves the torso's side, 1 at the arm's end (its 99th part))
+    const along = (i) => (P[i] - mx) * d[0] + (P[i + 1] - my) * d[1] + (P[i + 2] - mz) * d[2];
+    const ts = Float64Array.from(pts, along).sort(), tE = ts[Math.floor(0.99 * (ts.length - 1))], t0 = Math.abs(d[0]) > 0.2 ? (sg * side - mx) / d[0] : ts[0];
+    // (the arm's own thickness: its cloth's distance from the line, the median out along it (past 30 %))
+    const rs = [];
+    for (const i of pts) { const v = [P[i] - mx, P[i + 1] - my, P[i + 2] - mz], a = dot(v, d); if ((a - t0) / ((tE - t0) || 1) > 0.3) rs.push(Math.hypot(v[0] - a * d[0], v[1] - a * d[1], v[2] - a * d[2])); }
+    const R0 = rs.length ? Float64Array.from(rs).sort()[rs.length >> 1] : 0.06;
+    // (FIXER28 17 Dec: a hanging sleeve (above): per twenty-fourth round the arm, its hem's place along the arm (the cloth's
+    // farthest out there, its 97th part), smoothed round; a point's way along is to that hem, so the cuff runs round the hem)
+    const fw = [d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]], NA = 24;
+    const angOf = (r) => { const a = Math.atan2(dot(r, fw), dot(r, up)); return ((a / (2 * Math.PI)) * NA + NA) % NA; };
+    let hem = null;
+    if (s.hang) {
+      const per = Array.from({ length: NA }, () => []);
+      for (const i of pts) { const v = [P[i] - mx, P[i + 1] - my, P[i + 2] - mz], a = dot(v, d), r = [v[0] - a * d[0], v[1] - a * d[1], v[2] - a * d[2]]; per[Math.floor(angOf(r)) % NA].push((a - t0) / ((tE - t0) || 1)); }
+      const raw = per.map((l) => (l.length > 5 ? Float64Array.from(l).sort()[Math.floor(0.97 * (l.length - 1))] : NaN)), ok = raw.filter((x) => x > 0.2);
+      if (ok.length > NA / 2) {
+        const fill = raw.map((x, b) => { if (x > 0.2) return x; for (let k = 1; k < NA; k++) for (const c of [b - k, b + k]) { const y = raw[(c + NA) % NA]; if (y > 0.2) return y; } return 1; });
+        hem = fill.map((_, b) => (fill[(b + NA - 1) % NA] + 2 * fill[b] + fill[(b + 1) % NA]) / 4);
+      }
+    }
+    // (FIXER28 17 Dec, TESTER14 FAIL -695: a hanging sleeve: this piece's cloth below the armpit and not out past the torso's side
+    // (its side panel down to the hem) is the torso's: 1 there, 0 on the arm, eased over a little. The arm's own line runs
+    // straight down there, so the side panel read as past the arm's end and took the cuff's blues in jagged blocks)
+    let yPit = 1e9;
+    if (s.hang) for (const i of pts) if ((along(i) - t0) / ((tE - t0) || 1) < 0.25 && P[i + 1] < yPit) yPit = P[i + 1];
+    const sideOf = (i) => { if (!s.hang || !(yPit < 1e9)) return 0; const xo = (P[i] * sg - side) / w, a = Math.min(1, Math.max(0, (0.08 - xo) / 0.05)), b = Math.min(1, Math.max(0, (yPit - P[i + 1]) / (0.04 * w))); return a * b; };
+    const own = s.hang ? (() => {
+      const M = [(s.CB[0] + s.U[0]) / 2, (s.CB[1] + s.U[1]) / 2], ex = s.U[0] - s.CB[0], ey = s.U[1] - s.CB[1], el = Math.hypot(ex, ey);
+      if (!(el > 0)) return null;
+      const Hs = [s.S[0] - M[0], s.S[1] - M[1]];
+      let n = [-ey / el, ex / el];
+      if (n[0] * Hs[0] + n[1] * Hs[1] < 0) n = [-n[0], -n[1]];
+      const L = n[0] * Hs[0] + n[1] * Hs[1];
+      return L > 0 ? { M, n, L } : null;
+    })() : null;
+    const out = { sg, s, map: (c, h) => {
+      const i = F.DI[c] * 3, v = [P[i] - mx, P[i + 1] - my, P[i + 2] - mz], a = dot(v, d), r = [v[0] - a * d[0], v[1] - a * d[1], v[2] - a * d[2]];
+      const tr = (a - t0) / ((tE - t0) || 1); let t = Math.min(1, Math.max(-0.6, tr)); const rl = Math.hypot(...r) || 1, th = Math.asin(Math.min(1, Math.max(-1, dot(r, up) / rl)));
+      // (q: 1 on the arm's top, -1 under it, by the angle up or down from the arm's middle (front and back alike: the two halves meet
+      // on the same place, wherever the model's split between them runs))
+      const q = Math.min(1, Math.max(-1, th / (Math.PI / 2))), e = s.hang ? 0.2 : 0.08, f = (s.hang ? (1 - Math.abs(q)) / 2 : (1 - q) / 2) * (1 - 2 * e) + e;
+      if (hem && tr > 0) { const g = angOf(r), b = Math.floor(g) % NA, w = g - Math.floor(g), he = hem[b] * (1 - w) + hem[(b + 1) % NA] * w; t = Math.min(1, tr / Math.max(0.2, he)); }
+      // (and from a fifth of the way out: the picture's armhole line (straight down from the shoulder) runs through the body's
+      // trims by the neck, which drew a blue streak over the shoulder cap)
+      if (s.hang) t = 0.2 + 0.8 * Math.max(0, t);
+      // (on the picture: between the sleeve's upper edge (S to the cuff's top) and its lower edge (U to the cuff's bottom))
+      const top = [s.S[0] + (s.CT[0] - s.S[0]) * t, s.S[1] + (s.CT[1] - s.S[1]) * t], bot = [s.U[0] + (s.CB[0] - s.U[0]) * t, s.U[1] + (s.CB[1] - s.U[1]) * t];
+      // (FIXER28 17 Dec, TESTER14 FAIL -695: a hanging sleeve: its way up from the hem (0 at the hem, 1 at the shoulder's top), for
+      // the cuff strip (torsoFrame), and its place on its own view's line (the same line, its own picture), where it runs into
+      // the torso by the shoulder)
+      if (own) { const g = Math.min(0.45, Math.max(0.04, 1 - t)); return [own.M[0] + own.n[0] * own.L * g, own.M[1] + own.n[1] * own.L * g, tr, rl / R0, sideOf(i), Math.max(0, 1 - t), (yPit - P[i + 1]) / w]; }
+      return [top[0] + (bot[0] - top[0]) * f, top[1] + (bot[1] - top[1]) * f, tr, rl / R0, sideOf(i), null];
+    } };
+    armCache.set(key, out);
+    return out;
+  };
+  // (FIXER28 17 Dec: a picture's sleeves that hang down (their cuff well below the armhole's middle, the cuff edge short beside
+  // the armhole: an AI design, the jersey drawn as worn): marked `hang`; when only one of a view's two reads so (the other's cuff
+  // corner found up on its shoulder), that one mirrored about the body's middle is used for both)
+  const hangingSleeves = (sl, r) => {
+    if (!sl) return sl;
+    const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const hangs = (s) => !!s?.read && s.C[1] - s.A[1] > 0.25 * d2(s.S, s.U) && d2(s.CT, s.CB) < 0.35 * d2(s.S, s.U);
+    const R = hangs(sl.right), Lf = hangs(sl.left);
+    if (!R && !Lf) return sl;
+    const cx = (r.main.x0 + r.main.x1) / 2, mir = (p) => [2 * cx - p[0], p[1]], flip = (s, o) => ({ ...s, read: o?.read ?? s.read, S: mir(s.S), U: mir(s.U), CT: mir(s.CT), CB: mir(s.CB), A: mir(s.A), C: mir(s.C), hang: true });
+    return { ...sl, right: R ? { ...sl.right, hang: true } : flip(sl.left, sl.right), left: Lf ? { ...sl.left, hang: true } : flip(sl.right, sl.left) };
+  };
+  let hangUsed = false;   /* FIXER28 17 Dec: a hanging sleeve laid (seam line between its halves, below) */
+  let sidesMemo;
+  const torsoSides = () => {
+    if (sidesMemo !== undefined) return sidesMemo;
+    const NB = 64, lo = new Float64Array(NB).fill(1e9), hi = new Float64Array(NB).fill(-1e9);
+    let y0 = 1e9, y1 = -1e9;
+    const own = (I) => I && !I.half && (I.label === 'body' || torsoSleeves.has(I.label));
+    for (let t = 0; t < F.tri.length; t++) if (own(F.islands[F.tri[t]])) for (let k = 0; k < 3; k++) { const y = F.P[F.DI[t * 3 + k] * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    for (let t = 0; t < F.tri.length; t++) if (own(F.islands[F.tri[t]])) for (let k = 0; k < 3; k++) { const c = t * 3 + k, b = Math.min(NB - 1, Math.max(0, Math.floor(((F.P[F.DI[c] * 3 + 1] - y0) / (y1 - y0)) * NB))), x = F.P[F.DI[c] * 3]; if (x < lo[b]) lo[b] = x; if (x > hi[b]) hi[b] = x; }
+    const ls = [], hs = [];
+    for (let b = Math.round(0.15 * NB); b <= Math.round(0.6 * NB); b++) if (hi[b] > lo[b]) { ls.push(lo[b]); hs.push(hi[b]); }
+    const md = (l) => l.sort((p, q) => p - q)[l.length >> 1];
+    sidesMemo = ls.length ? [md(ls), md(hs)] : null;
+    return sidesMemo;
+  };
+  const torsoFrame = (h) => {
+    if (!torsoSleeves.size) return null;
+    if (frameCache.has(h)) return frameCache.get(h);
+    const side = h ? 'back' : 'front', other = h ? 'front' : 'back', vw = views[side] ?? views[other], r = read[side] ?? read[other], ur = unrollOf(F);
+    let out = null;
+    if (vw?.whole && r) {
+      const X = (c) => { const i = F.DI[c] * 3, x = ur ? ur(F.P[i], F.P[i + 1], F.P[i + 2], h) : F.P[i]; return h ? -x : x; };
+      const own = (I) => I && (I.half ? 1 : 0) === h && (I.label === 'body' || torsoSleeves.has(I.label));
+      let y0 = 1e9, y1 = -1e9;
+      for (let t = 0; t < F.tri.length; t++) if (own(F.islands[F.tri[t]])) for (let k = 0; k < 3; k++) { const y = F.P[F.DI[t * 3 + k] * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      // (the torso's width as seen: its cloth's outermost points per row (straight on, its sides turned away not rolled out), their
+      // median over 15-60 % up (below the arms))
+      const NB = 64, lo = new Float64Array(NB).fill(1e9), hi = new Float64Array(NB).fill(-1e9);
+      for (let t = 0; t < F.tri.length; t++) if (own(F.islands[F.tri[t]])) for (let k = 0; k < 3; k++) { const c = t * 3 + k, b = Math.min(NB - 1, Math.max(0, Math.floor(((F.P[F.DI[c] * 3 + 1] - y0) / (y1 - y0)) * NB))), x = h ? -F.P[F.DI[c] * 3] : F.P[F.DI[c] * 3]; if (x < lo[b]) lo[b] = x; if (x > hi[b]) hi[b] = x; }
+      const ls = [], hs = [];
+      for (let b = Math.round(0.15 * NB); b <= Math.round(0.6 * NB); b++) if (hi[b] > lo[b]) { ls.push(lo[b]); hs.push(hi[b]); }
+      const md = (l) => l.sort((p, q) => p - q)[l.length >> 1];
+      if (ls.length && y1 > y0) {
+        const sa = md(ls), sc = md(hs), [pa, pc] = sidesOf(r, 0), m = r.main;
+        const seen = (c) => [pa + ((X(c) - sa) / Math.max(1e-4, sc - sa)) * (pc - pa), m.y0 + (1 - (F.P[F.DI[c] * 3 + 1] - y0) / (y1 - y0)) * (m.y1 - m.y0)];
+        // (a point laid past the drawn garment's outline (the side panels turned away): turned back in over the outline, at most 6 % of
+        // the row's width in, so it takes the cloth just inside the edge (its side panel's colour), never the cut-out's ragged edge
+        // or the fill outside it)
+        const Wr = vw.whole(), ease = (q) => { const row = Wr ? smoothRow(Wr, q[1]) : null; if (row) { const k = 0.06 * (row[1] - row[0]), e = 0.01 * (row[1] - row[0]); if (q[0] > row[1] - e) q[0] = row[1] - e - Math.min(k, q[0] - (row[1] - e)); else if (q[0] < row[0] + e) q[0] = row[0] + e + Math.min(k, row[0] + e - q[0]); } return q; };
+        // (each torso sleeve piece's arm: round its own line (armOf), on the picture's sleeve on its side)
+        const arms = {};
+        const sl = hangingSleeves(vw.sleeves, r);
+        if (sl !== vw.sleeves) hangUsed = true;
+        for (const L of torsoSleeves) { const s = sl?.[(L === 'sleeveL') === (h === 0) ? 'right' : 'left']; arms[L] = s?.read ? armOf(L, s) : null; }
+        out = { pc: main(null, vw.whole()), seen, ease, arms, sa, sc, X: (c) => (h ? -F.P[F.DI[c] * 3] : F.P[F.DI[c] * 3]) };
+        if (sl !== vw.sleeves && out.pc) {
+          // (FIXER28 17 Dec, TESTER14 FAIL -695: hanging sleeves: each arm, front and back half alike, takes its colours up one line
+          // of the FRONT view's same sleeve (from the middle of its hem, square to the hem, up to the shoulder's height), drawn as a
+          // strip beside this view's picture: every point round the arm at one way up from the hem takes one colour, so the cuff
+          // bands run round the arm even and sharp and the two halves meet with one cuff (each half on its own view's slanting
+          // sleeve: blurred white, the cuff in other blues at other heights front and back, a seam down the arm's side))
+          const sF = h && views.front?.sleeves && read.front ? hangingSleeves(views.front.sleeves, read.front) : sl, src = h && sF === views.front?.sleeves ? sl : sF;
+          const GM = 0.45, NS = 256, LW = 16, base = out.pc, cw = base.canvas.width, ch = base.canvas.height, W = cw + 2 * LW, H = Math.max(ch, NS);
+          const lines = ['sleeveL', 'sleeveR'].map((L) => {
+            const q = src?.[L === 'sleeveL' ? 'right' : 'left'];
+            if (!q?.read) return null;
+            const M = [(q.CB[0] + q.U[0]) / 2, (q.CB[1] + q.U[1]) / 2], ex = q.U[0] - q.CB[0], ey = q.U[1] - q.CB[1], el = Math.hypot(ex, ey);
+            if (!(el > 0)) return null;
+            const e = [ex / el, ey / el], Hs = [q.S[0] - M[0], q.S[1] - M[1]];
+            let n = [-e[1], e[0]];
+            if (n[0] * Hs[0] + n[1] * Hs[1] < 0) n = [-n[0], -n[1]];
+            const Ls = n[0] * Hs[0] + n[1] * Hs[1];
+            return Ls > 0 ? { M, e, n, Ls } : null;
+          });
+          if (lines[0] && lines[1]) {
+            const cv = canvasOf(W, H), g = cv.getContext('2d');
+            g.drawImage(base.canvas, 0, 0);
+            g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+            lines.forEach((ln, l) => {
+              const x0 = cw + l * LW, k = 2, sy = (NS - 1) / (GM * ln.Ls), { M, e, n } = ln;
+              g.save(); g.beginPath(); g.rect(x0, 0, LW, NS); g.clip();
+              // (image place p to x0 + LW / 2 + k (e . (p - M)) across, sy (n . (p - M)) down: row 0 at the hem)
+              g.setTransform(k * e[0], sy * n[0], k * e[1], sy * n[1], x0 + LW / 2 - k * (e[0] * M[0] + e[1] * M[1]), -sy * (n[0] * M[0] + n[1] * M[1]));
+              g.drawImage(image, 0, 0);
+              g.restore();
+            });
+            // (each row of a strip its mean across (the picture's grain on the black sleeve drew thin grey rings round the arm))
+            const sd = g.getImageData(cw, 0, 2 * LW, NS), dd = sd.data;
+            for (let l = 0; l < 2; l++) for (let y = 0; y < NS; y++) {
+              const m = [0, 0, 0, 0];
+              for (let x = l * LW + 2; x < (l + 1) * LW - 2; x++) for (let ch = 0; ch < 4; ch++) m[ch] += dd[(y * 2 * LW + x) * 4 + ch];
+              for (let x = l * LW; x < (l + 1) * LW; x++) for (let ch = 0; ch < 4; ch++) dd[(y * 2 * LW + x) * 4 + ch] = Math.round(m[ch] / (LW - 4));
+            }
+            g.putImageData(sd, cw, 0);
+            const lane = { sleeveL: 0, sleeveR: 1 };
+            out.pc = { canvas: cv, at: (px, py) => {
+              if (px <= -1e5) { const l = -1e6 - px; return [(cw + l * LW + LW / 2) / W, (0.5 + Math.min(1, Math.max(0.04 / GM, py / GM)) * (NS - 1)) / H]; }
+              const [u, v] = base.at(px, py);
+              return [(Math.min(1, Math.max(0, u)) * cw) / W, (Math.min(1, Math.max(0, v)) * ch) / H];
+            } };
+            out.lane = lane;
+            // (and the torso's points never on this view's hanging sleeves: a place on the picture past a sleeve's armhole line
+            // (its shoulder corner straight down to its underarm), down to just below the underarm, held on the body's side of
+            // that line (the sleeve hangs over the body's side there: its cuff's inner end showed as a blue and white speck under
+            // the arm))
+            const holes = [sl.right, sl.left].filter((q) => q?.read && q.hang).map((q) => ({ S: q.S, U: q.U, sg: Math.sign(q.C[0] - (q.S[0] + q.U[0]) / 2) || 1 }));
+            const ease0 = out.ease;
+            out.ease = (q) => {
+              const p = ease0(q);
+              for (const o of holes) {
+                const span = o.U[1] - o.S[1];
+                if (!(span > 0) || p[1] < o.S[1] || p[1] > o.U[1] + 0.06 * span) continue;
+                const f = Math.min(1, (p[1] - o.S[1]) / span), lx = o.S[0] + (o.U[0] - o.S[0]) * f - o.sg * 0.02 * span;
+                if ((p[0] - lx) * o.sg > 0) p[0] = lx;
+              }
+              return p;
+            };
+          }
+        }
+        if (!vw.whole()) out = null;
+      }
+    }
+    frameCache.set(h, out);
+    return out;
+  };
+  const outwardOf = new Map();
+  const outward = (j) => {
+    if (!torsoSleeves.size) return false;
+    if (outwardOf.has(j)) return outwardOf.get(j);
+    let cx = 0, cz = 0, n = 0;
+    for (let t = 0; t < F.tri.length; t++) if (F.islands[F.tri[t]]?.label === 'body') { const i = F.DI[t * 3] * 3; cx += F.P[i]; cz += F.P[i + 2]; n++; }
+    cx /= n || 1; cz /= n || 1;
+    let o = 0, s = 0;
+    for (let t = 0; t < F.tri.length; t++) {
+      if (F.tri[t] !== j) continue;
+      const a = F.DI[t * 3] * 3, b = F.DI[t * 3 + 1] * 3, c = F.DI[t * 3 + 2] * 3, P = F.P;
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx, mx = (P[a] + P[b] + P[c]) / 3 - cx, mz = (P[a + 2] + P[b + 2] + P[c + 2]) / 3 - cz;
+      if (nx * mx + nz * mz > 0) o++; s++;
+    }
+    const r = s > 0 && o > 0.7 * s;
+    outwardOf.set(j, r);
+    return r;
+  };
+  const torsoPlan = (I, j) => {
+    const T = torsoFrame(I.half ? 1 : 0);
+    if (!T) return null;
+    const A = T.arms[I.label], h = I.half ? 1 : 0;
+    const isArm = I.label !== 'body' && I.label !== 'collar';
+    const stripG = (c) => { if (!T.lane || !A) return null; const q = A.map(c, h); if (q[5] == null) return null; if (q[4] >= 0.5) return q[6] < 0.15 ? 1 : null; const w = Math.min(1, Math.max(0, (q[2] + 0.3) / 0.25), Math.max(0, (2 - q[3]) / 0.6)); return w * w * (3 - 2 * w) >= 0.999 ? q[5] : null; };
+    return { pc: T.pc, at: (u, v, c) => {
+      const s = T.ease(T.seen(c));
+      if (!isArm || !A) return s;
+      // (the shoulder cap and the arm on the sleeve, the yoke by the neck on the torso, run into each other between 30 % and 5 % of the
+      // arm's length in from the torso's side (the sleeve's lines run on back along the picture's shoulder there); the side panels
+      // below, far from the arm's line (past 1.4 to 2 times the arm's own thickness), stay on the torso)
+      const q = A.map(c, h);
+      // (FIXER28 17 Dec: a hanging arm: its side panel below the armpit the torso's; the arm itself on its cuff strip; between
+      // (by the shoulder) run from the torso into its own view's line, on its own picture)
+      // (on the strip only when all three corners of its triangle are: a triangle with corners on the strip and on the picture
+      // drew the whole canvas between them. Just under the armpit the side panel takes the sleeve's own colour (the strip's top):
+      // the picture's armpit there is the cuff's inner end (a blue and white speck))
+      if (T.lane && q[5] != null) { const g = stripG(c); if (g != null && [0, 1, 2].every((m) => stripG(Math.floor(c / 3) * 3 + m) != null)) return [-1e6 - T.lane[I.label], g]; }
+      if (T.lane && q[5] != null && q[4] >= 0.5) return s;
+      const w = Math.min(1, Math.max(0, (q[2] + 0.3) / 0.25), Math.max(0, (2 - q[3]) / 0.6)), k = w * w * (3 - 2 * w);
+      return [s[0] + (q[0] - s[0]) * k, s[1] + (q[1] - s[1]) * k];
+    } };
+  };
   const plan = F.islands.map((I, j) => {
     if (!I) return null;
     const L = I.label, h = I.half, side = h ? 'back' : 'front', other = h ? 'front' : 'back';
@@ -674,6 +981,8 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     // in the legs))
     if (triBand && (L === 'waist' || /^cuff[LR]$/.test(L))) return { pc: plainOf(bandHex), at: null };
     if (L === 'body' || (legsMode && (LEG.test(L) || L === 'waist' || /^cuff[LR]$/.test(L)))) {
+      const tp = L === 'body' && !I.hold ? torsoPlan(I, j) : null;
+      if (tp) return tp;
       const r = read[side] ?? read[other];
       if (!r) return null;
       // (FIXER25 15 Dec: a picture seen from the front laid on a top: a point beyond the picture's own outline on its row (a dress's
@@ -703,7 +1012,64 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
           return q;
         } };
       }
-      return { pc: legsMode ? banded(read[side] ? side : other, r, h) : main(read[side] ? side : other, r), at: (proj || G.seen?.(j)) && !legsMode ? (u, v, c) => { const q = at(u, v, c), row = smoothRow(r, q[1]); if (row) { const k = 0.05 * (row[1] - row[0]); if (q[0] > row[1]) q[0] = row[1] + k * Math.tanh((q[0] - row[1]) / k); else if (q[0] < row[0]) q[0] = row[0] - k * Math.tanh((row[0] - q[0]) / k); } return q; } : at };
+      // (FIXER27 17 Dec: a model printed from both halves by its side seams (data seamHalves, the RU V-neck jersey): its side seam is
+      // the picture's outline, so its cloth points past the row's edge are held just inside it, on the picture's own colour there:
+      // eased out past it they took the blurred fill (soft yellow / blue blobs low on the sides).)
+      // (FIXER27 17 Dec: and an upload's side laid on the flat map (not seen: the RU jersey's front under flat-jersey.png), its cloth past
+      // the picture's outline held inside it the same way: sampled past the outline, by the right seam its band top ran down in a slanted
+      // blue wedge with a soft blur at its foot (the picture's blurred fill there). Not a PDF (left as it was).)
+      const sideIn = tripo.data?.seamHalves ? 0.01 : null;
+      // (FIXER27 17 Dec: an upload (not a mockup photo, not a PDF) on such a model: by each
+      // side seam the back's rows moved to meet the front's at each height (each half laid by its own piece's extent, their hem
+      // bands sat at different heights there: a step at the seam); eased in over the outer 40 % of the back's width at that height
+      // and out over the lower body (from 75 % to 55 % down its picture), so the back's middle and everything higher up (the number,
+      // the marks) are laid as before, and the front as before)
+      // (FIXER27 17 Dec: such a model's side laid on the flat map (the RU jersey's front under flat-jersey.png): by its side seams its rows
+      // taken as seen from its side instead (by the point's own height, as the back is laid), eased in over the outer 20 % of its width:
+      // the flat map's rows there ran down towards the right seam (the hem band's top in a slanted blue wedge); the middle (the badge)
+      // as before)
+      const seenRow = sideIn !== null && !mocked && !image.fromPdf && G.Gs ? (rr, jj, u, v, c) => { const g = G.Gs.gOf[jj]; if (!g) return null; const M = rr.main, y = G.Gs.gxy(jj, u, v, c)[1]; return M.y0 + (1 - y) * (M.y1 - M.y0); } : null;
+      const seenEdge = (jj, u, v, c) => { const g = G.Gs.gOf[jj], x = g ? G.Gs.gxy(jj, u, v, c)[0] : 0.5, d = Math.min(x, 1 - x), s = Math.min(1, Math.max(0, (0.2 - d) / 0.16)); return s * s * (3 - 2 * s); };
+      const asLaid = (rr, jj, y0, u, v, c) => { const e = seenEdge(jj, u, v, c), y = e > 0 ? seenRow(rr, jj, u, v, c) : null; return y === null ? y0 : y0 * (1 - e) + y * e; };
+      const lift = (() => {
+        if (sideIn === null || mocked || image.fromPdf || !h || legsMode || !F.P) return null;
+        const T = liftTabs.has(read) ? liftTabs.get(read) : liftTabs.set(read, (() => {
+          const NB = 48, bins = [0, 1, 2, 3].map(() => Array.from({ length: NB }, () => [])), xs = [0, 1].map(() => Array.from({ length: NB }, () => []));
+          let y0 = 1e9, y1 = -1e9;
+          for (let t = 0; t < F.tri.length; t++) { if (F.islands[F.tri[t]]?.label !== 'body') continue; for (let k = 0; k < 3; k++) { const Y = F.P[F.DI[t * 3 + k] * 3 + 1]; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; } }
+          const binOf = (Y) => Math.min(NB - 1, Math.max(0, Math.floor(((Y - y0) / ((y1 - y0) || 1)) * NB)));
+          // (the side seams' points: a point of the model in a body piece of each half)
+          const hv = new Map(); for (let t = 0; t < F.tri.length; t++) { const J = F.islands[F.tri[t]]; if (J?.label !== 'body') continue; for (let k = 0; k < 3; k++) { const key = F.VK[F.DI[t * 3 + k]]; hv.set(key, (hv.get(key) ?? 0) | (J.half ? 2 : 1)); } }
+          const fits = new Map();
+          for (let t = 0; t < F.tri.length; t++) {
+            const jj = F.tri[t], J = F.islands[jj], hh = J?.half ? 1 : 0, rr = read[hh ? 'back' : 'front'] ?? read[hh ? 'front' : 'back'];
+            if (J?.label !== 'body' || !G.gOf[jj] || !rr?.main) continue;
+            const f = fits.get(jj) ?? fits.set(jj, flatFit(rr, jj)).get(jj), M = rr.main;
+            for (let k = 0; k < 3; k++) { const c = t * 3 + k, i3 = F.DI[c] * 3; if (hv.get(F.VK[F.DI[c]]) !== 3) continue; xs[F.P[i3] > 0 ? 1 : 0][binOf(F.P[i3 + 1])].push(Math.abs(F.P[i3])); bins[hh * 2 + (F.P[i3] > 0 ? 1 : 0)][binOf(F.P[i3 + 1])].push([Math.abs(F.P[i3]), ((!hh && seenRow ? asLaid(rr, jj, f(F.uv[c * 2], F.uv[c * 2 + 1], c)[1], F.uv[c * 2], F.uv[c * 2 + 1], c) : f(F.uv[c * 2], F.uv[c * 2 + 1], c)[1]) - M.y0) / ((M.y1 - M.y0) || 1)]); }
+          }
+          // (per height and seam (left, right), the seam's rows: their median)
+          const md = (l) => l.sort((p, q) => p - q)[l.length >> 1];
+          const side = (L) => L.length < 2 ? NaN : md(L.map((e) => e[1]));
+          const sms = [0, 1].map((sd) => {
+            const d = Array.from({ length: NB }, (_, b) => side(bins[sd][b]) - side(bins[2 + sd][b]));
+            for (let b = 0; b < NB; b++) if (Number.isNaN(d[b])) for (let e = 1; e < NB; e++) { const o = [b - e, b + e].find((z) => z >= 0 && z < NB && !Number.isNaN(d[z])); if (o !== undefined) { d[b] = d[o]; break; } }
+            return d.map((_, b) => md([-2, -1, 0, 1, 2].map((e) => d[Math.min(NB - 1, Math.max(0, b + e))])));
+          });
+          if (globalThis.__DBGLIFT) sms.forEach((sm) => console.log('lift', sm.map((x) => x.toFixed(3)).join(' ')));
+          // (each seam's own reach out to the side at each height)
+          const xS = xs.map((l) => { const a = l.map((L) => (L.length ? md(L) : NaN)); for (let b = 0; b < NB; b++) if (Number.isNaN(a[b])) for (let e = 1; e < NB; e++) { const o = [b - e, b + e].find((z) => z >= 0 && z < NB && !Number.isNaN(a[z])); if (o !== undefined) { a[b] = a[o]; break; } } return a; });
+          // (by each seam, eased in over the outer 40 % of each half's width (all of it from 95 % out); the middles as before)
+          return [...sms, ...xS].some((sm) => sm.some((x) => Number.isNaN(x))) ? null : (X, Y) => { const sd = X > 0 ? 1 : 0, b = binOf(Y), e = Math.min(1, Math.max(0, (Math.abs(X) / (xS[sd][b] || 1) - 0.6) / 0.35)); return e * e * (3 - 2 * e) * sms[sd][b]; };
+        })()).get(read);
+        const m = r.main;
+        if (!T || !m) return null;
+        return (q, u, v, c) => {
+          const s = Math.min(1, Math.max(0, ((q[1] - m.y0) / ((m.y1 - m.y0) || 1) - 0.55) / 0.2)), w = s * s * (3 - 2 * s);
+          if (w > 0) q[1] += w * T(F.P[F.DI[c] * 3], F.P[F.DI[c] * 3 + 1]) * (m.y1 - m.y0);
+          return q;
+        };
+      })();
+      return { pc: legsMode ? banded(read[side] ? side : other, r, h) : main(read[side] ? side : other, r), at: (proj || G.seen?.(j)) && !legsMode ? (u, v, c) => { const q = lift ? lift(at(u, v, c), u, v, c) : at(u, v, c), row = smoothRow(r, q[1]); if (row) { const k = 0.05 * (row[1] - row[0]); if (sideIn !== null) { const e = sideIn * (row[1] - row[0]); q[0] = Math.min(row[1] - e, Math.max(row[0] + e, q[0])); } else if (q[0] > row[1]) q[0] = row[1] + k * Math.tanh((q[0] - row[1]) / k); else if (q[0] < row[0]) q[0] = row[0] - k * Math.tanh((row[0] - q[0]) / k); } return q; } : sideIn !== null && !mocked && !image.fromPdf ? (u, v, c) => { const q = lift ? lift(at(u, v, c), u, v, c) : at(u, v, c); if (seenRow) q[1] = asLaid(r, j, q[1], u, v, c); const row = smoothRow(r, q[1]); if (row) { const e = sideIn * (row[1] - row[0]); q[0] = Math.min(row[1] - e, Math.max(row[0] + e, q[0])); } return q; } : at };
     }
     if (LEG.test(L)) {
       // (a leg piece laid outside up: its middle the leg's outer side; the front of the left leg its left half, of the right leg its right half)
@@ -712,6 +1078,8 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     }
     if (L === 'sleeveL' || L === 'sleeveR') {
       if (drawing) {
+        const tp = torsoSleeves.has(L) ? torsoPlan(I, j) : null;
+        if (tp) return tp;
         // (from the front the wearer's left sleeve is on the picture's right; from behind, on its left)
         const v = views[side], s = v?.sleeves?.[(L === 'sleeveL') === (h === 0) ? 'right' : 'left'];
         const at = s && axisFit(s, j);
@@ -730,6 +1098,9 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     if (drawing) {
       // (a design picture's trims: its neckline's colour on the collar, each cuff's on its cuff, its hem's on the waistband)
       const v = views[side] ?? views[other];
+      // (FIXER27 17 Dec: on a top laid as one torso (above), its collar too, as seen: the picture's own neckline and trims on it; in
+      // the neckline's one colour its edge showed the model's ragged piece edge round the neck)
+      if (L === 'collar' && torsoFrame(h)) return torsoPlan(I, j);
       if (L === 'collar' || L === 'trim') return { pc: plainOf(v?.rim ?? trim), at: null };
       if (L === 'cuffL' || L === 'cuffR') { const s = v?.sleeves?.[(L === 'cuffL') === (h === 0) ? 'right' : 'left']; return { pc: plainOf(s?.cuff ?? v?.hem ?? trim), at: null }; }
       if (L === 'waist') return { pc: plainOf(bottoms ? v?.rim ?? trim : v?.hem ?? trim), at: null };
@@ -758,6 +1129,10 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   plan.forEach((p, j) => {
     if (p || !F.islands[j]) return;
     const L = F.islands[j].label, h = F.islands[j].half;
+    // (FIXER27 17 Dec: on a top laid as one torso (above), a piece marked inside whose cloth faces out (most of its triangles turned
+    // away from the body's middle: outer cloth the converter took for inside, the American football jersey's lower sides) laid with
+    // the torso; plain, it showed as dark blotches on the side panels)
+    if (L === 'inside' && outward(j) && torsoFrame(h)) { plan[j] = torsoPlan(F.islands[j], j); return; }
     if (L === 'inside' || L === 'hood') { plan[j] = { pc: bottoms && legsMode ? plainOf(bandHex) : bodyPlain, at: null }; return; }
     // (FIXER25 15 Dec: a sleeveless model's armhole bindings (trims out at its sides) under a mockup or a print layout: its body's
     // colour; the upload has sleeves there, no binding, and its band colour (a varsity's white rib) showed as white blotches)
@@ -797,12 +1172,130 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     const ax = solve(bx), ay = solve(by);
     plan[j] = { pc: any.pc, at: (u, v, c) => { const i = pt(c), x = F.P[i], y = F.P[i + 1]; return [ax[0] * x + ax[1] * y + ax[2], ay[0] * x + ay[1] * y + ay[2]]; } };
   });
+  // (FIXER28 17 Dec: bottoms under a top's picture: the model's leg pieces (each leg's front and back) were cut along its triangles'
+  // edges, so where two of them meet (centre front and back, the sides, the inside legs) their pictures met in a saw-tooth. Per
+  // meeting, a smooth seam line through the middle of its teeth (the shared points' mean within 1.5 cm); a leg triangle wholly on
+  // the other piece's side of it takes that piece's picture (as that piece lays it there, from its triangle nearest), one the line
+  // runs through its own small copy with each side's picture (`two`), so the colour edge is that line. The band's edge triangles
+  // keep theirs.)
+  const seam = (legsMode || hangUsed) && F.P && F.VK ? (() => {
+    const T = F.tri.length, P = F.P, DI = F.DI, VK = F.VK, R = 0.015, R2 = R * R, near = new Set((triBand?.edge ?? []).map((e) => e.t));
+    const legOf = (t) => { const j = F.tri[t]; return (legsMode ? LEG.test(F.islands[j]?.label ?? '') : torsoSleeves.has(F.islands[j]?.label)) && plan[j]?.at && !(triBand && (triBand[t] || near.has(t))) ? j : -1; };   /* (FIXER28 17 Dec: or a hanging sleeve's halves) */
+    const stOf = (j, c) => plan[j].pc.at(...plan[j].at(F.uv[c * 2], F.uv[c * 2 + 1], c));
+    const ck = (a, b, e) => ((a + 2048) * 4096 + (b + 2048)) * 4096 + (e + 2048), cell = (x, y, z) => ck(Math.floor(x / R), Math.floor(y / R), Math.floor(z / R));
+    // (each point's leg pieces, one corner each; a grid of the leg corners)
+    const by = new Map(), grid = new Map();
+    for (let t = 0; t < T; t++) {
+      const j = legOf(t);
+      if (j < 0) continue;
+      for (let k = 0; k < 3; k++) {
+        const c = t * 3 + k, v = DI[c], key = VK[v], i = v * 3;
+        let m = by.get(key); if (!m) by.set(key, (m = new Map())); if (!m.has(j)) m.set(j, c);
+        const g = cell(P[i], P[i + 1], P[i + 2]); let l = grid.get(g); if (!l) grid.set(g, (l = [])); l.push(i, j);
+      }
+    }
+    const around = (x, y, z, f) => { const a = Math.floor(x / R), b = Math.floor(y / R), e = Math.floor(z / R); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) { const l = grid.get(ck(a + dx, b + dy, e + dz)); if (l) for (let n = 0; n < l.length; n += 2) f(l[n], l[n + 1]); } };
+    // (the meetings: per pair of pieces their shared points)
+    const pairs = new Map();
+    for (const m of by.values()) {
+      if (m.size < 2) continue;
+      const js = [...m.keys()].sort((a, b) => a - b);
+      for (let a = 0; a < js.length; a++) for (let b = a + 1; b < js.length; b++) {
+        if (!legsMode && F.islands[js[a]].label !== F.islands[js[b]].label) continue;   /* (a sleeve: only its own two halves) */
+        const id = js[a] + ',' + js[b]; let q = pairs.get(id); if (!q) pairs.set(id, (q = { A: js[a], B: js[b], pts: [] }));
+        const c = m.get(js[a]), i = DI[c] * 3; q.pts.push({ p: [P[i], P[i + 1], P[i + 2]], cA: c, cB: m.get(js[b]) });
+      }
+    }
+    // (the line: each shared point moved to the mean of the shared points within R; its across: the mean of the first piece's
+    // points within R less the second's)
+    const line = [], lg = new Map();
+    let pi = 0;
+    for (const q of pairs.values()) {
+      if (q.pts.length < 6) continue;
+      const qg = new Map();
+      for (const r of q.pts) { const g = cell(...r.p); let l = qg.get(g); if (!l) qg.set(g, (l = [])); l.push(r); }
+      for (const o of q.pts) {
+        const s = [0, 0, 0]; let n = 0;
+        const a0 = Math.floor(o.p[0] / R), b0 = Math.floor(o.p[1] / R), e0 = Math.floor(o.p[2] / R);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) for (const r of qg.get(ck(a0 + dx, b0 + dy, e0 + dz)) ?? []) { const d = (r.p[0] - o.p[0]) ** 2 + (r.p[1] - o.p[1]) ** 2 + (r.p[2] - o.p[2]) ** 2; if (d < R2) { s[0] += r.p[0]; s[1] += r.p[1]; s[2] += r.p[2]; n++; } }
+        const c = s.map((v) => v / n), mA = [0, 0, 0], mB = [0, 0, 0]; let nA = 0, nB = 0;
+        around(...c, (i, j) => { const d = (P[i] - c[0]) ** 2 + (P[i + 1] - c[1]) ** 2 + (P[i + 2] - c[2]) ** 2; if (d >= R2) return; if (j === q.A) { mA[0] += P[i]; mA[1] += P[i + 1]; mA[2] += P[i + 2]; nA++; } else if (j === q.B) { mB[0] += P[i]; mB[1] += P[i + 1]; mB[2] += P[i + 2]; nB++; } });
+        if (!nA || !nB) continue;
+        const nv = [0, 1, 2].map((k) => mA[k] / nA - mB[k] / nB), nl = Math.hypot(...nv);
+        if (nl < 1e-6) continue;
+        const e = { q, c, n: nv.map((v) => v / nl), o, k: pi }, g = cell(...c); let l = lg.get(g); if (!l) lg.set(g, (l = [])); l.push(e); line.push(e);
+      }
+      pi++;
+    }
+    const nearest = (x, y, z, j) => { let best = null, bd = 4 * R2; const a = Math.floor(x / R), b = Math.floor(y / R), e = Math.floor(z / R); for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) { const l = lg.get(ck(a + dx, b + dy, e + dz)); if (l) for (const L of l) { if (L.q.A !== j && L.q.B !== j) continue; const d = (L.c[0] - x) ** 2 + (L.c[1] - y) ** 2 + (L.c[2] - z) ** 2; if (d < bd) { bd = d; best = L; } } } return best; };
+    // (a point of the other piece's triangle beside the line: the other piece's place of a point by that triangle's own map,
+    // the point set on its plane)
+    const other = (L, j, pts) => {
+      const ob = L.q.A === j ? L.q.B : L.q.A, c0 = L.q.A === j ? L.o.cB : L.o.cA, t0 = Math.floor(c0 / 3), Q = [0, 1, 2].map((k) => { const i = DI[t0 * 3 + k] * 3; return [P[i], P[i + 1], P[i + 2]]; }), S = [0, 1, 2].map((k) => stOf(ob, t0 * 3 + k));
+      const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], e1 = sub(Q[1], Q[0]), e2 = sub(Q[2], Q[0]), d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), den = d11 * d22 - d12 * d12;
+      if (Math.abs(den) < 1e-14) return null;
+      return { pc: plan[ob].pc, st: pts.map((pt) => { const w = sub(pt, Q[0]), a = dot(w, e1), b = dot(w, e2), l1 = (d22 * a - d12 * b) / den, l2 = (d11 * b - d12 * a) / den, l0 = 1 - l1 - l2; return [l0 * S[0][0] + l1 * S[1][0] + l2 * S[2][0], l0 * S[0][1] + l1 * S[1][1] + l2 * S[2][1]]; }) };
+    };
+    const cells = [], whole = [];
+    if (!line.length) return { cells, whole };
+    const by2 = new Set();
+    for (const L of line) { const a = Math.floor(L.c[0] / R), b = Math.floor(L.c[1] / R), e = Math.floor(L.c[2] / R); for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) by2.add(ck(a + dx, b + dy, e + dz)); }
+    for (let t = 0; t < T; t++) {
+      const j = legOf(t);
+      if (j < 0) continue;
+      const pts = [0, 1, 2].map((k) => { const i = DI[t * 3 + k] * 3; return [P[i], P[i + 1], P[i + 2]]; }), mid = [0, 1, 2].map((m) => (pts[0][m] + pts[1][m] + pts[2][m]) / 3);
+      if (!by2.has(cell(...mid))) continue;
+      const L = nearest(...mid, j);
+      if (!L) continue;
+      // (each corner's distance past the line, towards the other piece (> 0: on its side); one meeting per triangle, its nearest)
+      const sg = L.q.A === j ? -1 : 1, d = pts.map((pt) => { const N = nearest(...pt, j), M = N && N.q === L.q ? N : L; return sg * ((pt[0] - M.c[0]) * M.n[0] + (pt[1] - M.c[1]) * M.n[1] + (pt[2] - M.c[2]) * M.n[2]); }), n = d.filter((x) => x > 0).length;
+      if (!n) continue;
+      const two = other(L, j, pts);
+      if (!two) continue;
+      // (a far reach of that triangle's map (near the band, where the line stops) can spread the picture far wider than this
+      // triangle's own: then it keeps its own)
+      const span = (st) => Math.max(...[0, 1].map((m) => Math.max(st[0][m], st[1][m], st[2][m]) - Math.min(st[0][m], st[1][m], st[2][m])));
+      if (span(two.st) > 2 * span([0, 1, 2].map((k) => stOf(j, t * 3 + k))) + 0.01) continue;
+      if (n === 3) whole.push({ t, ...two });
+      else cells.push({ t, d, two, o: 3 + L.k + mid[1] });
+    }
+    return { cells, whole };
+  })() : null;
   // Shelf-pack the used pieces on the painter's canvas.
   const W = painter.canvas.width, H = painter.canvas.height;
   const bandPlan = triBand ? { pc: plainOf(bandHex), at: null } : null;
   const list = [...new Set([...plan.map((p) => p?.pc ?? fallback), ...(bandPlan ? [bandPlan.pc] : [])])], gap = 6;
   const isPlain = (p) => p.canvas.width <= 8;
-  const pack = (k) => { let x = gap, y = gap, row = 0; const at = []; for (const p of list) { const w = isPlain(p) ? 48 : Math.max(12, Math.ceil(p.canvas.width * k)), h = isPlain(p) ? 48 : Math.max(12, Math.ceil(p.canvas.height * k)); if (x + w + gap > W) { x = gap; y += row + gap; row = 0; } at.push([x, y, w, h]); x += w + gap; row = Math.max(row, h); } return y + row + gap <= H ? at : null; };
+  const sizeOf = (p, k) => (isPlain(p) ? [48, 48] : [Math.max(12, Math.ceil(p.canvas.width * k)), Math.max(12, Math.ceil(p.canvas.height * k))]);
+  // (FIXER28 17 Dec: a leg triangle the band's edge runs through (triBand.edge): its own small copy of its piece's picture on the
+  // canvas, with the band colour painted on it above the edge line (below it at a cuff), so the colour edge runs straight through
+  // the triangles instead of along their saw-teeth; each copy 10 px wider all round than the triangle, the picture running on there, so it reads cleanly from afar too,
+  // where the canvas is read blurred)
+  const PAD = 10, cells = [...(triBand?.edge ?? []), ...(seam?.cells ?? [])].sort((a, b) => a.o - b.o).map(({ t, d, two }) => {
+    const p = plan[F.tri[t]], pc = p?.pc ?? fallback;
+    // (its corners' places on its piece's picture, held at the picture's edges as the triangle itself shows them)
+    const st = [0, 1, 2].map((k) => { const c = t * 3 + k, [s, q] = p?.at ? pc.at(...p.at(F.uv[c * 2], F.uv[c * 2 + 1], c)) : pc.at(); return [clamp01(s), clamp01(q)]; });
+    // (the triangle's own shape on the model (its corners' distances), laid flat)
+    const i = [0, 1, 2].map((k) => F.DI[t * 3 + k] * 3), len = (a, e) => Math.hypot(F.P[i[a]] - F.P[i[e]], F.P[i[a] + 1] - F.P[i[e] + 1], F.P[i[a] + 2] - F.P[i[e] + 2]);
+    const a = len(0, 1), e = len(0, 2), f = len(1, 2), px = a > 0 ? (a * a + e * e - f * f) / (2 * a) : 0, py = Math.sqrt(Math.max(0, e * e - px * px));
+    const raw = [[0, 0], [a, 0], [px, py]], mx = Math.min(0, px), ext = Math.max(1e-9, Math.max(a, px) - mx, py);
+    return { t, d, pc, st, two, pad: two ? 5 : PAD, shape: raw.map(([u, v]) => [(u - mx) / ext, v / ext]), lens: [[0, 1, a], [0, 2, e], [1, 2, f]], ext };
+  });
+  // (the copy's size: the triangle at the picture's own scale there (its corners' distances on the picture against on the model),
+  // 6 to 40 px across)
+  const cellOf = (c, w, h) => {
+    const A = c.st.map(([s, q]) => [1 + s * (w - 2), 1 + q * (h - 2)]);
+    const r = c.lens.filter(([, , l]) => l > 1e-9).map(([u, v, l]) => Math.hypot(A[u][0] - A[v][0], A[u][1] - A[v][1]) / l).sort((p, q) => p - q);
+    const n = Math.min(40, Math.max(6, (r.length ? r[r.length >> 1] : 0) * c.ext)), S = c.shape.map(([u, v]) => [c.pad + u * n, c.pad + v * n]);
+    return { A, S, cw: Math.ceil(Math.max(...S.map((q) => q[0]))) + c.pad, ch: Math.ceil(Math.max(...S.map((q) => q[1]))) + c.pad };
+  };
+  const pack = (k) => {
+    let x = gap, y = gap, row = 0; const at = [];
+    const put = (w, h, g) => { if (x + w + g > W) { x = g; y += row + g; row = 0; } at.push([x, y, w, h]); x += w + g; row = Math.max(row, h); };
+    for (const p of list) put(...sizeOf(p, k), gap);
+    for (const c of cells) { const b = cellOf(c, ...sizeOf(c.pc, k)); put(b.cw, b.ch, 4); }
+    return y + row + gap <= H ? at : null;
+  };
   let rects = null;
   for (let k = Math.min(1, W / Math.max(...list.map((p) => p.canvas.width))); k > 0.02 && !(rects = pack(k)); k *= 0.95);
   const out = canvasOf(W, H), og = out.getContext('2d');
@@ -810,24 +1303,125 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   og.imageSmoothingQuality = 'high';
   const rectOf = new Map();
   list.forEach((p, j) => { const [x, y, w, h] = rects[j]; og.drawImage(p.canvas, x, y, w, h); rectOf.set(p, rects[j]); });
+  const cellAt = new Map(), snap = cells.length ? canvasOf(W, H) : null;   /* (read from a copy: a canvas drawn onto itself is copied whole every time) */
+  snap?.getContext('2d').drawImage(out, 0, 0);
+  cells.forEach((c, j) => {
+    const [x, y, w, h] = rectOf.get(c.pc), [cx, cy, cw, ch] = rects[list.length + j], b = cellOf(c, w, h);
+    const C = b.S.map(([u, v]) => [cx + u, cy + v]), A = b.A.map(([u, v]) => [x + u, y + v]);
+    // (first its colour where its corners below the edge (above it at a cuff) lie, all over; then its piece's picture laid on it
+    // exactly as the triangle shows it (the picture's place of each corner onto the copy's corner), within the piece)
+    const ks = [0, 1, 2].filter((k) => c.d[k] <= 0), mean = (m, lo, hi) => Math.min(hi, Math.max(lo, ks.reduce((z, k) => z + A[k][m], 0) / Math.max(1, ks.length)));
+    og.drawImage(snap, Math.floor(mean(0, x + 1, x + w - 2)), Math.floor(mean(1, y + 1, y + h - 2)), 1, 1, cx, cy, cw, ch);
+    // (a triangle held flat onto the picture's edge row (its corners all past the edge) shows that row drawn out across it: its
+    // places spread by a hundredth of the copy's own shape, so the map stays a map and draws just that)
+    const lay = (A, [x, y, w, h], poly) => {
+    const Cm = [0, 1].map((m) => (C[0][m] + C[1][m] + C[2][m]) / 3), [[a0, b0], [a1, b1], [a2, b2]] = A.map((a, k) => [a[0] + 0.01 * (C[k][0] - Cm[0]), a[1] + 0.01 * (C[k][1] - Cm[1])]), DA = (a1 - a0) * (b2 - b0) - (a2 - a0) * (b1 - b0);
+    if (Math.abs(DA) > 1e-6) {
+      // (the map from the canvas to the copy: m11 m12 m21 m22 dx dy, from the three corners)
+      const [[u0, v0], [u1, v1], [u2, v2]] = C, sol = (z0, z1, z2) => { const p = ((z1 - z0) * (b2 - b0) - (z2 - z0) * (b1 - b0)) / DA, q = ((a1 - a0) * (z2 - z0) - (a2 - a0) * (z1 - z0)) / DA; return [p, q, z0 - p * a0 - q * b0]; };
+      const [ma, mc, me] = sol(u0, u1, u2), [mb, md, mf] = sol(v0, v1, v2);
+      const m = 3 * c.pad, bx0 = Math.max(x + 1, Math.floor(Math.min(a0, a1, a2)) - m), by0 = Math.max(y + 1, Math.floor(Math.min(b0, b1, b2)) - m), bx1 = Math.min(x + w - 1, Math.ceil(Math.max(a0, a1, a2)) + m), by1 = Math.min(y + h - 1, Math.ceil(Math.max(b0, b1, b2)) + m);
+      if (bx1 > bx0 && by1 > by0) {
+        og.save(); og.beginPath(); og.rect(cx, cy, cw, ch); og.clip();
+        if (poly) { og.beginPath(); poly.forEach(([px, py], k) => (k ? og.lineTo(px, py) : og.moveTo(px, py))); og.closePath(); og.clip(); }
+        og.transform(ma, mb, mc, md, me, mf); og.beginPath(); og.rect(bx0, by0, bx1 - bx0, by1 - by0); og.clip();
+        og.drawImage(snap, bx0, by0, bx1 - bx0, by1 - by0, bx0, by0, bx1 - bx0, by1 - by0);
+        og.restore();
+      }
+    }
+    };
+    lay(A, [x, y, w, h], null);
+    // (the band colour where the edge's height across the triangle (from its corners) is above 0: the copy's square cut by that line)
+    const [[x0, y0], [x1, y1], [x2, y2]] = C, D = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+    if (Math.abs(D) > 1e-9) {
+      const [d0, d1, d2] = c.d, al = ((d1 - d0) * (y2 - y0) - (d2 - d0) * (y1 - y0)) / D, be = ((x1 - x0) * (d2 - d0) - (x2 - x0) * (d1 - d0)) / D;
+      const dd = ([px, py]) => d0 + al * (px - x0) + be * (py - y0);
+      const sq = [[cx, cy], [cx + cw, cy], [cx + cw, cy + ch], [cx, cy + ch]], poly = [];
+      sq.forEach((A, k) => { const B = sq[(k + 1) % 4], da = dd(A), db = dd(B); if (da > 0) poly.push(A); if ((da > 0) !== (db > 0)) { const f = da / (da - db); poly.push([A[0] + f * (B[0] - A[0]), A[1] + f * (B[1] - A[1])]); } });
+      // (a seam copy: the other piece's picture there, as that piece lays it)
+      if (poly.length > 2 && c.two) { const r2 = rectOf.get(c.two.pc), [X2, Y2, W2, H2] = r2; lay(c.two.st.map(([s, q]) => [X2 + 1 + s * (W2 - 2), Y2 + 1 + q * (H2 - 2)]), r2, poly); }
+      else if (poly.length > 2) { og.save(); og.beginPath(); og.rect(cx, cy, cw, ch); og.clip(); og.fillStyle = '#' + bandHex.replace(/^#/, ''); og.beginPath(); poly.forEach(([px, py], k) => (k ? og.lineTo(px, py) : og.moveTo(px, py))); og.closePath(); og.fill(); og.restore(); }
+    }
+    cellAt.set(c.t, C);
+  });
+  for (const f of seam?.whole ?? []) { const [x, y, w, h] = rectOf.get(f.pc); cellAt.set(f.t, f.st.map(([s, q]) => [x + 1 + clamp01(s) * (w - 2), y + 1 + clamp01(q) * (h - 2)])); }
 
   // Every triangle corner its place; a point used by two islands gets a copy per island (data only).
   const geo = tripo.geometry;
   if (!geo.userData.fitBase) geo.userData.fitBase = { index: geo.index.array.slice(), n: geo.getAttribute('position').count, attrs: Object.fromEntries(Object.entries(geo.attributes).map(([k, a]) => [k, a])) };
   const base = geo.userData.fitBase, idx0 = base.index, T = F.tri.length, order = geo.userData.triOrder?.length === T ? geo.userData.triOrder : null;
   const key = new Map(), src = [], uvs = [], idx = new Uint32Array(T * 3);
-  for (let t = 0; t < T; t++) {
+  // (FIXER27 17 Dec: a model printed from both halves by its side seams (data seamHalves, the RU V-neck jersey: the shader takes
+  // the front's place (uvBody) on the front piece and the back's (uv) on the back piece, per pixel): each body point gets both,
+  // its place on the front's picture and on the back's, so the two pictures meet on the model's own straight side seam. Laid by
+  // its piece of the flat map alone, the pieces' jagged boundary put a few front points past the picture's side edge (soft
+  // yellow / blue blobs and a stepped hem band low on the sides).)
+  const twin = tripo.data?.seamHalves && base.attrs.uvBody && base.attrs.piece ? [0, 1].map((hh) => { let b = -1; F.islands.forEach((I, j) => { if (I?.label === 'body' && I.half === hh && plan[j] && (b < 0 || I.tris > F.islands[b].tris)) b = j; }); return b; }) : null;
+  const uvF = twin && twin[0] >= 0 && twin[1] >= 0 ? [] : null, uvB = uvF ? [] : null;
+  // (a sleeve piece's own island of one half: the largest of its part's sleeve islands)
+  const sleeveOf = (key, hh) => { const nm = String(tripo.data.partKeys?.[key - 1] ?? '').replace(/\|.*$/, ''); let b = -1; F.islands.forEach((I, j) => { if (/^sleeve[LR]$/.test(I?.label ?? '') && I.half === hh && plan[j] && String(I.part ?? '').endsWith(nm) && (b < 0 || I.tris > F.islands[b].tris)) b = j; }); return b; };
+  const placeIn = (pj, u, vv, c) => { const [x, y, w, h] = rectOf.get(pj.pc), [s, q] = pj.at ? pj.pc.at(...pj.at(u, vv, c)) : pj.pc.at(); return [(x + 1 + clamp01(s) * (w - 2)) / W, 1 - (y + 1 + clamp01(q) * (h - 2)) / H]; };
+  // (FIXER28 17 Dec: bottoms under a top's picture: the cloth's inside, seen through the model's seams (thin slits along the legs),
+  // the outside cloth's picture there: each of its points the place of the outside point nearest it (it was all band colour: red
+  // lines along the Game Pants' leg seams); the waistband's and the cuffs' inside so stays their colour)
+  const inner = bottoms && legsMode && F.P ? [] : null, og2 = inner ? new Map() : null, GR = 0.01, gk = (a, b, e) => ((a + 2048) * 4096 + (b + 2048)) * 4096 + (e + 2048);
+  // (the outside point nearest a place, of one piece (its island, or its own small copy) when given)
+  const nearOut = (pt, grp) => {
+    const x0 = Math.floor(pt[0] / GR), y0 = Math.floor(pt[1] / GR), z0 = Math.floor(pt[2] / GR);
+    let best = null, bd = Infinity;
+    for (let r = 1; r <= 3 && !best; r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) { const l = og2.get(gk(x0 + dx, y0 + dy, z0 + dz)); if (l) for (const e of l) { if (grp !== null && e[5] !== grp) continue; const d = (e[0] - pt[0]) ** 2 + (e[1] - pt[1]) ** 2 + (e[2] - pt[2]) ** 2; if (d < bd) { bd = d; best = e; } } }
+    return best;
+  };
+  let lateMid = null;
+  for (let t0 = 0; t0 < T + (inner?.length ?? 0); t0++) {
+    const t = t0 < T ? t0 : inner[t0 - T], late = t0 >= T;
     // (FIXER25: a model that draws its triangles in another order (its inside last): each drawn triangle's own data triangle)
     const td = order ? order[t] : t, isl = F.tri[td], ob = triBand?.[td] ?? 0, p = ob ? bandPlan : plan[isl], pc = p?.pc ?? fallback, [x, y, w, h] = rectOf.get(pc);
+    if (inner && !late && F.islands[isl]?.label === 'inside') { inner.push(t); continue; }
     for (let k = 0; k < 3; k++) {
       const v = idx0[t * 3 + k], c = (td * 3 + k) * 2, u = F.uv[c], vv = F.uv[c + 1];
-      const [s, q] = p?.at ? pc.at(...p.at(u, vv, td * 3 + k)) : pc.at();
-      const U = (x + 1 + clamp01(s) * (w - 2)) / W, V = 1 - (y + 1 + clamp01(q) * (h - 2)) / H;
+      if (late) {
+        // (all three corners from one outside piece (the one nearest the triangle's middle): corners from two pieces drew the
+        // whole picture small across the triangle)
+        const at3 = (k2) => { const i = F.DI[td * 3 + k2] * 3; return [F.P[i], F.P[i + 1], F.P[i + 2]]; };
+        if (k === 0) { const a = at3(0), b = at3(1), e = at3(2); lateMid = nearOut([0, 1, 2].map((m) => (a[m] + b[m] + e[m]) / 3), null); }
+        const hit = lateMid ? nearOut(at3(k), lateMid[5]) ?? lateMid : null;
+        const kk = -(T * 3 + td * 3 + k + 1);
+        let j = key.get(kk);
+        if (j === undefined) { j = src.length; key.set(kk, j); src.push(v); if (hit) uvs.push(hit[3], hit[4]); else { const [bx, by, bw, bh] = rectOf.get(bandPlan?.pc ?? pc); uvs.push((bx + bw / 2) / W, 1 - (by + bh / 2) / H); } if (uvF) { uvF.push(uvs[uvs.length - 2], uvs[uvs.length - 1]); uvB.push(uvs[uvs.length - 2], uvs[uvs.length - 1]); } }
+        idx[t * 3 + k] = j;
+        continue;
+      }
+      const cc = cellAt.get(td)?.[k];
+      const raw = cc || !p?.at ? null : p.at(u, vv, td * 3 + k), [s, q] = cc ? [0, 0] : raw ? pc.at(...raw) : pc.at();
+      const U = cc ? cc[0] / W : (x + 1 + clamp01(s) * (w - 2)) / W, V = cc ? 1 - cc[1] / H : 1 - (y + 1 + clamp01(q) * (h - 2)) / H;
       // (one copy per point and island; within an island Blender's map is one piece, so corners agree)
-      const kk = (v * 65536 + isl) * 2 + ob;   /* (FIXER28: and per band-coloured leg triangle) */
+      const kk = cc ? -(td * 3 + k + 1) : (v * 65536 + isl) * 2 + ob + (raw && raw[0] <= -1e5 ? 2 ** 45 : 0);   /* (FIXER28 17 Dec: a hanging sleeve's point on its cuff strip a copy of its own: its triangles off the strip keep theirs on the picture) */   /* (FIXER28: and per band-coloured leg triangle; an edge triangle's own corners) */
       let j = key.get(kk);
-      if (j === undefined) { j = src.length; key.set(kk, j); src.push(v); uvs.push(U, V); }
+      if (j === undefined) {
+        j = src.length; key.set(kk, j); src.push(v); uvs.push(U, V);
+        if (uvF) {
+          const I = F.islands[isl], h2 = I?.half ? 1 : 0, pr = base.attrs.piece.array, a0 = pr[v * 3], b0 = pr[v * 3 + 1], mine = I?.label === 'body' && !ob && !cc && a0 <= 1 && b0 <= 1;   /* (points of the print and the back piece) */
+          // (FIXER27 17 Dec: an inside piece's point that the flat map gives the print or the back (the hem's turn-up, poking out through the
+          // outside by the side seam): the outside's own places there, so it shows the hem band's colour, not a spike of its own)
+          const ins = !mine && I?.label === 'inside' && !ob && !cc && a0 <= 1 && b0 <= 1 && plan[twin[0]] && plan[twin[1]];
+          if (ins) { const f = placeIn(plan[twin[0]], u, vv, td * 3 + k), g = placeIn(plan[twin[1]], u, vv, td * 3 + k); uvF.push(f[0], f[1]); uvB.push(g[0], g[1]); }
+          else {
+          // (FIXER27 17 Dec: a point by a sleeve's seam (tripomesh RUSL bridges: +100 its body side, +150 its sleeve side, the shader
+          // taking uvBody on the body side and uv on the sleeve side): its place on the body's picture and on the sleeve's, so the
+          // two meet on the sleeve's own seam line (laid by its piece of the flat map alone, they met in a stepped saw-tooth))
+          const sk = !mine && !ob && !cc && (a0 >= 150 || b0 >= 150) ? (a0 >= 150 ? a0 : b0) - 150 : -1;
+          const so = sk > 0 && I?.label === 'body' ? sleeveOf(sk, h2) : -1;
+          const o = mine ? placeIn(plan[twin[1 - h2]], u, vv, td * 3 + k) : so >= 0 ? placeIn(plan[so], u, vv, td * 3 + k) : null;
+          if (sk > 0 && /^sleeve[LR]$/.test(I?.label ?? '') && plan[twin[h2]]) { const q = placeIn(plan[twin[h2]], u, vv, td * 3 + k); uvF.push(q[0], q[1]); uvB.push(U, V); }
+          else if (so >= 0) { uvF.push(U, V); uvB.push(o[0], o[1]); }
+          else if (!o) { uvF.push(U, V); uvB.push(U, V); }
+          else if (h2) { uvF.push(o[0], o[1]); uvB.push(U, V); } else { uvF.push(U, V); uvB.push(o[0], o[1]); }
+          }
+        }
+      }
       idx[t * 3 + k] = j;
+      if (inner) { const i = F.DI[td * 3 + k] * 3, g = gk(Math.floor(F.P[i] / GR), Math.floor(F.P[i + 1] / GR), Math.floor(F.P[i + 2] / GR)); let l = og2.get(g); if (!l) og2.set(g, (l = [])); l.push([F.P[i], F.P[i + 1], F.P[i + 2], U, V, cc ? -(td + 1) : isl * 2 + ob]); }
     }
   }
   const N = src.length;
@@ -838,7 +1432,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     geo.setAttribute(name, new THREE.BufferAttribute(arr, sz, attr.normalized));
   }
   const uv = Float32Array.from(uvs);
-  for (const name of ['uv', 'uvBody', 'uvHalf']) if (name === 'uv' || base.attrs[name]) geo.setAttribute(name, new THREE.BufferAttribute(uv.slice(), 2));
+  for (const name of ['uv', 'uvBody', 'uvHalf']) if (name === 'uv' || base.attrs[name]) geo.setAttribute(name, new THREE.BufferAttribute(uvF && name === 'uv' ? Float32Array.from(uvB) : uvF && name === 'uvBody' ? Float32Array.from(uvF) : uv.slice(), 2));
   geo.setIndex(N > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(Uint16Array.from(idx), 1));
   geo.computeBoundingSphere();
   const data = og.getImageData(0, 0, W, H);

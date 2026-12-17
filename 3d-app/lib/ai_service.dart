@@ -642,11 +642,15 @@ class AiService {
     BriefMode? mode,
     String? sport,
     String? garment,
+    String? product,
   }) async {
+    // (FIXER28 17 Dec, client-1217: [product] the chosen tile as the AI gets
+    // it (tileForAi): the garment drawn, and the sport without its general
+    // style hint, which named other garments.)
     final intent = BriefIntent.of(brief);
     final text = StringBuffer()
       ..writeln('Client brief: ${brief.trim().isEmpty ? '(none)' : brief}')
-      ..writeln(intent.rules(garment ?? ''));
+      ..writeln(intent.rules(product ?? garment ?? ''));
     if (!intent.teamwear) {
       text.writeln(
         'This brief is not teamwear: all 4 concepts keep the brief\'s garment, '
@@ -658,10 +662,12 @@ class AiService {
     }
     // Chosen on the AI Designer (a sports tile or a garment chip): keep to it.
     if (sport != null) {
-      text.writeln('Sport chosen by the client: ${sportForAi(sport)}.');
+      text.writeln(
+        'Sport chosen by the client: ${product != null ? sport : sportForAi(sport)}.',
+      );
     }
-    if (garment != null)
-      text.writeln('Garment chosen by the client: $garment.');
+    if (product != null || garment != null)
+      text.writeln('Garment chosen by the client: ${product ?? garment}.');
     text..writeln(
       'Create exactly 4 clearly different concept directions for this '
       'kit, each designed the way a top custom sublimation sportswear brand '
@@ -1098,7 +1104,12 @@ class AiService {
     bool portrait = true,
     String scene = 'auto',
     bool sceneImage = false,
+    String? product,
   }) {
+    // (FIXER28 17 Dec, client-1217: a chosen tile ([product], tileForAi) is
+    // the garment drawn, and the sport is named without its style hint.)
+    final sportText = product != null ? sport : sportForAi(sport);
+    garment = product ?? garment;
     // A full kit (a top with shorts) stands as worn: each top with its
     // shorts below it (client picture 146.jpg).
     final fullKit = garment.toLowerCase().contains('kit');
@@ -1111,7 +1122,7 @@ class AiService {
     final prompt = StringBuffer(
       team
           ? 'You are the lead designer of a top custom sublimation sportswear '
-                'brand, making a client presentation mockup.\nSport: ${sportForAi(sport)}. Garment: '
+                'brand, making a client presentation mockup.\nSport: $sportText. Garment: '
                 '$garment.\nClient brief: $brief\n${intent.rules(garment)}\n\n'
           : 'You are the lead designer of a premium apparel brand, making a '
                 'client presentation photo.\nGarment: '
@@ -1280,6 +1291,7 @@ class AiService {
     String view = 'presentation',
     String scene = 'auto',
     Uint8List? sceneImage,
+    String? product,
   }) async {
     final backdrop = scene == 'custom' ? sceneImage : null;
     final client = logos.take(backdrop == null ? 4 : 3).toList();
@@ -1299,6 +1311,7 @@ class AiService {
         portrait: portrait,
         scene: scene,
         sceneImage: backdrop != null,
+        product: product,
       ),
       images,
       size: view == 'front'

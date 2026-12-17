@@ -347,7 +347,15 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
           else { onChange({ ...latest.current, pendingDrawing: undefined }); onNotice('Print layout not put on. Use Artwork › Upload print layout to try again.'); }
           return;
         }
-        const patch = await checkDrawing(viewer.current!, src, pending.name, pending.asset, drawingGarment(latest.current.design), !!pending.known);
+        const asked = drawingGarment(latest.current.design);
+        const patch = await checkDrawing(viewer.current!, src, pending.name, pending.asset, asked, !!pending.known);
+        // (FIXER28 17 Dec, client-1217: the tile chosen in the AI designer keeps its garment and 3D model: a picture its model
+        // does not take is not put on, and the kit stays that tile in the design's colours, symbol and lettering.)
+        if (patch && pending.stay && patch.garment !== asked) {
+          onChange({ ...latest.current, pendingDrawing: undefined });
+          onNotice([pending.note, `Your ${productName(latest.current.design, catalog).toLowerCase()} takes your design’s colours, symbol and lettering.`].filter(Boolean).join(' '));
+          return;
+        }
         // The picture carries its own lettering: the position letters read from it (task 9.116) are not added again.
         const layers = latest.current.design.layers?.filter(l => !l.id.startsWith('position-'));
         if (patch) { setSettling(pending.asset); edit({ ...patch, ...(layers && layers.length !== latest.current.design.layers?.length ? { layers } : {}) }, { pendingDrawing: undefined }); onNotice([pending.note, 'Your design is on the 3D kit as drawn. Save the project to keep it.'].filter(Boolean).join(' ')); }

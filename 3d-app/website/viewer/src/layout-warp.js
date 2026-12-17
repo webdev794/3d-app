@@ -443,7 +443,10 @@ export function drawnSleeves(panel, kind, base) {
   const along = ([x, y]) => (x - ARMHOLE[0]) * dx + (y - ARMHOLE[1]) * dy;
   const f = (along(cuffMid('CTr', 'CBr', false)) + along(cuffMid('CTl', 'CBl', true))) / (2 * l);
   if (!(f > 0) || Math.abs(f - 1) < 0.06) return null;
-  const made = Math.max(0.5, Math.min(1.3, f));
+  // (FIXER28 17 Dec, client-1217 3d-wrong-model-arm-gaps.png: no shorter than 0.85: a drawing whose sleeve corner reads short (the
+  // OCEAN print sheet, 0.48) pinched the made jersey's armhole, and gaps opened between the sleeves and the body at the
+  // shoulder and the side. Only the made sleeved tops under a design picture; tiles without one are unchanged.)
+  const made = Math.max(0.85, Math.min(1.3, f));
   return { ...sleeveCut(base, kind, made), sleeve: { drawn: f, made } };
 }
 

@@ -286,6 +286,8 @@ const withinTime = <T,>(work: Promise<T>, ms: number) => new Promise<T>((resolve
 /** The note for a design shown on our closest garment (images/416): the app says the same. */
 const closestNote = (m: { name: string; coming: boolean }, shown: string) => `3D preview on the closest garment: ${shown}${m.coming ? `; a ${m.name} 3D model is coming` : ''}.`;
 const drawnGarments = ['singlet', 'netball-dress', 'jersey', 'nfljersey', 'tee', 'polo', 'pocketpolo'];
+/** (FIXER28 17 Dec, client-1217) A chosen tile whose own model takes the AI picture as a print sheet: not hats, socks or skirts (they keep their shape, in the design's colours). */
+const sheetTiles = (garment: string) => !['socks', 'cap', 'five-panel-cap', 'beanie', 'skirt', 'bucket-hat', 'procedural'].includes(garment);
 /** An AI picture read for the 3D kit (POST /ai/designs/read, task 9.116). */
 type DesignReading = { garment: string; seen: string; exact: boolean; hood: boolean; motif: string | null; crest: { x: number; y: number; w: number; h: number } | null; print?: { x: number; y: number; w: number; h: number } | null; design: Partial<Design> };
 /** The viewer's mark for a full-colour print patch (viewer texture.js PRINT_MARK): two exact pixels at its top left. */
@@ -408,7 +410,8 @@ type DesignOption = { id: string; rank: number; name: string; description: strin
 const asData = async (src: string) => src.startsWith('data:image/') ? src : new Promise<string>((resolve, reject) => { void fetch(src).then(r => r.blob()).then(b => { const f = new FileReader(); f.onload = () => resolve(String(f.result)); f.onerror = reject; f.readAsDataURL(b); }, reject); });
 /** presentation: front and back side by side in one tall 2:3 picture (all four designs and Make HD, 146.jpg; landscape if the model turns the size down); front: one garment, square (the old option cards). */
 type View = 'presentation' | 'front';
-type BriefBody = { prompt: string; sport: string; garment: string; reference_ids: number[] };
+/** product: the tile chosen with the brief ("Women's fitness top"): the AI draws that garment (FIXER28 17 Dec, client-1217). */
+type BriefBody = { prompt: string; sport: string; garment: string; reference_ids: number[]; product?: string };
 /** What "Make HD" costs (Pricing: an HD presentation mockup). */
 const HD_CREDITS = 10;
 
@@ -548,7 +551,7 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
       if (!current()) return;
       setReferences(refs);
     } catch (e) { if (current()) { setError(`Your pictures could not be attached. ${friendlyError(e)}`); setPlanning(false); } return; }
-    const body: BriefBody = { prompt: brief, sport, garment, reference_ids: refs.flatMap(r => r.id ? [r.id] : []) };
+    const body: BriefBody = { prompt: brief, sport, garment, reference_ids: refs.flatMap(r => r.id ? [r.id] : []), ...(chip?.garment === garment && chip.name.trim() ? { product: chip.name.trim() } : {}) };
     lastBrief.current = body;
     if (!(await sceneForRun()) || !current()) { if (current()) setPlanning(false); return; }
     try {
@@ -811,9 +814,12 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
       const read = await api<DesignReading>('/ai/designs/read', { method: 'POST', body: JSON.stringify({ image, sport: draft.sport, garment: draft.garment }) })
         .then(r => r && typeof r.garment === 'string' && r.design ? r : null, () => null);
       if (!current()) return;
+      // (FIXER28 17 Dec, client-1217: a tile chosen with the brief ("Women's fitness top", "AFL guernsey") keeps its own garment
+      // and 3D model: the reading still gives the colours, symbol and lettering, but never another garment.)
+      const tile = lastProduct.current, kept = !!tile?.name.trim() && !(tile as GarmentChip & { custom?: boolean }).custom && tile.garment === draft.design.garment;
       // A shirt we have no 3D model of (a fishing shirt, images/416) opens on its closest garment, with a note saying so.
-      const missing = closestModel(lastBrief.current?.prompt ?? '');
-      const garment = (missing?.garment ?? read?.garment ?? draft.garment) as Design['garment'];
+      const missing = kept ? null : closestModel(lastBrief.current?.prompt ?? '');
+      const garment = (kept ? draft.design.garment : missing?.garment ?? read?.garment ?? draft.garment) as Design['garment'];
       const attached = primary.design.logoImage || references.find(r => r.preview.startsWith('data:image/'))?.preview || null;
       const logo = attached || (read?.crest ? await cropCrest(image, read.crest).catch(() => null) : null);
       // (Client 8 Dec: the picture's own print is no longer laid all over the body as a stand-in: it looked smeared and
@@ -821,7 +827,7 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
       const hasPrint = !!read?.print;
       if (!current()) return;
       const shown = catalog?.garments.find(g => g.id === garment)?.name ?? garment;
-      const note = missing ? closestNote(missing, shown) : read && !read.exact ? `Shown on our ${shown.toLowerCase()}: the closest 3D garment to your ${read.seen || 'design'}.` : '';
+      const note = kept ? '' : missing ? closestNote(missing, shown) : read && !read.exact ? `Shown on our ${shown.toLowerCase()}: the closest 3D garment to your ${read.seen || 'design'}.` : '';
       const design: Design = { ...primary.design, ...(read?.design ?? {}), garment, layout: null, logoImage: logo ?? primary.design.logoImage ?? null, patternImage: null };
       // In the picture's colours (no print sheet): the other garments, and the fallback when the print sheet fails.
       const inColours = (why: string) => {
@@ -829,24 +835,28 @@ export function AiDesigner({ catalog, draft, onChange, requireAuth, onStudio, on
         onStudio();
         onNotice?.([note, why].filter(Boolean).join(' '));
       };
-      if (!drawnGarments.includes(garment)) { inColours(note ? 'It takes your design’s colours, pattern, symbol and lettering.' : `Your ${shown.toLowerCase()} takes your design’s colours, pattern, symbol and lettering.`); return; }
+      // (A chosen tile takes the picture on its own model too (the Studio checks that model takes it); hats, socks and skirts
+      // keep their own shape in the design's colours, as before. A kit's sheet is its top's.)
+      if (kept ? !sheetTiles(garment) : !drawnGarments.includes(garment)) { inColours(note ? 'It takes your design’s colours, pattern, symbol and lettering.' : `Your ${(kept && tile ? tile.name : shown).toLowerCase()} takes your design’s colours, pattern, symbol and lettering.`); return; }
+      const sheetGarment = kept && garment === 'fullkit' ? (named(design).zoneColors as Record<string, string | undefined> | undefined)?.afJersey ? 'nfljersey' : 'jersey' : garment;
       let sheet: { asset: { id: number; name: string }; image: string };
       try {
-        sheet = aiReply(await api<{ asset: { id: number; name: string }; image: string }>('/ai/print-sheet', { method: 'POST', body: JSON.stringify({ image, sport: draft.sport, garment, reference_ids: references.flatMap(r => r.id ? [r.id] : []), name: primary?.name ?? '', front_only: primary?.view === 'front' }) }), ['asset', 'image']);
+        sheet = aiReply(await api<{ asset: { id: number; name: string }; image: string }>('/ai/print-sheet', { method: 'POST', body: JSON.stringify({ image, sport: draft.sport, garment: sheetGarment, ...(kept && tile && sheetGarment === garment ? { product: tile.name.trim() } : {}), reference_ids: references.flatMap(r => r.id ? [r.id] : []), name: primary?.name ?? '', front_only: primary?.view === 'front' }) }), ['asset', 'image']);
       } catch {
         // (Client 8 Dec: no stand-in kit: the person stays here with a plain message, and the same button tries again.)
         if (current()) setError(`Your design could not be put on the 3D model this time. Tap “Open in 3D Designer” to try again.`);
         return;
       }
       // Refine or another page meanwhile: the user stays where they went (the print sheet is kept in Assets).
-      if (current()) putDrawing({ id: sheet.asset.id, name: sheet.asset.name, preview: sheet.image }, design, note);
+      if (current()) putDrawing({ id: sheet.asset.id, name: sheet.asset.name, preview: sheet.image }, design, note, kept);
     } finally { if (current()) setMaking3d(false); }
   }
   /**
    * The print sheet on the 3D kit (no AI): the Studio checks it on the garment the picture was read as, then puts it on
    * exactly as drawn; the read design (colours, symbol, lettering) stays underneath if the check is cancelled or fails.
    */
-  const putDrawing = (picture: Reference, read?: Design, note = '') => { if (!picture.id) return; const top = (drawnGarments.includes(read?.garment ?? draft.garment) ? read?.garment ?? draft.garment : 'singlet') as Design['garment']; onChange({ ...draft, id: undefined, version: undefined, name: draft.name === 'Untitled kit' ? 'My design' : draft.name, garment: top, mode: 'ai', design: named({ ...(read ?? primary?.design ?? draft.design), garment: top, layout: null }), patternMotif: undefined, pendingDrawing: { asset: picture.id, name: picture.name, known: !!read, note: note || undefined } }); onStudio(); };
+  // (stay, FIXER28 17 Dec: the chosen tile's garment and model are kept, client-1217.)
+  const putDrawing = (picture: Reference, read?: Design, note = '', stay = false) => { if (!picture.id) return; const top = (stay && read ? read.garment : drawnGarments.includes(read?.garment ?? draft.garment) ? read?.garment ?? draft.garment : 'singlet') as Design['garment']; onChange({ ...draft, id: undefined, version: undefined, name: draft.name === 'Untitled kit' ? 'My design' : draft.name, garment: top, mode: 'ai', design: named({ ...(read ?? primary?.design ?? draft.design), garment: top, layout: null }), patternMotif: undefined, pendingDrawing: { asset: picture.id, name: picture.name, known: !!read, note: note || undefined, ...(stay ? { stay: true } : {}) } }); onStudio(); };
 
   const full = references.length >= MAX_REFERENCES;
   const garmentChoices = garmentChips(chosen ?? sportInBrief(prompt, tiles));

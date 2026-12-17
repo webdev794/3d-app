@@ -1214,6 +1214,8 @@ Future<void> _planOptions(AppController c, int run) async {
       mode: c.briefMode,
       sport: c.aiSport,
       garment: c.aiGarment,
+      // (FIXER28 17 Dec, client-1217: the chosen tile is the garment drawn.)
+      product: c.aiProduct,
     );
     List<DesignSpec>? specs;
     for (var attempt = 0; specs == null; attempt++) {
@@ -1285,6 +1287,7 @@ Future<void> renderDesign(
       view: v,
       scene: scene,
       sceneImage: c.aiSceneImage,
+      product: c.aiProduct,
     );
     if (run != c.resultsRun) return;
     o.image = image;
@@ -1488,6 +1491,22 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
     );
     final run = c.resultsRun;
     final asked = c.aiGarment ?? c.garment;
+    // (FIXER28 17 Dec, client-1217: a tile chosen with the brief ("Women's
+    // fitness top", "AFL guernsey") keeps its own garment and 3D model: the
+    // reading still gives the colours, symbol and lettering, never another
+    // garment; hats, socks and skirts keep their shape in those colours.)
+    final tile = c.aiTile, product = c.aiProduct;
+    final kept = tile != null && product != null;
+    final sheetable =
+        kept &&
+        !const {
+          'Socks',
+          'Cap',
+          '5 panel cap',
+          'Beanie',
+          'Skirt',
+          'Bucket hat',
+        }.contains(asked);
     DesignReading? reading;
     if (AiService.enabled) {
       c.update(() => c.readingBusy = true);
@@ -1506,7 +1525,7 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
     }
     // Not read (no AI, or the reading failed): the design's own spec on the
     // garment asked for, as before.
-    final garment = reading?.garment ?? asked;
+    final garment = kept ? asked : reading?.garment ?? asked;
     var closest = '';
     if (reading != null) {
       final box = reading.crest;
@@ -1516,8 +1535,10 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
           (box == null ? null : await cropCrest(image, box));
       final printBox = reading.print;
       if (c.resultsRun != run || c.screen != AppScreen.concepts) return;
-      final missing = closestModel(c.brief);
-      closest = missing != null
+      final missing = kept ? null : closestModel(c.brief);
+      closest = kept
+          ? ''
+          : missing != null
           ? '${closestNote(missing)} '
           : reading.exact
           ? ''
@@ -1526,25 +1547,27 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
       c.artwork.add(image);
       // The picture itself goes on next (a drawn garment, signed in): the
       // Studio shows a loading sign until then, not the in-between kit.
-      if (DesignReading.drawn.contains(garment) && c.signedIn) {
+      if ((kept ? sheetable : DesignReading.drawn.contains(garment)) &&
+          c.signedIn) {
         c.placingPicture = true;
       }
       // (Client 8 Dec: the picture's print is no longer laid all over the
       // kit as a stand-in; the kit stays plain until the picture is on.)
-      c.openReading(index, reading, logo: logo);
+      c.openReading(index, reading, logo: logo, keepGarment: kept);
       if (printBox == null) _printFor(reading.motif);
     }
     // A design picture goes on a singlet, jersey, tee or polo (with or
     // without the pocket) only: other garments take the design's colours,
     // pattern, symbol and lettering.
-    if (!DesignReading.drawn.contains(garment) &&
-        (reading != null ||
+    if ((kept ? !sheetable : !DesignReading.drawn.contains(garment)) &&
+        (kept ||
+            reading != null ||
             isHoodie(garment) ||
             isVarsity(garment) ||
             isTrack(garment))) {
       if (reading == null) return _openOnGarment(index, garment);
       say(
-        '$closest${closest.isEmpty ? 'Your ${garment.toLowerCase()} takes' : 'It takes'} '
+        '$closest${closest.isEmpty ? 'Your ${(kept ? tile.name : garment).toLowerCase()} takes' : 'It takes'} '
         'your design’s colours, pattern, symbol and lettering.',
       );
       return;
@@ -1565,11 +1588,20 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
       return;
     }
     c.mockupImage = image;
+    final look = kept ? tileLook(tile.look ?? 'plain')['zoneColors'] : null;
+    final afKit = look is Map && look['afJersey'] != null;
     final Uint8List sheet;
     try {
       sheet = await c.mockupPrintSheet(
         frontOnly: primary.view == 'front',
-        garment: reading?.garment,
+        // (A chosen tile's sheet is drawn as that tile; a kit's as its top.)
+        garment: !kept
+            ? reading?.garment
+            : asked.toLowerCase() != 'full kit'
+            ? product
+            : afKit
+            ? 'Football jersey'
+            : 'Jersey',
       );
     } on AiException catch (e) {
       if (reading != null) {
@@ -1602,7 +1634,8 @@ class _ConceptsScreenState extends State<ConceptsScreen> {
             ? 'ai-print-sheet.png'
             : 'ai-print-sheet.jpg',
         sheet,
-        known: reading != null,
+        known: reading != null || kept,
+        stay: kept,
       );
       if (done != null) say('$closest$done');
     } on Object catch (e) {

@@ -96,7 +96,7 @@ export function dressColour(design: { main?: string; secondary?: string; zoneCol
     return (key === 'body' ? design.main : design.secondary) ?? '#ffffff';
 }
 /** Bump when public/media/viewer/index.html is rebuilt, so browsers load the new 3D viewer. */
-export const VIEWER_VERSION = '2026-10-20-684';
+export const VIEWER_VERSION = '2026-10-20-704';
 
 /**
  * The browser's own private mode, in its own words and with its own shortcut (LIVEFIX L1 2026-11-12): what works at once
@@ -385,6 +385,8 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
     const latestDesign = useRef('');
     const inFlightDesign = useRef<string | null>(null);
     const appliedDesign = useRef<string | null>(null);
+    // (FIXER28 17 Dec: the design that took longer than the wait below: if the viewer still finishes it, the preview carries on.)
+    const lateDesign = useRef<string | null>(null);
     // What the viewer said it is doing for the design in flight (its 'step' messages, plain words): named in the message
     // if that design stops or fails (LIVEFIX L1 2026-11-12).
     const viewerStep = useRef('');
@@ -473,6 +475,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
             // (60 s: a slow but working apply on a modest PC, such as a new garment's first build, never shows the error.)
             designTimer.current = setTimeout(() => {
                 console.warn('3D viewer did not finish the design; last step:', viewerStep.current || '(none reported)');
+                lateDesign.current = inFlightDesign.current;
                 fail(`The 3D preview could not apply this design${viewerStep.current ? ` (it stopped while ${viewerStep.current})` : ''}. Please retry.`);
             }, 60000);
             return;
@@ -540,6 +543,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
         announced.current = false;
         inFlightDesign.current = null;
         appliedDesign.current = null;
+        lateDesign.current = null;
         setStatus('loading');
         setError('');
         setWebglOff(false);
@@ -596,6 +600,20 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
             }
             if (message.type === 'ready') begin();
             if (message.type === 'designApplied') { const shown = (message as { areas?: unknown }).areas; areasCallback.current?.(Array.isArray(shown) ? (shown as Zone[]) : null); } // (PATTERNDND)
+            // (FIXER28 17 Dec, -676 FAIL: a design that only took longer than the wait (a busy PC, a big model loading): when the
+            // viewer does finish it, the error goes and the preview carries on with the newest design (colour changes made
+            // meanwhile included); it no longer stays stopped on the old look.)
+            if (message.type === 'designApplied' && !inFlightDesign.current && failed.current && lateDesign.current) {
+                appliedDesign.current = lateDesign.current;
+                lateDesign.current = null;
+                failed.current = false;
+                engineReady.current = true;
+                revealed.current = true;
+                setError('');
+                if (announced.current) setStatus('ready');
+                shownCallback.current?.(appliedDesign.current);
+                flushRef.current();
+            }
             if (message.type === 'designApplied' && inFlightDesign.current) {
                 if (designTimer.current) clearTimeout(designTimer.current);
                 appliedDesign.current = inFlightDesign.current;

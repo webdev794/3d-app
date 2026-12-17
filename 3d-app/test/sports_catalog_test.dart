@@ -239,6 +239,24 @@ void main() {
     expect(dyoSports.length, sportCategories.where((s) => !s.hidden).length);
   });
 
+  // (FIXER28 17 Dec, client-1217: the AI designer names the chosen tile,
+  // as the website's AiController::tileForAi.)
+  test('the chosen tile as the AI gets it', () {
+    final top = tileForAi('Gymwear', "Women's fitness top", 'Compression top');
+    expect(top, startsWith("Women's fitness top: Cropped long-sleeve"));
+    expect(top, contains('open front'));
+    expect(
+      tileForAi('AFL', 'AFL guernsey', 'Singlet'),
+      'AFL guernsey: Sleeveless match guernsey with your number',
+    );
+    // Any sport's tile; no tile for a typed name or another garment.
+    expect(tileNamed('Training', "women's FITNESS top", 'Compression top'),
+        isNotNull);
+    expect(tileForAi('AFL', 'AFL guernsey', 'Jersey'), isNull);
+    expect(tileForAi('Gymwear', 'My own top', 'Compression top'), isNull);
+    expect(tileForAi('Gymwear', '', 'Compression top'), isNull);
+  });
+
   test('briefs find the new sports; the old words still work', () {
     expect(
       sportInBrief('navy american football jersey')?.id,

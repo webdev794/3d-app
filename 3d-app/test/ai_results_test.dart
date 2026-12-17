@@ -43,6 +43,7 @@ class _FakeAi extends AiService {
     String view = 'presentation',
     String scene = 'auto',
     Uint8List? sceneImage,
+    String? product,
   }) {
     final done = Completer<Uint8List>();
     renders.add((
@@ -61,6 +62,7 @@ class _FakeAi extends AiService {
     BriefMode? mode,
     String? sport,
     String? garment,
+    String? product,
   }) => plan.future;
 }
 

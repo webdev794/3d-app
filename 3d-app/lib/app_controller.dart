@@ -473,6 +473,16 @@ class AppController extends ChangeNotifier {
 
   /// The kit's garment as the user chose it: its tile name, else the garment.
   String get garmentLabel => productName.isNotEmpty ? productName : garment;
+
+  /// (FIXER28 17 Dec, client-1217) The sport's tile the AI brief was given on
+  /// ("Women's fitness top"), if any: the AI draws it, and Open in 3D
+  /// Designer keeps its garment and 3D model.
+  GarmentTile? get aiTile =>
+      tileNamed(aiSport ?? sport, productName, aiGarment ?? garment);
+
+  /// [aiTile] as the AI prompts name it (tileForAi), or null.
+  String? get aiProduct =>
+      tileForAi(aiSport ?? sport, productName, aiGarment ?? garment);
   Color mainColor = const Color(0xff0b1016);
   Color secondaryColor = const Color(0xff00c2cc);
   Color accentColor = const Color(0xff36e3ee);
@@ -938,11 +948,16 @@ class AppController extends ChangeNotifier {
   ///
   /// [known]: the kit's garment is the one the picture was read as (an AI
   /// design, task 9.116), so the check opens on it rather than on a guess.
+  ///
+  /// [stay] (FIXER28 17 Dec, client-1217): the AI designer's chosen tile keeps
+  /// its garment and 3D model: a picture its model does not take is not put
+  /// on (the kit keeps the design's colours) rather than the kit switched.
   Future<String?> importDesignPicture(
     String name,
     Uint8List bytes, {
     bool known = false,
     int? kept,
+    bool stay = false,
   }) async {
     name = cleanFileName(name);
     final lower = name.toLowerCase();
@@ -982,43 +997,44 @@ class AppController extends ChangeNotifier {
       if (!keep) unawaited(api.deleteAsset(asset).catchError((Object _) {}));
     }
     final Map<String, dynamic>? result;
+    // The garment it most likely is (the check screen also reads it from the
+    // drawing's shape, and the user can change it there).
+    final asked = switch (garment) {
+      // A full kit whose top is the American Football jersey's model: the
+      // picture stays on that model (tester 2026-12-08, Game Kit).
+      'Full kit' when zoneColors['afJersey'] != null => 'nfljersey',
+      'Training Tee' => 'tee',
+      'Polo' => 'polo',
+      'Polo with pocket' => 'pocketpolo',
+      'Netball dress' => 'netball-dress',
+      'Football jersey' => 'nfljersey',
+      'Shooting shirt' => 'shooting-shirt',
+      // Socks keep their own shape, with the design's colours.
+      'Socks' => 'socks',
+      // The cap keeps its own shape, with the design's colours.
+      'Cap' => 'cap',
+      '5 panel cap' => 'five-panel-cap',
+      'Beanie' => 'beanie',
+      // The skirt keeps its own shape, with the design's colours.
+      'Skirt' => 'skirt',
+      // The bucket hat keeps its own shape, with the design's colours.
+      'Bucket hat' => 'bucket-hat',
+      // Hoodies are long-sleeved: a drawing of one is read as a sleeved top.
+      'Hoodie' ||
+      'Compression top' ||
+      'Zip hoodie' ||
+      'Varsity jacket' ||
+      'Track jacket' => 'jersey',
+      'Jersey' => 'jersey',
+      _ => 'singlet',
+    };
     try {
       result = await check(
         'data:$type;base64,${base64Encode(bytes)}',
         name,
         asset,
         drawing: true,
-        // The garment it most likely is (the check screen also reads it
-        // from the drawing's shape, and the user can change it there).
-        garment: switch (garment) {
-          // A full kit whose top is the American Football jersey's model: the
-          // picture stays on that model (tester 2026-12-08, Game Kit).
-          'Full kit' when zoneColors['afJersey'] != null => 'nfljersey',
-          'Training Tee' => 'tee',
-          'Polo' => 'polo',
-          'Polo with pocket' => 'pocketpolo',
-          'Netball dress' => 'netball-dress',
-          'Football jersey' => 'nfljersey',
-          'Shooting shirt' => 'shooting-shirt',
-          // Socks keep their own shape, with the design's colours.
-          'Socks' => 'socks',
-          // The cap keeps its own shape, with the design's colours.
-          'Cap' => 'cap',
-          '5 panel cap' => 'five-panel-cap',
-          'Beanie' => 'beanie',
-          // The skirt keeps its own shape, with the design's colours.
-          'Skirt' => 'skirt',
-          // The bucket hat keeps its own shape, with the design's colours.
-          'Bucket hat' => 'bucket-hat',
-          // Hoodies are long-sleeved: a drawing of one is read as a sleeved top.
-          'Hoodie' ||
-          'Compression top' ||
-          'Zip hoodie' ||
-          'Varsity jacket' ||
-          'Track jacket' => 'jersey',
-          'Jersey' => 'jersey',
-          _ => 'singlet',
-        },
+        garment: asked,
         known: known,
       );
     } on Object {
@@ -1036,21 +1052,28 @@ class AppController extends ChangeNotifier {
         : 'singlet';
     // (read once outside the closure: result is nullable inside it, which iOS builds refuse)
     final ownModel = result['keep'] == true;
+    final drawn = switch (top) {
+      'jersey' => 'Jersey',
+      'tee' => 'Training Tee',
+      'polo' => 'Polo',
+      'pocketpolo' => 'Polo with pocket',
+      'netball-dress' => 'Netball dress',
+      'nfljersey' => 'Football jersey',
+      // (A flat garment on the shooting shirt stays on it, CLIENT598.)
+      'shooting-shirt' => 'Shooting shirt',
+      _ => 'Singlet',
+    };
+    // (FIXER21-FIT 14 Dec: a Shorts / pants tile keeps its own garment: the
+    // picture goes on its own model, its front on their front.)
+    // (and any tile whose own model takes uploads the one way: `keep`)
+    final switched = garment != 'Shorts' && !ownModel && drawn != garment;
+    if (stay && switched) {
+      forget();
+      return 'Your ${garmentLabel.toLowerCase()} takes your design’s colours, '
+          'symbol and lettering.';
+    }
     edit(() {
-      // (FIXER21-FIT 14 Dec: a Shorts / pants tile keeps its own garment: the
-      // picture goes on its own model, its front on their front.)
-      // (and any tile whose own model takes uploads the one way: `keep`)
-      if (garment != 'Shorts' && !ownModel) garment = switch (top) {
-        'jersey' => 'Jersey',
-        'tee' => 'Training Tee',
-        'polo' => 'Polo',
-        'pocketpolo' => 'Polo with pocket',
-        'netball-dress' => 'Netball dress',
-        'nfljersey' => 'Football jersey',
-        // (A flat garment on the shooting shirt stays on it, CLIENT598.)
-        'shooting-shirt' => 'Shooting shirt',
-        _ => 'Singlet',
-      };
+      if (switched) garment = drawn;
       layout = copyLayout({
         'asset': asset,
         'name': name.length > 160 ? name.substring(0, 160) : name,
@@ -2158,6 +2181,7 @@ class AppController extends ChangeNotifier {
     bool frontOnly = false,
     String? garment,
   }) async {
+    // ([garment] may be a chosen tile as the AI gets it: aiProduct.)
     final image = mockupImage;
     if (image == null) throw AiException('Create the HD mockup first.');
     sheetBusy = true;
@@ -2260,17 +2284,22 @@ class AppController extends ChangeNotifier {
   /// colours and pattern, with its club symbol ([logo]) and lettering
   /// (netball: the position letters, front and back, and no name). Opens the
   /// studio; the picture itself (the print sheet) may go on after.
+  ///
+  /// [keepGarment] (FIXER28 17 Dec, client-1217): the AI designer's chosen
+  /// tile keeps its garment (and its 3D model and name); the reading gives
+  /// the colours, symbol and lettering only.
   void openReading(
     int index,
     DesignReading reading, {
     Uint8List? logo,
     Uint8List? print,
+    bool keepGarment = false,
   }) {
     final concept = concepts[index];
     selectedConcept = index;
     sport = currentSportName(concept.spec.sport);
     applySpec(concept.spec);
-    garment = reading.garment;
+    if (!keepGarment) garment = reading.garment;
     final s = sportNamed(sport);
     final team = reading.teamName;
     edit(() {
@@ -2296,7 +2325,7 @@ class AppController extends ChangeNotifier {
             'side': 'front',
             'x': 0.0,
             // (Lower on the taller netball dress: as far under its shoulders.)
-            'y': reading.garment == 'Netball dress' ? 0.5 : 0.36,
+            'y': garment == 'Netball dress' ? 0.5 : 0.36,
             'rot': 0,
             'text': reading.letters,
             'size': 0.17,
@@ -2327,17 +2356,19 @@ class AppController extends ChangeNotifier {
         kept['top_wordmark'] = Map<String, dynamic>.from(word)..remove('hidden');
       }
       marks = {...kept, ...hidden};
-      if (reading.garment == 'Track jacket') {
+      if (garment == 'Track jacket' &&
+          reading.garment == 'Track jacket' &&
+          !(keepGarment && aiTile?.trackStyle != null)) {
         trackStyle = reading.hood ? 'hood' : 'collar';
       }
       if (logo != null) logoImage = logo;
       // The picture's own print all over the body (task 9.126).
-      if (print != null && reading.garment != 'Varsity jacket') patternTile = print;
+      if (print != null && garment != 'Varsity jacket') patternTile = print;
       // (FIXER19 11 Dec, client 1211 item 4b, as the website: a varsity jacket
       // in the picture's own colours on its model's parts (body, sleeves, rib
       // trims and their stripes, snaps), no all-over pattern, and no team name
       // or number on the back that the picture does not have.)
-      if (reading.garment == 'Varsity jacket') {
+      if (garment == 'Varsity jacket') {
         String hex(Color c) =>
             '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
         pattern = 'None';

@@ -172,16 +172,61 @@ class AiController extends Controller
             'garment' => ['required', Rule::in(array_column(config('catalog.garments'), 'id'))],
             'reference_ids' => ['sometimes', 'array', 'max:4'],
             'reference_ids.*' => ['required', 'integer', 'distinct', Rule::exists('assets', 'id')->where('user_id', $request->user()->id)],
+            // (FIXER28 17 Dec, client-1217: the tile chosen with the brief ("Women's fitness top"), so the AI draws that garment.)
+            'product' => ['nullable', 'string', 'max:80'],
         ];
     }
 
     /** @return array{0: string, 1: string} the sport (with its style hint) and the garment, as the AI gets them */
     private function names(array $data): array
     {
+        // (FIXER28 17 Dec, client-1217: a chosen tile is named with its own description (and its drawing hint), and the
+        // sport without its general style hint, which named other garments: a "Women's fitness top" came back a jersey.)
+        $tile = self::tileFor($data['sport'], $data['product'] ?? null, $data['garment']);
+        if ($tile) {
+            return [collect(config('catalog.sports'))->firstWhere('id', $data['sport'])['name'], self::tileForAi($tile)];
+        }
+
         return [
             self::sportForAi($data['sport']),
             collect(config('catalog.garments'))->firstWhere('id', $data['garment'])['name'],
         ];
+    }
+
+    /**
+     * The catalogue tile named $product with the garment id $garment: in the sport's own tiles first, then any sport's
+     * (a tile chosen under another sport's name). Null when none (a typed garment, or no tile chosen).
+     */
+    public static function tileFor(string $sport, ?string $product, string $garment): ?array
+    {
+        $name = mb_strtolower(trim((string) $product));
+        if ($name === '') {
+            return null;
+        }
+        $sports = collect(config('catalog.sports'));
+        $own = $sports->firstWhere('id', $sport);
+        foreach ([[$own], $sports->all()] as $list) {
+            foreach ($list as $s) {
+                foreach ($s['tiles'] ?? [] as $t) {
+                    if (($t['garment'] ?? null) === $garment && mb_strtolower(trim((string) ($t['name'] ?? ''))) === $name) {
+                        return $t;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** A tile as the AI gets it: "Women's fitness top: Cropped long-sleeve fitness top in stretch fabric (cropped above…)". */
+    public static function tileForAi(array $tile): string
+    {
+        $text = trim((string) $tile['name']);
+        $about = rtrim(trim((string) ($tile['description'] ?? '')), '.');
+        $hint = trim((string) ($tile['ai'] ?? ''));
+        $label = $text.($about !== '' ? ": {$about}" : '').($hint !== '' ? " ({$hint})" : '');
+        // (The full kit's pictures stand as worn, top over shorts: its label keeps the word "kit" (OpenAiDesigner::mockupPrompt).)
+        return ($tile['garment'] ?? '') === 'fullkit' && ! str_contains(mb_strtolower($label), 'kit') ? "{$label} (full kit)" : $label;
     }
 
     /**
@@ -211,11 +256,14 @@ class AiController extends Controller
             'name' => ['nullable', 'string', 'max:80'],
             // The picture shows the front only (an option card made primary): the back is designed to match.
             'front_only' => ['sometimes', 'boolean'],
+            // (FIXER28 17 Dec, client-1217: the chosen tile, so the sheet is drawn as that garment.)
+            'product' => ['nullable', 'string', 'max:80'],
         ]);
         abort_unless(OpenAiDesigner::enabled(), 503, 'AI generation is not configured on this server.');
         set_time_limit(330);
         $sport = collect(config('catalog.sports'))->firstWhere('id', $data['sport'])['name'];
-        $garment = collect(config('catalog.garments'))->firstWhere('id', $data['garment'])['name'];
+        $tile = self::tileFor($data['sport'], $data['product'] ?? null, $data['garment']);
+        $garment = $tile ? self::tileForAi($tile) : collect(config('catalog.garments'))->firstWhere('id', $data['garment'])['name'];
         try {
             $jpeg = $designer->printSheet($data['image'], $sport, $garment, $this->references($request, $data['reference_ids'] ?? []), (bool) ($data['front_only'] ?? false));
         } catch (RuntimeException $e) {
