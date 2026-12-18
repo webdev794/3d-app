@@ -287,7 +287,7 @@ export function fitReady(tripo) {
 }
 
 /** A polygon of the page (page pixels) read as a piece: its mask and its rows (as readPanel reads a panel), `inset` pixels in. */
-function polyRead(image, poly, inset = 0, cap = 700, clean = null, deep = 0.05) {
+function polyRead(image, poly, inset = 0, cap = 700, clean = null, deep = 0.05, top = 0.35) {
   const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
   const bx0 = Math.max(0, Math.floor(Math.min(...xs)) - 2), by0 = Math.max(0, Math.floor(Math.min(...ys)) - 2);
   const bx1 = Math.min(image.width, Math.ceil(Math.max(...xs)) + 2), by1 = Math.min(image.height, Math.ceil(Math.max(...ys)) + 2);
@@ -309,13 +309,13 @@ function polyRead(image, poly, inset = 0, cap = 700, clean = null, deep = 0.05) 
     const inside = (i) => a[i * 4 + 3] >= 128;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!inside(i) || !pageLike(i) || y < 0.35 * h) continue;   // (its sides and hem only: a shoulder's or neck's white trim reaches the edge on purpose)
+      if (!inside(i) || !pageLike(i) || y < top * h) continue;   // (its sides and hem only: a shoulder's or neck's white trim reaches the edge on purpose)
       if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !inside(i - 1) || !inside(i + 1) || !inside(i - w) || !inside(i + w)) { depth[i] = 0; q.push(i); }
     }
     for (let h0 = 0; h0 < q.length; h0++) {
       const i = q[h0], x = i % w;
       if (depth[i] >= D) continue;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && depth[j] < 0 && j >= 0.35 * h * w && inside(j) && pageLike(j)) { depth[j] = depth[i] + 1; q.push(j); }
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && depth[j] < 0 && j >= top * h * w && inside(j) && pageLike(j)) { depth[j] = depth[i] + 1; q.push(j); }
     }
     for (const i of q) a[i * 4 + 3] = 0;
     g.putImageData(md, 0, 0);
@@ -332,16 +332,92 @@ function polyRead(image, poly, inset = 0, cap = 700, clean = null, deep = 0.05) 
 }
 
 /**
+ * FIXER27 18 Dec: a sleeved top drawn with its long sleeves hanging down past its body's hem (an AI print sheet of a cropped
+ * long-sleeve top: the women's fitness top): its corners as sleevedSides gives them ({Nl, Nr, CTr, CBr, Ur, Hr, Hl, Ul, CBl,
+ * CTl}: indices into the outline), or null when the shape is not one. Its sleeves' cuffs were taken for the hem's corners and
+ * the shape for a sleeveless one (sleevedShape: wider low down than up top): the whole garment, sleeves and all, was laid on the
+ * body (a patch on the chest, cut off at the shoulders and sides) and the sleeves were left plain. Read row by row: no cloth by
+ * the middle at the bottom (two sleeves there); the hem the lowest row with cloth by the middle; each underarm the top of the
+ * gap between the body's side and its sleeve; each cuff the sleeve's lowest end; the neck the top edge by the middle.
+ */
+function hangingCorners(o) {
+  const n = o.length;
+  if (n < 40) return null;
+  const xs = o.map((p) => p[0]), ys = o.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), W = x1 - x0, H = y1 - y0, cx = (x0 + x1) / 2;
+  if (!(W > 0 && H > 0)) return null;
+  // (a row's cloth: its spans from crossing to crossing of the outline)
+  const segs = (y) => {
+    const c = [];
+    o.forEach((a, i) => { const b = o[(i + 1) % n]; if ((a[1] <= y) === (b[1] <= y)) return; c.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1])); });
+    c.sort((p, q) => p - q);
+    const out = [];
+    for (let k = 0; k + 1 < c.length; k += 2) out.push([c[k], c[k + 1]]);
+    return out;
+  };
+  const band = 0.12 * W, mid = (s) => s[1] > cx - band && s[0] < cx + band;
+  const bot = segs(y0 + 0.97 * H);
+  if (bot.some(mid) || !bot.some((s) => s[1] < cx) || !bot.some((s) => s[0] > cx)) return null;
+  let yh = null;
+  for (let f = 0.97; f > 0.3; f -= 0.0025) if (segs(y0 + f * H).some(mid)) { yh = y0 + f * H; break; }
+  if (yh === null || yh > y0 + 0.88 * H) return null;
+  // (per side, `dir` 1 the picture's right: the body's side at a row (the outer end of its outermost span by the middle) and the
+  // sleeve's span beyond it, if apart)
+  const sideAt = (y, dir) => {
+    const s = segs(y), body = s.filter(mid);
+    if (!body.length) return null;
+    const b = dir > 0 ? Math.max(...body.map((q) => q[1])) : Math.min(...body.map((q) => q[0]));
+    const beyond = s.filter((q) => (dir > 0 ? q[0] > b : q[1] < b));
+    const sl = beyond.length ? (dir > 0 ? Math.min(...beyond.map((q) => q[0])) : Math.max(...beyond.map((q) => q[1]))) : null;
+    return { b, sl };
+  };
+  const nearest = (P) => { let best = 0, bd = Infinity; o.forEach((p, k) => { const d = Math.hypot(p[0] - P[0], p[1] - P[1]); if (d < bd) { bd = d; best = k; } }); return best; };
+  const c = {};
+  for (const dir of [1, -1]) {
+    const step = 0.0025 * H;
+    let y = yh - 0.01 * H, top = null;
+    for (; y > y0 + 0.05 * H; y -= step) { const a = sideAt(y, dir); if (!a || a.sl === null) break; top = { y, x: (a.b + a.sl) / 2 }; }
+    // (the gap runs from near the hem up to the underarm, in the garment's upper half)
+    if (!top || top.y > yh - 0.15 * (yh - y0) || top.y > y0 + 0.65 * H) return null;
+    const hem = sideAt(yh - 0.005 * H, dir);
+    if (!hem) return null;
+    c[dir > 0 ? 'Ur' : 'Ul'] = nearest([top.x, top.y]);
+    c[dir > 0 ? 'Hr' : 'Hl'] = nearest([hem.b, yh]);
+  }
+  // (the neck: the top edge's ends by the middle)
+  let Nl = -1, Nr = -1;
+  o.forEach((p, k) => { if (p[1] > y0 + 0.03 * H || Math.abs(p[0] - cx) > 0.2 * W) return; if (Nl < 0 || p[0] < o[Nl][0]) Nl = k; if (Nr < 0 || p[0] > o[Nr][0]) Nr = k; });
+  if (Nl < 0 || Nr < 0 || Nl === Nr) return null;
+  c.Nl = Nl; c.Nr = Nr;
+  // (each cuff: the sleeve's lowest points between the neck and the underarm, the first and the last in order round)
+  const cuff = (a, b) => {
+    let lo = -Infinity;
+    for (let k = a; k !== b; k = (k + 1) % n) lo = Math.max(lo, o[k][1]);
+    const ks = [];
+    for (let k = a; k !== b; k = (k + 1) % n) if (o[k][1] >= lo - 0.03 * H) ks.push(k);
+    return ks.length >= 2 ? [ks[0], ks.at(-1)] : null;
+  };
+  const cr = cuff(c.Nr, c.Ur), cl = cuff(c.Ul, c.Nl);
+  if (!cr || !cl) return null;
+  [c.CTr, c.CBr] = cr; [c.CBl, c.CTl] = cl;
+  const order = ['Nl', 'Nr', 'CTr', 'CBr', 'Ur', 'Hr', 'Hl', 'Ul', 'CBl', 'CTl'];
+  if (!order.every((k, i) => i === 0 || (c[k] - c.Nl + n) % n > (c[order[i - 1]] - c.Nl + n) % n)) return null;
+  // (the cuffs well below the hem's corners, out past the underarms)
+  if (!(o[c.CTr][1] > yh && o[c.CTl][1] > yh && o[c.CBr][0] > o[c.Ur][0] - 0.02 * W && o[c.CBl][0] < o[c.Ul][0] + 0.02 * W)) return null;
+  return c;
+}
+
+/**
  * A design picture's side (`panel.outline`, page pixels, as seen from that side): its body cut from its sleeves at the
  * armholes (the shoulder's end straight above each underarm), each sleeve with its line (armhole middle A to cuff middle C,
  * its width there), and the colours of its neckline, each cuff and its hem, just in from the edge.
  */
-function drawnSide(image, panel, deep = 0.05) {
+function drawnSide(image, panel, deep = 0.05, closeGap = false) {
   const o = panel?.outline;
   if (!o?.length) return null;
   const n = o.length, xs = o.map((p) => p[0]), ys = o.map((p) => p[1]);
   const W = Math.max(...xs) - Math.min(...xs), H = Math.max(...ys) - Math.min(...ys), mid = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2];
-  const sleeved = sleevedShape(o), c = drawingSides(o, sleeved).corners;
+  const hc = sleevedShape(o) ? null : hangingCorners(o), sleeved = !!hc || sleevedShape(o), c = hc ?? drawingSides(o, sleeved).corners;   /* FIXER27 18 Dec: long sleeves hanging past the hem */
   const walk = (a, b) => { const out = []; for (let k = a; ; k = (k + 1) % n) { out.push(o[k]); if (k === b) break; } return out; };
   const inset = Math.max(2, 0.004 * Math.max(W, H)), edge = Math.max(4, 0.012 * W);
   // (the page's colour: the picture's corners')
@@ -354,7 +430,14 @@ function drawnSide(image, panel, deep = 0.05) {
   if (!sleeved || c.CTr == null || c.CTl == null) { out.body = polyRead(image, o, inset, 700, page, deep); return out; }
   const plumb = (a, b, u) => { let best = a, bd = Infinity; for (let k = a; ; k = (k + 1) % n) { const e = Math.abs(o[k][0] - o[u][0]); if (e < bd) { bd = e; best = k; } if (k === b) break; } return best; };
   const Sr = plumb(c.Nr, c.CTr, c.Ur), Sl = plumb(c.CTl, c.Nl, c.Ul);
-  out.body = polyRead(image, [...walk(Sl, Sr), ...walk(c.Ur, c.Ul)], inset, 700, page, deep);
+  // (FIXER27 18 Dec, TESTER FAIL -710: a sheet with hanging sleeves drawn with an open front (the cropped fitness top's), on a
+  // model with a closed front: the gap closed up (each half's row drawn out over half the gap, its edge trims left off) and the
+  // hem drawn straight across it, so the body reads as one closed front; the gap showed as a wide band of the trim colour down
+  // the middle and pushed the halves (the badge) out to the side seams; the page caught inside its outline by the collar left off
+  // too, up to its top, as at its sides: white patches by the neck)
+  const closed = hc && closeGap ? closedFront(image, o, c, W, H, walk) : null;
+  out.body = closed ? polyRead(closed.image, [...walk(Sl, Sr), ...closed.bottom], inset, 700, page, Math.max(deep, 0.12), 0) : polyRead(image, [...walk(Sl, Sr), ...walk(c.Ur, c.Ul)], inset, 700, page, deep);
+  if (out.body && closed) out.body.src = closed.image;
   const sleeve = (poly, S, U, CT, CB) => {
     const read = polyRead(image, poly, inset, 700, page), A = avg(o[S], o[U]), C = avg(o[CT], o[CB]);
     return read && { read, A, C, S: o[S], U: o[U], CT: o[CT][1] <= o[CB][1] ? o[CT] : o[CB], CB: o[CT][1] <= o[CB][1] ? o[CB] : o[CT], w: (dist(o[S], o[U]) + dist(o[CT], o[CB])) / 2, cuff: lineColour(image, walk(CT, CB), A, edge) };
@@ -363,6 +446,65 @@ function drawnSide(image, panel, deep = 0.05) {
   out.sleeves.right = sleeve(walk(Sr, c.Ur), Sr, c.Ur, c.CTr, c.CBr);
   out.sleeves.left = sleeve(walk(c.Ul, Sl), Sl, c.Ul, c.CBl, c.CTl);
   return out;
+}
+
+/**
+ * FIXER27 18 Dec: an open front drawn in a hanging-sleeve sheet (hangingCorners) closed up: { image (a copy of the picture with
+ * the gap's rows drawn together), bottom (the outline from the right underarm round the hem to the left one, straight across
+ * the gap's foot) }, or null when the front is closed. The gap: the outline's part along the hem that rises well above the hem
+ * by the middle; per row its two halves (from the body's sides, the underarms' lines, to the gap less its edge trim) are drawn
+ * out to meet in its middle.
+ */
+function closedFront(image, o, c, W, H, walk) {
+  const n = o.length, xs = o.map((p) => p[0]), cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const hemY = (o[c.Hr][1] + o[c.Hl][1]) / 2, hem = [];
+  for (let k = c.Hr; ; k = (k + 1) % n) { hem.push(k); if (k === c.Hl) break; }
+  const up = hem.map((k) => o[k][1] < hemY - 0.04 * H && Math.abs(o[k][0] - cx) < 0.15 * W);
+  const k1 = up.indexOf(true), k2 = up.lastIndexOf(true);
+  if (k1 < 0) return null;
+  let gTop = Infinity;
+  for (let k = k1; k <= k2; k++) gTop = Math.min(gTop, o[hem[k]][1]);
+  const xL = o[c.Ul][0], xR = o[c.Ur][0];
+  if (!(xR > xL) || !(hemY - gTop > 0.1 * H)) return null;
+  // (a row's gap: the outline's crossings by the middle)
+  const gapAt = (y) => {
+    const cs = [];
+    o.forEach((a, i) => { const b = o[(i + 1) % n]; if ((a[1] <= y) === (b[1] <= y)) return; cs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1])); });
+    cs.sort((p, q) => p - q);
+    for (let k = 1; k + 1 < cs.length; k += 2) if (cs[k] < cx && cs[k + 1] > cx && cs[k] > xL && cs[k + 1] < xR) return [cs[k], cs[k + 1]];
+    return null;
+  };
+  const x0 = Math.max(0, Math.floor(xL)), x1 = Math.min(image.width, Math.ceil(xR)), y0 = Math.max(0, Math.floor(gTop - 2)), y1 = Math.min(image.height, Math.ceil(hemY + 2));
+  if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+  const cv = canvasOf(image.width, image.height), g = cv.getContext('2d', { willReadFrequently: true });
+  g.drawImage(image, 0, 0);
+  const id = g.getImageData(x0, y0, x1 - x0, y1 - y0), a = id.data, w = x1 - x0, src = Uint8ClampedArray.from(a);
+  const px = (x, y) => { const i = (y * w + Math.min(w - 1, Math.max(0, x))) * 4; return [src[i], src[i + 1], src[i + 2]]; };
+  const near = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) < 60;
+  // (the gap's edge trims: from each edge in, past its drawn line, as long as the colour stays the trim's (the colour just in
+  // from the edge), at most 3 % of the width; the median over the gap's middle rows)
+  const tl = [], tr = [], cap = Math.round(0.03 * W), skip = Math.max(2, Math.round(0.004 * W));
+  const trimRun = (x, yy, dir) => { const e = px(x + dir * skip, yy); let s = skip; while (s < cap && near(px(x + dir * s, yy), e)) s++; return s; };
+  for (let y = Math.round(gTop + 0.3 * (hemY - gTop)); y < hemY - 0.2 * (hemY - gTop); y += Math.max(1, Math.round((hemY - gTop) / 40))) {
+    const gp = gapAt(y + 0.5); if (!gp) continue;
+    const yy = y - y0;
+    tl.push(trimRun(Math.floor(gp[0]) - x0, yy, -1)); tr.push(trimRun(Math.ceil(gp[1]) - x0, yy, 1));
+  }
+  const md = (l) => (l.length ? l.sort((p, q) => p - q)[l.length >> 1] : 0), TL = md(tl) + 1, TR = md(tr) + 1;
+  for (let y = y0; y < y1; y++) {
+    const gp = gapAt(y + 0.5);
+    if (!gp) continue;
+    const g0 = gp[0] - TL, g1 = gp[1] + TR, m = (gp[0] + gp[1]) / 2, yy = y - y0;
+    if (!(g0 > xL + 4 && g1 < xR - 4)) continue;
+    for (let x = Math.ceil(xL); x < Math.floor(xR); x++) {
+      const sx = x < m ? xL + ((x - xL) * (g0 - xL)) / (m - xL) : g1 + ((x - m) * (xR - g1)) / (xR - m);
+      const s = Math.round(sx) - x0, i = (yy * w + (x - x0)) * 4, j = (yy * w + Math.min(w - 1, Math.max(0, s))) * 4;
+      a[i] = src[j]; a[i + 1] = src[j + 1]; a[i + 2] = src[j + 2]; a[i + 3] = src[j + 3];
+    }
+  }
+  g.putImageData(id, x0, y0);
+  const path = walk(c.Ur, c.Ul), drop = new Set(hem.slice(k1, k2 + 1).map((k) => o[k]));
+  return { image: cv, bottom: path.filter((p) => !drop.has(p)) };
 }
 
 /**
@@ -405,7 +547,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   if (!drawing && !byRole.front && !byRole.back && !byRole.legL && !byRole.legR) { const mp = mockupPage(image, bottoms); if (mp) { mocked = true; mockHem = mp.hem; image = mp.image; byRole = Object.fromEntries(mp.panels.map((p) => [p.role, p])); if (byRole.front ?? byRole.back) plain = panelColour(image, byRole.front ?? byRole.back, 0.45, 0.8, true); } }  /* (its plain colour then the garment's own, never the tile's) */
   const read = {}, views = {};
   if (drawing) {
-    for (const side of ['front', 'back']) if (byRole[side]) views[side] = drawnSide(image, byRole[side], F.islands.some((I) => I?.hold) ? 0.15 : 0.05);   /* FIXER27 16 Dec: a `hold` top (the women's fitness top) shows its body's sides in 3/4 views: an AI picture's deeper white cut-out bites there are left off too (they showed as grey / white blotches) */
+    for (const side of ['front', 'back']) if (byRole[side]) views[side] = drawnSide(image, byRole[side], F.islands.some((I) => I?.hold) ? 0.15 : 0.05, !F.islands.some((I) => I?.hold));   /* FIXER27 16 Dec: a `hold` top (the women's fitness top) shows its body's sides in 3/4 views: an AI picture's deeper white cut-out bites there are left off too (they showed as grey / white blotches) */
     for (const side of ['front', 'back']) if (views[side]?.body) read[side] = views[side].body;
   } else {
     const probe = canvasOf(64, 64), pg = probe.getContext('2d', { willReadFrequently: true });
@@ -432,7 +574,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   const main = (role, r = read[role]) => {
     if (!r) return null;
     if (cache.has(r)) return cache.get(r);
-    const pc = pieceCanvas(image, r.main, !drawing && !mocked && !bottoms && r.main.mask ? shrunk(r) : r, 0.25, 1400), list = marks && role === 'front' ? [...(hasSnaps ? marks.buttons : []), ...(hasWelt ? marks.slits : [])] : [];
+    const pc = pieceCanvas(r.src ?? image, r.main, !drawing && !mocked && !bottoms && r.main.mask ? shrunk(r) : r, 0.25, 1400), list = marks && role === 'front' ? [...(hasSnaps ? marks.buttons : []), ...(hasWelt ? marks.slits : [])] : [];
     if (list.length) {
       const g = pc.canvas.getContext('2d'), cw = pc.canvas.width, ch = pc.canvas.height;
       g.fillStyle = marks.body;

@@ -526,6 +526,9 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
     if (_live3d) {
       setState(() => _busy = 'Capturing your kit…');
       await c.captureViews(panels: next == AppScreen.saveProject);
+      if (next == AppScreen.export) {
+        c.studioTurnVideo = await c.recordTurnVideo?.call();
+      }
       if (!mounted) return;
       setState(() => _busy = null);
     }
@@ -3255,6 +3258,12 @@ class _ExportScreenState extends State<ExportScreen> {
         Icons.view_in_ar_outlined,
         '3D Mockup (PNG)',
         'High quality render',
+      ),
+      (
+        ExportKind.video,
+        Icons.videocam_outlined,
+        '3D Video',
+        'One full turn · WebM or MP4',
       ),
       (
         ExportKind.frontBack,

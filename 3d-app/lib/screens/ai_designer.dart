@@ -899,7 +899,10 @@ class _AiGeneratingScreenState extends State<AiGeneratingScreen>
             accentColor: Color(second),
             pattern: pattern,
             fabric: 'Standard',
-            logoText: '3DEEZI',
+            // The demo's first sample is Mantis Strike, so keep its sample
+            // team name when it opens in Studio. Netball still removes the
+            // back name and number through AiService.kitBack.
+            logoText: AppController.sampleBackName,
             renderPrompt: '',
             patternMotif: '',
           ),

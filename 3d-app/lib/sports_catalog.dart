@@ -1070,10 +1070,18 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     // FN3 2026-10-30: the American football pictures' deeper, saturated azure
     // blues, set so the stage renders them (as config/catalog.php).
     'nflgame': {
-      'secondary': '#0096f0',
-      'accent': '#0096f0',
-      'patternColor': '#0096f0',
-      'zones': solid(['sleeves', 'sides']),
+      'main': '#20294f',
+      'secondary': '#f4c51d',
+      'accent': '#f4c51d',
+      'patternColor': '#f4c51d',
+      'zones': <String, String>{},
+      'parts': {
+        'sides': {'colour': '#20294f'},
+        'leftSleeve': {'colour': '#f4c51d'},
+        'rightSleeve': {'colour': '#f4c51d'},
+        'collar': {'colour': '#f4c51d'},
+        'innerNeck': {'colour': '#f4c51d'},
+      },
       'number': '86',
       'marks': {
         ...(number('#ffffff', '#00a8ff')['marks'] as Map<String, dynamic>),
@@ -1089,16 +1097,21 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     // FX3: the "3" mark at the V on a small black badge, as big as in the
     // picture.
     'nflgameJersey': {
-      'secondary': '#0096f0',
-      'accent': '#0096f0',
-      'patternColor': '#0096f0',
+      'main': '#20294f',
+      'secondary': '#f4c51d',
+      'accent': '#f4c51d',
+      'patternColor': '#f4c51d',
       // AFJ 4 Dec, item 214: caps in the body colour (only the sides solid),
       // V band + under-sleeves in the Secondary, as the reference 55833.
-      'zones': solid(['sides']),
+      'zones': <String, String>{},
       'parts': {
-        'sides': {'colour': '#006fc4'},
+        'sides': {'colour': '#20294f'},
+        'leftSleeve': {'colour': '#f4c51d'},
+        'rightSleeve': {'colour': '#f4c51d'},
+        'collar': {'colour': '#f4c51d'},
+        'innerNeck': {'colour': '#f4c51d'},
       },
-      'zoneColors': {'afJersey': '#ffffff', 'collarStripe': '#0096f0', 'badge': '#27282a'},
+      'zoneColors': {'afJersey': '#ffffff', 'collarStripe': '#f4c51d', 'badge': '#20294f'},
       'number': '86',
       'marks': {
         'top_number': {

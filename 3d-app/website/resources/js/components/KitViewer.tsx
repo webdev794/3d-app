@@ -96,7 +96,7 @@ export function dressColour(design: { main?: string; secondary?: string; zoneCol
     return (key === 'body' ? design.main : design.secondary) ?? '#ffffff';
 }
 /** Bump when public/media/viewer/index.html is rebuilt, so browsers load the new 3D viewer. */
-export const VIEWER_VERSION = '2026-10-20-704';
+export const VIEWER_VERSION = '2026-10-20-719';
 
 /**
  * The browser's own private mode, in its own words and with its own shortcut (LIVEFIX L1 2026-11-12): what works at once
@@ -265,6 +265,8 @@ export const defaultDesign: Design = {
 export interface KitViewerHandle {
     /** Returns a PNG of the actual 3D scene after pending design changes finish. */
     capture: (view?: View) => Promise<string>;
+    /** Records one clean 6-8 second full turn of the kit with the chosen background. */
+    recordVideo: () => Promise<{ data: string; mime: string; extension: 'webm' | 'mp4' }>;
     captureBoard: () => Promise<string>;
     /** Garment style's NECK DETAIL: a close-up of the neck (a JPEG data URL) once the design is on the kit; null without a top. */
     neckShot: () => Promise<string | null>;
@@ -533,6 +535,10 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
             captureQueue.current.push(request);
             flushRef.current();
         }),
+        recordVideo: () => request<{ data: string; mime: string; extension: 'webm' | 'mp4' }>('recordVideo', {}, 120000).then((made) => {
+            if (!made.data?.startsWith('data:video/') || !['webm', 'mp4'].includes(made.extension)) throw new Error('The 3D preview returned an invalid video.');
+            return made;
+        }),
     }), [fail, status, request, send]);
 
     useEffect(() => {
@@ -715,7 +721,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
                 src={`${appBase}/media/viewer/index.html?host=${encodeURIComponent(host)}&still&mobile&layouts${viewerQuality()}${viewerLook()}&v=${VIEWER_VERSION}`}
                 title="Interactive 3D kit preview. Drag to rotate and scroll to zoom."
                 allow="fullscreen"
-                style={{ width: '100%', height: '100%', minHeight: 260, display: 'block', border: 0 }}
+                style={{ width: '100%', height: '100%', minHeight: 260, display: 'block', border: 0, visibility: status === 'ready' ? 'visible' : 'hidden' }}
             />
             {status !== 'ready' && (
                 <div role={status === 'error' ? 'alert' : 'status'} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: webglOff ? 'flex-start' : 'center', alignItems: 'center', gap: 14, padding: webglOff ? 12 : 30, overflowY: webglOff ? 'auto' : undefined, textAlign: 'center', color: '#a9bbc9', background: '#03060a', fontSize: 13 }}>

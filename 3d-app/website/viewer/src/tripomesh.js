@@ -597,7 +597,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // and the back half printed all on one, never smeared across the print), even with none of its own bands printed.)
   if (pieceData && !band) band = new Array(n).fill(0);
   const SW = M.data.swatch ?? BAND_SWATCH, spread = M.data.swatchSpread ?? 0;
-  let pos = M.pos, nor = M.nor, uvs = uv, cols = col, index = hiddenOf(M), triOrder = null, insideGroup = null, partGroups = null, uvHalf = null, halfSel = null;
+  let pos = M.pos, nor = M.nor, uvs = uv, cols = col, index = hiddenOf(M), triOrder = null, insideGroup = null, partGroups = null, uvHalf = null, halfSel = null, uvCut = null, cutD = null;
   if (band) {
     // Each point's print: its band's swatch, else its own place on the front or back half. Over the straps' tops (the top
     // 8 cm) the half is the one the cloth faces (its normal forward or back), so the shoulder line there is clean.
@@ -630,11 +630,32 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     const all = Array.from(index), idx = dropBand ? all.filter((_, k) => ![0, 1, 2].some((j) => band[all[k - (k % 3) + j]] === 1)) : all;
     const P = Array.from(M.pos), N = Array.from(M.nor), U = Array.from(uv), C = Array.from(col), copies = new Map();
     const UH = hc ? Array.from(uv) : null, HS = hc ? new Array(n).fill(0) : null;
+    // (FIXER28 18 Dec, the Lacrosse pinnie's side hems (client 17 Dec): data `edgeCut`, entries of 8 bytes (triangle 3 bytes, the
+    // print's mode (255: the point's own half) and the band's mode on the other side, each corner's distance (v - 128) x 0.25 mm,
+    // + on the band's side): such a triangle carries both places (uv the print's, uvCut the band's) and the shader takes the
+    // band's per pixel where the distance is above 0 (main.js), so the colour edge is one straight line, not the triangles' steps.)
+    const ecT = M.data.edgeCut && !dropBand && !alt && !PC && !triPart && !hc ? new Uint8Array(bytes(M.data.edgeCut)) : null, ecAt = new Map();
+    if (ecT) for (let e = 0; e + 7 < ecT.length; e += 8) ecAt.set(ecT[e] | (ecT[e + 1] << 8) | (ecT[e + 2] << 16), e);
+    const UC = ecAt.size ? Array.from(uv) : null, CD = ecAt.size ? new Array(n * 2).fill(0) : null;
     // (Each triangle's print, for a model whose inside is its own plain material: below.)
     const triMode = new Int8Array(idx.length / 3);
     for (let t = 0; t < idx.length; t += 3) {
       const tri = idx.slice(t, t + 3), on = tri.map((v) => mode[v]);
       triMode[t / 3] = on[0];
+      if (UC && ecAt.has(t / 3)) {
+        const e = ecAt.get(t / 3), mB = ecT[e + 4];
+        for (let k = 0; k < 3; k++) {
+          const v = tri[k], mA = ecT[e + 3] === 255 ? (mode[v] < 2 ? mode[v] : M.side[v] & 1) : ecT[e + 3];
+          if (k === 0) triMode[t / 3] = mA;
+          P.push(M.pos[v * 3], M.pos[v * 3 + 1], M.pos[v * 3 + 2]);
+          N.push(M.nor[v * 3], M.nor[v * 3 + 1], M.nor[v * 3 + 2]);
+          U.push(...uvOf(v, mA)); UC.push(...uvOf(v, mB)); CD.push((ecT[e + 5 + k] - 128) * 0.00025, 1);
+          if (SH) SH.push(v);
+          C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]);
+          idx[t + k] = P.length / 3 - 1;
+        }
+        continue;
+      }
       if (on[0] === on[1] && on[1] === on[2]) continue;
       const count = new Map();
       on.forEach((m) => count.set(m, (count.get(m) ?? 0) + 1));
@@ -653,6 +674,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
           P.push(M.pos[v * 3], M.pos[v * 3 + 1], M.pos[v * 3 + 2]);
           N.push(M.nor[v * 3], M.nor[v * 3 + 1], M.nor[v * 3 + 2]);
           U.push(...uvOf(v, want));
+          if (UC) { UC.push(...uvOf(v, want)); CD.push(0, 0); }
           if (UH) { UH.push(...(hcT ? uvOf(v, 1) : uvOf(v, want))); HS.push(hcT ? 1 : 0); }
           if (UB) { UB.push(...uvBOf(v, want < 2 ? want : alt.sB[v] & 1)); SRC.push(v); }
           if (SH) SH.push(v);
@@ -677,6 +699,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
     }
     pos = Float32Array.from(P); nor = Float32Array.from(N); uvs = Float32Array.from(U); cols = Float32Array.from(C);
     if (UH && HS.some(Boolean)) { uvHalf = Float32Array.from(UH); halfSel = Float32Array.from(HS); }
+    if (UC && UC.length === U.length && CD.length === U.length) { uvCut = Float32Array.from(UC); cutD = Float32Array.from(CD); }
     index = pos.length / 3 > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx);
   }
   // (The parts in the cloth's own material (MODELQ3 2026-11-16: separate plain materials showed the cloth see-through on a
@@ -850,6 +873,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   if (triOrder && triOrder.length * 3 === geometry.index.count) geometry.userData.triOrder = triOrder; /* FIXER25-FIT */
   if (insideGroup) { geometry.addGroup(0, insideGroup[0], 0); geometry.addGroup(insideGroup[0], insideGroup[1], 1); }
   if (partKey) geometry.setAttribute('partKey', new THREE.BufferAttribute(partKey, 1));
+  if (uvCut && uvCut.length === uvs.length && cutD.length === uvs.length) { geometry.setAttribute('uvCut', new THREE.BufferAttribute(uvCut, 2)); geometry.setAttribute('cutD', new THREE.BufferAttribute(cutD, 2)); } /* FIXER28-EC */
   if (uvHalf && uvHalf.length === uvs.length && halfSel.length === pos.length / 3) { geometry.setAttribute('uvHalf', new THREE.BufferAttribute(uvHalf, 2)); geometry.setAttribute('halfSel', new THREE.BufferAttribute(halfSel, 1)); }
   if (PC && PC.length === (pos.length / 3) * 3) geometry.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from(PC), 3));
   if (B2 && B2.length === pos.length / 3) geometry.setAttribute('band2', new THREE.BufferAttribute(Float32Array.from(B2), 1));

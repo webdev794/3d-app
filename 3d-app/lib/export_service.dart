@@ -16,7 +16,7 @@ Future<String> shareImage(Uint8List bytes, String name, {Rect? origin}) =>
     platform.saveDownload(bytes, name, origin: origin);
 
 /// The rows of the Export screen.
-enum ExportKind { mockup, frontBack, hiRes, social, pdf, pack }
+enum ExportKind { mockup, video, frontBack, hiRes, social, pdf, pack }
 
 class ExportException implements Exception {
   ExportException(this.message);
@@ -60,6 +60,16 @@ Future<String> exportDesign(
         );
       }
       throw ExportException('Open the design in the 3D studio first.');
+    case ExportKind.video:
+      final video = c.studioTurnVideo;
+      if (video == null) {
+        throw ExportException('Open the design in the 3D studio first.');
+      }
+      return platform.saveDownload(
+        video.bytes,
+        '$name-turn.${video.extension}',
+        origin: origin,
+      );
     case ExportKind.frontBack:
       final files = <String, List<int>>{
         if (c.mockupFront != null) '3d-front.png': c.mockupFront!,

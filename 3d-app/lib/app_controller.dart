@@ -17,6 +17,12 @@ import 'session_store.dart';
 import 'sports_catalog.dart';
 import 'model_flags.dart';
 
+class StudioTurnVideo {
+  const StudioTurnVideo(this.bytes, this.extension);
+  final Uint8List bytes;
+  final String extension;
+}
+
 /// The screens of the client's "Complete App Flow", in order.
 enum AppScreen {
   splash,
@@ -1364,6 +1370,11 @@ class AppController extends ChangeNotifier {
 
   /// Set by the live 3D viewer while it is on screen.
   Future<Uint8List?> Function(String view)? captureMockup;
+
+  /// Set by the live 3D viewer while it is on screen. Records one full turn
+  /// of the current kit with its selected Studio background.
+  Future<StudioTurnVideo?> Function()? recordTurnVideo;
+  StudioTurnVideo? studioTurnVideo;
 
   /// The AI render for the current view (2D fallback preview).
   Uint8List? get currentRender => view == 'Back' ? renderBack : renderFront;

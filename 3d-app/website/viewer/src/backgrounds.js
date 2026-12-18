@@ -8,6 +8,25 @@ const PRESETS = [
   { id: 'white', label: 'White', colour: '#ffffff' },
 ];
 
+const STORAGE_KEY = '3deezi.studio-background.v1';
+// Keep well below the usual 5 MB localStorage quota, leaving room for the rest of the app.
+const MAX_STORED_PICTURE = 1_500_000;
+
+const storedChoice = () => {
+  try {
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    return value && typeof value.id === 'string' ? value : null;
+  } catch { return null; }
+};
+
+const storeChoice = (id, dataUrl = null) => {
+  const picture = typeof dataUrl === 'string' && dataUrl.length <= MAX_STORED_PICTURE && /^data:image\/(?:png|jpeg|webp);base64,/i.test(dataUrl) ? dataUrl : null;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(picture ? { id, dataUrl: picture } : { id })); } catch {
+    // A full/private store must never stop the Studio opening. Keep only the small choice if possible.
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ id })); } catch { /* storage unavailable */ }
+  }
+};
+
 const css = `
 #background-choice{position:fixed;right:12px;top:12px;z-index:25;font:600 12px Inter,system-ui,sans-serif;color:#eef8ff;touch-action:manipulation}
 #background-choice button{font:inherit}
@@ -44,7 +63,26 @@ export function createBackgroundChooser(scene, initialStudio, changed = () => {}
 
   const open = root.querySelector('.bg-open'), panel = root.querySelector('.bg-panel');
   const presets = root.querySelector('.bg-presets'), input = root.querySelector('input');
-  let studio = initialStudio, active = 'studio', custom = null, uploadUrl = '';
+  let studio = initialStudio, active = 'studio', custom = null, uploadUrl = '', customDataUrl = '';
+  let hostInsets = {};
+  const place = () => {
+    let clippedRight = 0;
+    try {
+      const frame = window.frameElement, rect = frame?.getBoundingClientRect();
+      if (rect && window.parent !== window) {
+        const scale = rect.width / innerWidth || 1;
+        clippedRight = Math.max(0, rect.right - window.parent.innerWidth) / scale;
+      }
+    } catch { /* cross-origin hosts can still provide explicit insets */ }
+    // (Only the app's insets or a frame cut off at the side move it: otherwise the stylesheet's own places apply, as
+    // before: 12px on a wide screen, below the project name (top 56px) on a phone.)
+    const own = hostInsets.top != null || hostInsets.right != null;
+    root.style.top = own ? `${Math.max(8, (Number(hostInsets.top) || 0) + 8)}px` : '';
+    root.style.right = own || clippedRight > 0 ? `${Math.max(8, (Number(hostInsets.right) || 0) + clippedRight + 8)}px` : '';
+  };
+  place();
+  window.addEventListener('resize', place);
+  try { window.parent.addEventListener('resize', place); } catch { /* cross-origin parent */ }
 
   const buttonFor = (id) => presets.querySelector(`[data-background="${id}"]`);
   const show = (yes) => { panel.hidden = !yes; open.setAttribute('aria-expanded', String(yes)); };
@@ -55,7 +93,7 @@ export function createBackgroundChooser(scene, initialStudio, changed = () => {}
     open.title = `Studio background: ${label}`;
     changed({ id, label });
   };
-  const use = (id) => {
+  const use = (id, remember = true) => {
     const preset = PRESETS.find((p) => p.id === id);
     if (id === 'studio') scene.background = studio;
     else if (id === 'upload' && custom) scene.background = custom;
@@ -64,6 +102,39 @@ export function createBackgroundChooser(scene, initialStudio, changed = () => {}
     const label = id === 'upload' ? 'Your picture' : preset.label;
     mark(id, label, id === 'upload' && uploadUrl ? `url("${uploadUrl}")` : preset?.colour);
     cover();
+    if (remember) storeChoice(id, id === 'upload' ? customDataUrl : null);
+    return true;
+  };
+
+  const uploadButton = () => {
+    let button = buttonFor('upload');
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'bg-preset';
+      button.dataset.background = 'upload';
+      button.innerHTML = '<i></i><span>Your picture</span>';
+      button.addEventListener('click', () => { use('upload'); show(false); });
+      presets.append(button);
+    }
+    return button;
+  };
+
+  const loadCustom = (dataUrl, remember = true) => {
+    if (!/^data:image\/(?:png|jpeg|webp);base64,/i.test(dataUrl)) return false;
+    new THREE.TextureLoader().load(dataUrl, (texture) => {
+      if (custom) custom.dispose();
+      if (uploadUrl.startsWith('blob:')) URL.revokeObjectURL(uploadUrl);
+      custom = texture;
+      uploadUrl = dataUrl;
+      customDataUrl = dataUrl.length <= MAX_STORED_PICTURE ? dataUrl : '';
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+      uploadButton().style.setProperty('--swatch', `url("${dataUrl}")`);
+      use('upload', false);
+      if (remember) storeChoice('upload', customDataUrl);
+      show(false);
+    });
     return true;
   };
 
@@ -88,28 +159,9 @@ export function createBackgroundChooser(scene, initialStudio, changed = () => {}
     const file = input.files?.[0];
     if (!file) return;
     if (!/^image\/(?:png|jpeg|webp)$/.test(file.type)) return;
-    const url = URL.createObjectURL(file), loader = new THREE.TextureLoader();
-    loader.load(url, (texture) => {
-      if (custom) custom.dispose();
-      if (uploadUrl) URL.revokeObjectURL(uploadUrl);
-      custom = texture;
-      uploadUrl = url;
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-      let button = buttonFor('upload');
-      if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'bg-preset';
-        button.dataset.background = 'upload';
-        button.innerHTML = '<i></i><span>Your picture</span>';
-        button.addEventListener('click', () => { use('upload'); show(false); });
-        presets.append(button);
-      }
-      button.style.setProperty('--swatch', `url("${url}")`);
-      use('upload');
-      show(false);
-    }, undefined, () => URL.revokeObjectURL(url));
+    const reader = new FileReader();
+    reader.addEventListener('load', () => loadCustom(String(reader.result || '')));
+    reader.readAsDataURL(file);
     input.value = '';
   });
 
@@ -128,31 +180,21 @@ export function createBackgroundChooser(scene, initialStudio, changed = () => {}
   };
   const set = (value) => {
     if (typeof value === 'string') return use(value);
-    if (value?.dataUrl && /^data:image\/(?:png|jpeg|webp);base64,/i.test(value.dataUrl)) {
-      new THREE.TextureLoader().load(value.dataUrl, (texture) => {
-        if (custom) custom.dispose();
-        custom = texture;
-        texture.colorSpace = THREE.SRGBColorSpace;
-        let button = buttonFor('upload');
-        if (!button) {
-          button = document.createElement('button'); button.type = 'button'; button.className = 'bg-preset'; button.dataset.background = 'upload';
-          button.innerHTML = '<i></i><span>Your picture</span>'; button.addEventListener('click', () => { use('upload'); show(false); }); presets.append(button);
-        }
-        use('upload'); cover();
-      });
-      return true;
-    }
+    if (value?.dataUrl) return loadCustom(value.dataUrl);
     return false;
   };
 
   mark('studio', 'Current studio', PRESETS[0].colour);
+  const saved = storedChoice();
+  if (saved?.id === 'upload' && saved.dataUrl) loadCustom(saved.dataUrl, false);
+  else if (saved?.id !== 'upload' && PRESETS.some((preset) => preset.id === saved?.id)) use(saved.id, false);
   return {
     set, setStudio, cover,
     insets(v = {}) {
-      root.style.top = `${Math.max(8, (Number(v.top) || 0) + 8)}px`;
-      root.style.right = `${Math.max(8, (Number(v.right) || 0) + 8)}px`;
+      hostInsets = v;
+      place();
     },
     get value() { return { id: active, label: active === 'upload' ? 'Your picture' : PRESETS.find((p) => p.id === active)?.label }; },
-    dispose() { custom?.dispose(); if (uploadUrl) URL.revokeObjectURL(uploadUrl); root.remove(); style.remove(); },
+    dispose() { custom?.dispose(); if (uploadUrl.startsWith('blob:')) URL.revokeObjectURL(uploadUrl); window.removeEventListener('resize', place); try { window.parent.removeEventListener('resize', place); } catch { /* cross-origin parent */ } root.remove(); style.remove(); },
   };
 }

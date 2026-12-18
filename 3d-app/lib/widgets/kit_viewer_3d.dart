@@ -90,6 +90,7 @@ class KitViewer3DState extends State<KitViewer3D> {
     _host = _openHost();
     c.addListener(_sync);
     c.captureMockup = capture;
+    c.recordTurnVideo = _recordTurnVideo;
     c.captureBoard = captureBoard;
     c.processArtwork = processArtwork;
     c.pickGarment = pickGarment;
@@ -146,6 +147,7 @@ class KitViewer3DState extends State<KitViewer3D> {
       _stillTimer?.cancel();
       c.removeListener(_sync);
       if (c.captureMockup == capture) c.captureMockup = null;
+      if (c.recordTurnVideo == _recordTurnVideo) c.recordTurnVideo = null;
       if (c.captureBoard == captureBoard) c.captureBoard = null;
       if (c.zoomBoard == _zoomBoard) c.zoomBoard = null;
       if (c.checkLayout == _checkLayout) {
@@ -294,6 +296,7 @@ class KitViewer3DState extends State<KitViewer3D> {
           'kit is shown without it (Artwork, Factory print layout).',
         );
       case 'captureBoard':
+      case 'video':
       case 'image':
       case 'pick':
       case 'layout':
@@ -580,6 +583,20 @@ class KitViewer3DState extends State<KitViewer3D> {
 
   Future<Uint8List?> captureBoard() async =>
       ProjectSync.bytes((await _request('captureBoard', {}))?['data']);
+
+  Future<StudioTurnVideo?> _recordTurnVideo() async {
+    final result = await _request(
+      'recordVideo',
+      const {},
+      wait: const Duration(minutes: 2),
+    );
+    final bytes = ProjectSync.bytes(result?['data']);
+    final extension = result?['extension'];
+    if (bytes == null || (extension != 'webm' && extension != 'mp4')) {
+      return null;
+    }
+    return StudioTurnVideo(bytes, extension as String);
+  }
 
   Future<String> processArtwork(
     String src, {
