@@ -328,15 +328,18 @@ Future<Uint8List> designSheetPdf(AppController c) async {
 
 /// A 3D capture scaled to at most [maxPx] on its longer side, as raw pixels.
 Future<pw.RawImage> _view(Uint8List bytes, {int maxPx = 1400}) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  final descriptor = await ui.ImageDescriptor.encoded(buffer);
-  final k = math.min(
-    1.0,
-    maxPx / math.max(descriptor.width, descriptor.height),
-  );
-  final codec = await descriptor.instantiateCodec(
-    targetWidth: (descriptor.width * k).round(),
-    targetHeight: (descriptor.height * k).round(),
+  // (The picture's size read from a first decode: ImageDescriptor.width is not
+  // available on the web, which made the Design Sheet fail there.)
+  final probe = (await (await ui.instantiateImageCodec(
+    bytes,
+  )).getNextFrame()).image;
+  final w = probe.width, h = probe.height;
+  probe.dispose();
+  final k = math.min(1.0, maxPx / math.max(w, h));
+  final codec = await ui.instantiateImageCodec(
+    bytes,
+    targetWidth: (w * k).round(),
+    targetHeight: (h * k).round(),
   );
   final image = (await codec.getNextFrame()).image;
   final data = await image.toByteData(
@@ -349,8 +352,6 @@ Future<pw.RawImage> _view(Uint8List bytes, {int maxPx = 1400}) async {
   );
   image.dispose();
   codec.dispose();
-  descriptor.dispose();
-  buffer.dispose();
   return view;
 }
 

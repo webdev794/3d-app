@@ -23,16 +23,28 @@ async function record(canvas, draw, mimeType, seconds, fps) {
     recorder.onerror = () => reject(recorder.error ?? new Error('The video recording failed.'));
     recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || mimeType }));
   });
-  const start = performance.now(), length = seconds * 1000;
   recorder.start(250);
   try {
-    await new Promise((resolve, reject) => {
-      const frame = (now) => {
-        try { const progress = Math.min(1, (now - start) / length); draw(progress); track?.requestFrame?.(); if (progress < 1) requestAnimationFrame(frame); else resolve(); }
-        catch (error) { reject(error); }
-      };
-      requestAnimationFrame(frame);
-    });
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl'), px = new Uint8Array(4);
+    // (Each picture waits until the graphics card has finished it, so the timing below is the device's real speed.)
+    const shot = (progress) => { draw(progress); try { gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } catch { /* timing only */ } track?.requestFrame?.(); };
+    // (Warm-up: the front shown for a moment while the device's drawing speed is measured; the first draw is left out.)
+    let cost = 0;
+    for (let i = 0; i < 4; i++) { const t = performance.now(); shot(0); if (i) cost += (performance.now() - t) / 3; await pause(16); }
+    // Fewer pictures a second on a slow device, so the video keeps its set length; every angle of the turn is still drawn.
+    const rate = Math.max(5, Math.min(fps, Math.floor(1000 / (cost * 1.4 + 4))));
+    const frames = Math.max(2, Math.round(seconds * rate)), step = 1000 / rate, t0 = performance.now();
+    for (let i = 1; i <= frames; i++) {
+      shot(i / frames);
+      const wait = t0 + i * step - performance.now();
+      await pause(Math.max(0, wait)); // (never the paint timer: a hidden or busy page slows that to once a second)
+    }
+    // (The end of the turn held a moment, longer on a slow device, while the last pictures are encoded.)
+    const hold = Math.max(1000, Math.min(4000, (performance.now() - t0 - seconds * 1000) * 0.5 + 1000));
+    const until = performance.now() + hold; // (by the clock: on a slow device one held picture can take longer than 100 ms)
+    while (performance.now() < until) { await pause(100); shot(1); }
+    await Promise.race([new Promise((resolve) => { recorder.addEventListener('dataavailable', () => resolve(), { once: true }); recorder.requestData(); }), pause(2000)]);
   } finally { if (recorder.state !== 'inactive') recorder.stop(); }
   try { return await done; }
   finally { stream.getTracks().forEach((track) => track.stop()); }

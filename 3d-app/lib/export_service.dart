@@ -92,6 +92,13 @@ Future<String> exportDesign(
           origin: origin,
         );
       }
+      if (c.mockupHiRes != null) {
+        return platform.saveDownload(
+          c.mockupHiRes!,
+          '$name-hi-res.jpg',
+          origin: origin,
+        );
+      }
       if (c.mockupFront != null) {
         return platform.saveDownload(
           c.mockupFront!,

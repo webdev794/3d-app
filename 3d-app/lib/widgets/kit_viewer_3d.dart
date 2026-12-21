@@ -92,6 +92,7 @@ class KitViewer3DState extends State<KitViewer3D> {
     c.captureMockup = capture;
     c.recordTurnVideo = _recordTurnVideo;
     c.captureBoard = captureBoard;
+    c.captureHiRes = captureHiRes;
     c.processArtwork = processArtwork;
     c.pickGarment = pickGarment;
     c.hoverGarment = _hoverGarment;
@@ -149,6 +150,7 @@ class KitViewer3DState extends State<KitViewer3D> {
       if (c.captureMockup == capture) c.captureMockup = null;
       if (c.recordTurnVideo == _recordTurnVideo) c.recordTurnVideo = null;
       if (c.captureBoard == captureBoard) c.captureBoard = null;
+      if (c.captureHiRes == captureHiRes) c.captureHiRes = null;
       if (c.zoomBoard == _zoomBoard) c.zoomBoard = null;
       if (c.checkLayout == _checkLayout) {
         c.checkLayout = null;
@@ -296,6 +298,7 @@ class KitViewer3DState extends State<KitViewer3D> {
           'kit is shown without it (Artwork, Factory print layout).',
         );
       case 'captureBoard':
+      case 'captureHiRes':
       case 'video':
       case 'image':
       case 'pick':
@@ -581,10 +584,27 @@ class KitViewer3DState extends State<KitViewer3D> {
     }
   }
 
+  /// A large front picture (JPEG) for the High Resolution export.
+  Future<Uint8List?> captureHiRes() async => ProjectSync.bytes(
+    (await _request('captureHiRes', {
+      'view': 'Front',
+    }, wait: const Duration(seconds: 20)))?['data'],
+  );
+
   Future<Uint8List?> captureBoard() async =>
       ProjectSync.bytes((await _request('captureBoard', {}))?['data']);
 
   Future<StudioTurnVideo?> _recordTurnVideo() async {
+    // Opened just to record (Export > 3D Video): wait until the 3D view is
+    // up and the design is drawn on it, then a moment for the camera.
+    for (var i = 0;
+        i < 120 &&
+            mounted &&
+            (!_ready || _designBusy || _paints > 0 || c.viewerShown == null);
+        i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 600));
     final result = await _request(
       'recordVideo',
       const {},

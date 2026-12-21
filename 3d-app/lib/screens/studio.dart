@@ -130,6 +130,29 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
     // whenever another design is opened here.
     c.addListener(_tileModel);
     scheduleMicrotask(_tileModel);
+    // Export > "3D Video" brought us here to record one turn: record it, then
+    // go back to Export. Any other opening drops an older video, so Export
+    // never saves a turn of an earlier design.
+    if (c.turnVideoWanted) {
+      c.turnVideoWanted = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _recordForExport());
+    } else {
+      c.studioTurnVideo = null;
+    }
+  }
+
+  Future<void> _recordForExport() async {
+    if (!mounted) return;
+    setState(() => _busy = 'Making your 3D video…');
+    StudioTurnVideo? video;
+    try {
+      video = await c.recordTurnVideo?.call();
+    } catch (_) {}
+    c.studioTurnVideo = video;
+    c.turnVideoMade = true;
+    if (!mounted) return;
+    setState(() => _busy = null);
+    c.returnTo(AppScreen.export);
   }
 
   void _tileModel() => scheduleMicrotask(() {
@@ -3230,7 +3253,35 @@ class ExportScreen extends StatefulWidget {
 class _ExportScreenState extends State<ExportScreen> {
   ExportKind? _working;
 
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.c;
+    if (!c.turnVideoMade) return;
+    c.turnVideoMade = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showToast(
+        context,
+        c.studioTurnVideo != null
+            ? 'Your 3D video is ready. Tap 3D Video to save it.'
+            : 'The 3D video could not be made. Please try again.',
+      );
+    });
+  }
+
   Future<void> _export(ExportKind kind) async {
+    final c = widget.c;
+    // The 3D view lives in the Studio: "3D Video" goes there to record one
+    // turn and comes back here with it.
+    if (kind == ExportKind.video &&
+        c.studioTurnVideo == null &&
+        c.show3d &&
+        KitViewer3D.supported) {
+      c.turnVideoWanted = true;
+      c.go(AppScreen.studio);
+      return;
+    }
     final box = context.findRenderObject() as RenderBox?;
     final origin = box == null
         ? null

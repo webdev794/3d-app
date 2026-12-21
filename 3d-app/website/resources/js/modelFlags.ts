@@ -57,3 +57,24 @@ export function withTileModel<D extends DesignLike>(design: D, tile: TileLike): 
     if (!changed && !neckOff) return design;
     return { ...design, zoneColors, ...(neckOff ? { neck: undefined } : {}) };
 }
+
+type TileOf = { name: string; garment: string | null; fit?: string; design?: { zoneColors?: Record<string, string | undefined> | null } | null };
+const modelFlagsOf = (zc: Record<string, unknown> | null | undefined) => MODEL_FLAGS.filter(f => f !== 'fbV' && typeof zc?.[f] === 'string');
+/**
+ * The sport's tile a design is on: the one it was chosen as (its productName). (FIXER30 21 Dec, client: "not loading correct
+ * model": a design with no tile name, such as a project saved before the tiles had their own 3D models or a plain garment,
+ * showed the old made jersey on the Rugby League Jersey.) Else the sport's tile of that garment whose model the design
+ * carries; else, when the design carries no model of the sport's tiles, the sport's own tile when it has one of that garment
+ * (or the design has no model at all: the first that is not a women's tile). Undefined when none, as before.
+ */
+export function tileOfDesign<T extends TileOf>(tiles: readonly T[] | null | undefined, design: { garment: string; productName?: string | null; zoneColors?: Record<string, unknown> | null }): T | undefined {
+    const mine = (tiles ?? []).filter(t => t.garment === design.garment && t.fit !== 'soon' && !!t.design);
+    const named = mine.find(t => t.name === design.productName);
+    if (named) return named;
+    const has = modelFlagsOf(design.zoneColors), withModel = mine.filter(t => modelFlagsOf(t.design?.zoneColors).length);
+    const same = withModel.find(t => modelFlagsOf(t.design?.zoneColors).some(f => has.includes(f)));
+    if (same) return same;
+    if (withModel.length === 1) return withModel[0];
+    // no model in the design: the sport's main tile (not a women's one when another is there)
+    return has.length ? undefined : withModel.find(t => !/^women'?s\b/i.test(t.name)) ?? withModel[0];
+}

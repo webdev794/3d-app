@@ -1368,6 +1368,13 @@ class AppController extends ChangeNotifier {
   /// The flat front / back print panels, captured for the PDF design sheet.
   Uint8List? mockupPanels;
 
+  /// A large front picture (JPEG, about 2400 px tall) for the High Resolution
+  /// export, captured with the other views.
+  Uint8List? mockupHiRes;
+
+  /// Set by the live 3D viewer while it is on screen: the large front picture.
+  Future<Uint8List?> Function()? captureHiRes;
+
   /// Set by the live 3D viewer while it is on screen.
   Future<Uint8List?> Function(String view)? captureMockup;
 
@@ -1375,6 +1382,10 @@ class AppController extends ChangeNotifier {
   /// of the current kit with its selected Studio background.
   Future<StudioTurnVideo?> Function()? recordTurnVideo;
   StudioTurnVideo? studioTurnVideo;
+
+  /// Export's "3D Video" asked for a turn: the Studio (where the 3D view
+  /// lives) records it when it opens, then goes back to Export.
+  bool turnVideoWanted = false, turnVideoMade = false;
 
   /// The AI render for the current view (2D fallback preview).
   Uint8List? get currentRender => view == 'Back' ? renderBack : renderFront;
@@ -1805,6 +1816,16 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Back to the screen just left (Export's 3D Video trip to the Studio):
+  /// no new Back step, so Back from there goes where it went before.
+  void returnTo(AppScreen next) {
+    if (_history.isEmpty || _history.last != next) return go(next);
+    _history.removeLast();
+    if (next != AppScreen.studio) placingPicture = false;
+    screen = next;
+    notifyListeners();
+  }
+
   void back() {
     const transient = {AppScreen.splash, AppScreen.generating};
     var previous = AppScreen.home;
@@ -2028,12 +2049,21 @@ class AppController extends ChangeNotifier {
   /// falls back to the model's own. No undo step; true when it changed.
   bool applyTileModel() {
     GarmentTile? tile;
-    for (final t in sportNamed(sport)?.tiles ?? const <GarmentTile>[]) {
-      if (!t.soon && t.garment == garment && t.name == productName) {
+    final mine = [
+      for (final t in sportNamed(sport)?.tiles ?? const <GarmentTile>[])
+        if (!t.soon && t.garment == garment && t.look != null) t,
+    ];
+    for (final t in mine) {
+      if (t.name == productName) {
         tile = t;
         break;
       }
     }
+    // (FIXER30 21 Dec, client "not loading correct model": a design with no
+    // tile name, as a project saved before the tiles had their own models,
+    // goes on its sport's own tile of that garment, as the website's
+    // modelFlags.ts tileOfDesign.)
+    tile ??= _tileByModel(mine);
     final look = tile?.look;
     if (look == null) return false;
     final own = tileLook(look)['zoneColors'];
@@ -2056,6 +2086,32 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
+  /// The sport's tile of this garment whose model the design carries; else,
+  /// when it carries none of theirs, the sport's own (one tile with a model,
+  /// or the design has no model at all: the first that is not a women's
+  /// tile). Null when none.
+  GarmentTile? _tileByModel(List<GarmentTile> mine) {
+    List<String> flagsOf(Object? zc) => [
+      for (final f in modelFlags)
+        if (f != 'fbV' && zc is Map && zc[f] is String) f,
+    ];
+    final has = flagsOf(zoneColors);
+    final withModel = [
+      for (final t in mine)
+        if (flagsOf(tileLook(t.look!)['zoneColors']).isNotEmpty) t,
+    ];
+    for (final t in withModel) {
+      if (flagsOf(tileLook(t.look!)['zoneColors']).any(has.contains)) return t;
+    }
+    if (withModel.length == 1) return withModel.first;
+    if (has.isNotEmpty || withModel.isEmpty) return null;
+    // No model in the design: the sport's main tile (not a women's one when
+    // another is there).
+    final women = RegExp(r"^women'?s\b", caseSensitive: false);
+    return withModel.firstWhere((t) => !women.hasMatch(t.name),
+        orElse: () => withModel.first);
+  }
+
   void edit(VoidCallback change) {
     _shelveLayout();
     _undo.add(kit);
@@ -2067,7 +2123,7 @@ class AppController extends ChangeNotifier {
     _shelveLayout();
     _followOwn();
     saved = false;
-    mockupFront = mockupBack = mockupSide = mockupPanels = null;
+    mockupFront = mockupBack = mockupSide = mockupPanels = mockupHiRes = null;
     notifyListeners();
   }
 
@@ -2077,7 +2133,7 @@ class AppController extends ChangeNotifier {
     _restore(_undo.removeLast());
     _followOwn();
     saved = false;
-    mockupFront = mockupBack = mockupSide = mockupPanels = null;
+    mockupFront = mockupBack = mockupSide = mockupPanels = mockupHiRes = null;
     notifyListeners();
   }
 
@@ -2087,7 +2143,7 @@ class AppController extends ChangeNotifier {
     _restore(_redo.removeLast());
     _followOwn();
     saved = false;
-    mockupFront = mockupBack = mockupSide = mockupPanels = null;
+    mockupFront = mockupBack = mockupSide = mockupPanels = mockupHiRes = null;
     notifyListeners();
   }
 
@@ -2122,7 +2178,7 @@ class AppController extends ChangeNotifier {
     _redo.clear();
     spec = null;
     renderFront = renderBack = null;
-    mockupFront = mockupBack = mockupSide = mockupPanels = null;
+    mockupFront = mockupBack = mockupSide = mockupPanels = mockupHiRes = null;
     concepts = [];
     selectedConcept = 0;
     mockupImage = mockupError = mockupDirection = null;
@@ -2577,6 +2633,10 @@ class AppController extends ChangeNotifier {
     mockupFront = await capture('Front') ?? mockupFront;
     mockupBack = await capture('Back') ?? mockupBack;
     mockupSide = await capture('Side') ?? mockupSide;
+    final big = captureHiRes;
+    if (big != null) {
+      mockupHiRes = await big().catchError((_) => null) ?? mockupHiRes;
+    }
     final board = captureBoard;
     if (panels && board != null) {
       mockupPanels = await board().catchError((_) => null) ?? mockupPanels;

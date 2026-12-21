@@ -503,7 +503,7 @@ function hiddenOf(M) {
   return out;
 }
 
-export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) {
+export function tripoShape(name, frame, neck = null, { dropBand = false, flatKey = null } = {}) {
   // (Only the dress's V is cut (DRESS_V). The basketball singlet keeps its model's own V whatever is chosen: a round
   // neck cannot be cut from it, its binding is a 2-2.5 cm slab filling its straps' tops: BBSINGLET 2026-11-13.)
   // (The football jersey's V-necks too, FBJERSEY 2026-11-13: tripomesh.js vOf, JERSEY_V.)
@@ -512,9 +512,12 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
   // (The basketball singlet's round neck: its V's band taken off and the V filled up to a round neck, our band on it.)
   const R = !cut && name === 'basketball-singlet' && neck === 'round' ? roundFill(name) : null;
   const M = cut ?? R ?? decode(name), { minX, maxX, minY, span } = frame, n = M.count;
+  // (FIXER30 21 Dec, tests -724: `flatKey` (main.js, only the Lacrosse pinnie's look on the netball bib's model): the print's
+  // places from that data key instead of `flat` (its back hem panels' places, flatPanel); every other design keeps `flat`.)
+  const FL = flatKey && M === decoded.get(name) && M.data[flatKey] ? ((f) => Float32Array.from(f, (v) => v * M.data.flatUnit))(new Int16Array(bytes(M.data[flatKey]))) : M.flat;
   const uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    const x = M.flat[i * 2], y = M.flat[i * 2 + 1];
+    const x = FL[i * 2], y = FL[i * 2 + 1];
     uv[i * 2] = M.side[i] & 1 ? 0.5 + (0.5 * (maxX - x)) / span : (0.5 * (x - minX)) / span;
     uv[i * 2 + 1] = (y - minY) / span;
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = M.shade[i];
@@ -611,8 +614,8 @@ export function tripoShape(name, frame, neck = null, { dropBand = false } = {}) 
       if (m === 2 && M.across) { const [x, y] = bandAt(SW[0], M.pos[i * 3], (M.across[i] ?? 0) / 100); return [(0.5 * (x - minX)) / span, (y - minY) / span]; }
       // (A model's `swatchSpread` (the netball bib's): each point a little way round its swatch's middle, by its own flat
       // place, so the fabric's surface detail has a direction there and does not break up into noise.)
-      if (m >= 2) { const [x, y] = SW[m - 2], k = spread; return [(0.5 * (x + k * M.flat[i * 2] - minX)) / span, (y + k * (M.flat[i * 2 + 1] - 0.4) - minY) / span]; }
-      const x = M.flat[i * 2], y = M.flat[i * 2 + 1];
+      if (m >= 2) { const [x, y] = SW[m - 2], k = spread; return [(0.5 * (x + k * FL[i * 2] - minX)) / span, (y + k * (FL[i * 2 + 1] - 0.4) - minY) / span]; }
+      const x = FL[i * 2], y = FL[i * 2 + 1];
       return [m ? 0.5 + (0.5 * (maxX - x)) / span : (0.5 * (x - minX)) / span, (y - minY) / span];
     };
     for (let i = 0; i < n; i++) uv.set(uvOf(i, mode[i]), i * 2);

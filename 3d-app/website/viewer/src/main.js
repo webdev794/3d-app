@@ -452,8 +452,15 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
 	diffuseColor.rgb = mix( diffuseColor.rgb, mix( panelFill, 0.5 * ( psCF + psCB ), psAg ), slabIn * step( 0.5, collarPic ) ); }
 #endif` : ''}` : ''}${nring ? `
 	const vec3 nrRing[ ${nring.ring.length} ] = vec3[ ${nring.ring.length} ]( ${nring.ring.map((q) => `vec3( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );
-	float nrD = 1e3;
-	for ( int ni = 0; ni < ${nring.ring.length}; ni ++ ) { vec3 na = nrRing[ ni ], nab = nrRing[ ( ni + 1 ) % ${nring.ring.length} ] - na; float nt = clamp( dot( vNrPos - na, nab ) / max( dot( nab, nab ), 1e-9 ), 0.0, 1.0 ); nrD = min( nrD, distance( vNrPos, na + nab * nt ) ); }
+	float nrD = 1e3;${nring.rest && Number.isFinite(nring.cx) ? `
+	// (FIXER30-AFC 21 Dec, client-1218 af-collar-inner-kinks-286: the inner collar's reach measured on the neck unrolled flat (round
+	// the neck by the line's own radius, and up), not straight through space, so where the neck's cloth bulges out a little the
+	// collar's lower edge no longer kinks in (round the back, from about 90 to 125 degrees off the front, the depth counts again as
+	// before, so the back's inside keeps its clean edge); the line's points as (angle, height, radius) about the neck's middle.)
+	const vec3 nrU[ ${nring.ring.length} ] = vec3[ ${nring.ring.length} ]( ${nring.ring.map((q) => `vec3( ${Math.atan2(q[0] - nring.cx, q[2] - nring.front).toFixed(5)}, ${(+q[1]).toFixed(5)}, ${Math.hypot(q[0] - nring.cx, q[2] - nring.front).toFixed(5)} )`).join(', ')} );
+	float nrA = atan( vNrPos.x - ${(+nring.cx).toFixed(5)}, vNrPos.z - ${(+nring.front).toFixed(5)} ), nrR = length( vNrPos.xz - vec2( ${(+nring.cx).toFixed(5)}, ${(+nring.front).toFixed(5)} ) ), nrK = smoothstep( 1.6, 2.2, abs( nrA ) );
+	for ( int ni = 0; ni < ${nring.ring.length}; ni ++ ) { vec3 na = nrU[ ni ], nb = nrU[ ( ni + 1 ) % ${nring.ring.length} ]; float nrs = 0.5 * ( na.z + nb.z ), dab = nb.x - na.x, dap = nrA - na.x; dab -= 6.2831853 * floor( ( dab + 3.1415927 ) / 6.2831853 ); dap -= 6.2831853 * floor( ( dap + 3.1415927 ) / 6.2831853 ); vec2 ab = vec2( dab * nrs, nb.y - na.y ), ap = vec2( dap * nrs, vNrPos.y - na.y ); float nt = clamp( dot( ap, ab ) / max( dot( ab, ab ), 1e-9 ), 0.0, 1.0 ); nrD = min( nrD, length( vec3( ap - ab * nt, nrK * ( nrR - mix( na.z, nb.z, nt ) ) ) ) ); }` : `
+	for ( int ni = 0; ni < ${nring.ring.length}; ni ++ ) { vec3 na = nrRing[ ni ], nab = nrRing[ ( ni + 1 ) % ${nring.ring.length} ] - na; float nt = clamp( dot( vNrPos - na, nab ) / max( dot( nab, nab ), 1e-9 ), 0.0, 1.0 ); nrD = min( nrD, distance( vNrPos, na + nab * nt ) ); }`}
 	vec4 nrT = partTint[ ${nring.key} ];
 	float nrW = clamp( ( ${(+nring.hw).toFixed(4)} - nrD ) / max( fwidth( nrD ), 1e-5 ) + 0.5, 0.0, 1.0 ) * step( 0.5, nrT.w );${nring.rest ? `
 	float nrHW = ${(+nring.hw).toFixed(4)} + ${(+nring.back).toFixed(4)} * ( 1.0 - smoothstep( ${(+nring.front - 0.06).toFixed(4)}, ${(+nring.front + 0.02).toFixed(4)}, vNrPos.z ) );
@@ -822,6 +829,9 @@ function withBackNeck(outline, front, back) {
 // The Netball > Netball bibs tile (NBBIB 2026-11-13: its look's flag design.zoneColors.netballBib): the bib on its own
 // model, netball-bib (its own round neck; a V cut in it, tripomesh.js); every other singlet keeps the made one.
 const netballBib = () => (!layout || drawnOn('singlet') || FIT_MODELS.has('netball-bib')) /* FIXER21-FIT */ && HEX6.test(design.zoneColors?.netballBib ?? '');
+// (FIXER30 21 Dec, tests -724: the Lacrosse pinnie's look (its side panels' colours zoneColors.flow / flowLight / flowDeep, jerseysweeps.js)
+// on the netball bib's model prints from the model's flatPanel (tripomesh.js flatKey); the Netball bibs and uploads keep its flat.)
+const bibPanels = () => !layout && HEX6.test(design.zoneColors?.flow ?? '') && HEX6.test(design.zoneColors?.flowLight ?? '') && HEX6.test(design.zoneColors?.flowDeep ?? '');
 // The Football > Football jersey tile (SCJERSEY 2026-11-13: its look's flag design.zoneColors.scJersey): the Jersey garment
 // alone (never in a kit, never on a print layout) on its own model, soccer-jersey (a V-neck with set-in sleeves, side panels
 // and rolled cuffs). Every neck is built on the model (tripomesh.js): its own V, a deeper V cut in it, a round neck or a
@@ -860,10 +870,20 @@ function innerCollarRing(geo, k) {
   const on = (i) => Math.round(Q.getX(i)) === k + 1 && Math.round(Q.getY(i)) === k + 1; let cx = 0, cz = 0, m = 0;
   for (let i = 0; i < P.count; i++) if (on(i)) { cx += P.getX(i); cz += P.getZ(i); m++; }
   if (m < 50) return null;
-  cx /= m; cz /= m; const N = 36, top = new Array(N).fill(null);
+  cx /= m; cz /= m; const N = 72, top = new Array(N).fill(null);
   for (let i = 0; i < P.count; i++) { if (!on(i)) continue; const x = P.getX(i), y = P.getY(i), z = P.getZ(i), b = Math.floor((((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) + 1) % 1) * N) % N; if (!top[b] || y > top[b][1]) top[b] = [x, y, z]; }
-  if (top.some((p) => !p)) return null;
-  return { key: k, ring: top.map((p) => p.map((v) => Math.round(v * 1e5) / 1e5)), hw: INNER_COLLAR_HW, rest: true, front: Math.round(cz * 1e5) / 1e5, back: INNER_COLLAR_BACK };
+  /* FIXER30-AFC 21 Dec (client-1218 af-collar-inner-kinks-286): the highest points per 5 degrees, then a smooth line through
+   * them (per 5 degrees a local straight-line fit over about 6 degrees each way), so the inner collar's lower edge has no kinks. */
+  const pts = top.filter(Boolean).map(([x, y, z]) => [Math.atan2(x - cx, z - cz), Math.hypot(x - cx, z - cz), y]).sort((a, b) => a[0] - b[0]);
+  if (pts.length < 48) return null;
+  const ok = pts.filter((p, i) => p[2] >= (pts[(i + pts.length - 1) % pts.length][2] + pts[(i + 1) % pts.length][2]) / 2 - 0.003), sig = (6 * Math.PI) / 180, ring = [];
+  for (let j = 0; j < N; j++) {
+    const t = -Math.PI + (2 * Math.PI * j) / N; let s0 = 0, s1 = 0, s2 = 0, r0 = 0, r1 = 0, y0 = 0, y1 = 0;
+    for (const [a, r, y] of ok) { const d = ((a - t + 3 * Math.PI) % (2 * Math.PI)) - Math.PI, w = Math.exp(-0.5 * (d / sig) ** 2); s0 += w; s1 += w * d; s2 += w * d * d; r0 += w * r; r1 += w * r * d; y0 += w * y; y1 += w * y * d; }
+    const det = s0 * s2 - s1 * s1, fit = (v0, v1) => (det > 1e-12 ? (v0 * s2 - v1 * s1) / det : v0 / s0), r = fit(r0, r1);
+    ring.push([cx + r * Math.sin(t), fit(y0, y1), cz + r * Math.cos(t)]);
+  }
+  return { key: k, ring: ring.map((p) => p.map((v) => Math.round(v * 1e5) / 1e5)), hw: INNER_COLLAR_HW, rest: true, front: Math.round(cz * 1e5) / 1e5, cx: Math.round(cx * 1e5) / 1e5, back: INNER_COLLAR_BACK };
 }
 /* FIXER29-AFC: the inner collar's reach from that line (model metres): medium width, about half the outer V's. */
 const INNER_COLLAR_HW = 0.012;
@@ -1125,7 +1145,7 @@ function buildKit(kind) {
   // (The basketball singlet's model: its own side insert and hem as the Side panels and Hem areas: zones.js.)
   const bbName = list.includes('singlet') ? singletModel() : null, bbData = bbName && tripoReady(bbName) ? window.TRIPO_MESHES[bbName] : null;
   useModelTop(bbData?.insert ? { insert: bbData.insert, hemTop: bbData.hemTop } : null);
-  const key = (splitToe ? 'split:' : '') + (zipPolo && (list.includes('polo') || list.includes('pocketpolo')) ? 'zip:' : '') + (layout && !layout.drawing ? 'layout:' : '') + list.join('+') + (cut ? `:cut:${layout.key}` : '') + (list.includes('trackjacket') && trackHood ? ':hood' : '') + (crewKit ? ':crew' : '') + (necks.some(Boolean) ? `:neck:${necks.join(',')}` : '') + (collar ? `:collar:${collar.id}` : '') + (fit ? `:fit:${fit}` : '') + (kind === 'five-panel-cap' ? ':five' : '') + (kind === 'beanie' && HEX6.test(design.zoneColors?.beanieOne ?? '') ? ':nopom' : '') + (list.includes('trackpants') && HEX6.test(design.zoneColors?.sideBlade ?? '') ? ':jog' : '') + (rugbyCut ? ':rugcut' : '') + (plainShorts ? `:plain${plainShorts}` : '') + (varsityBoxy ? ':boxy' : '') + (list.includes('jersey') && HEX6.test(design.zoneColors?.wingCollar ?? '') ? ':soccer' : '') + (list.includes('nfljersey') && HEX6.test(design.zoneColors?.badge ?? '') ? ':game' : '') + (list.some((p) => tripoOf(p) && tripoReady(tripoOf(p))) ? `:tripo${list.map((p) => tripoOf(p) ?? '').join(',')}` : '') + (mCollar ? `:mc:${mCollar}` : '') + (fbj ? `:fbj:${fbNeck ?? 'round'}${design.fit === 'tight' ? ':pro' : ''}` : '') + areaMapTag(); // MODEL-PAINTER: + areaMapTag()
+  const key = (splitToe ? 'split:' : '') + (zipPolo && (list.includes('polo') || list.includes('pocketpolo')) ? 'zip:' : '') + (layout && !layout.drawing ? 'layout:' : '') + list.join('+') + (cut ? `:cut:${layout.key}` : '') + (list.includes('trackjacket') && trackHood ? ':hood' : '') + (crewKit ? ':crew' : '') + (necks.some(Boolean) ? `:neck:${necks.join(',')}` : '') + (collar ? `:collar:${collar.id}` : '') + (fit ? `:fit:${fit}` : '') + (kind === 'five-panel-cap' ? ':five' : '') + (kind === 'beanie' && HEX6.test(design.zoneColors?.beanieOne ?? '') ? ':nopom' : '') + (list.includes('trackpants') && HEX6.test(design.zoneColors?.sideBlade ?? '') ? ':jog' : '') + (rugbyCut ? ':rugcut' : '') + (plainShorts ? `:plain${plainShorts}` : '') + (varsityBoxy ? ':boxy' : '') + (list.includes('jersey') && HEX6.test(design.zoneColors?.wingCollar ?? '') ? ':soccer' : '') + (list.includes('nfljersey') && HEX6.test(design.zoneColors?.badge ?? '') ? ':game' : '') + (list.some((p) => tripoOf(p) && tripoReady(tripoOf(p))) ? `:tripo${list.map((p) => tripoOf(p) ?? '').join(',')}` : '') + (mCollar ? `:mc:${mCollar}` : '') + (fbj ? `:fbj:${fbNeck ?? 'round'}${design.fit === 'tight' ? ':pro' : ''}` : '') + (list.some((p) => tripoOf(p) === 'netball-bib') && bibPanels() ? ':pinflat' : '') + areaMapTag(); // MODEL-PAINTER: + areaMapTag()
   if (key === currentKind) return;
   // (Set when the kit is built, at the end: a build that throws half way is made again by the next design instead of
   // being taken as built, which left a half-made kit until another garment was chosen: LIVEFIX L1 2026-11-12.)
@@ -1197,7 +1217,7 @@ function buildKit(kind) {
     const model = tripoOf(partKind);
     if (model && !tripoReady(model)) throw new Error('The 3D model of this garment did not load.');
     // (A neck chosen in the Style panel cuts the model's own neck: the netball dress's V, tripomesh.js cutNeck.)
-    const tripo = model ? tripoGarment(model, garment, fbSpec ? fbNeck : scSpec ? scNeck : neck, { dropBand: !!(fbSpec && rugby?.fold) }) : null;
+    const tripo = model ? tripoGarment(model, garment, fbSpec ? fbNeck : scSpec ? scNeck : neck, { dropBand: !!(fbSpec && rugby?.fold), flatKey: model === 'netball-bib' && bibPanels() ? 'flatPanel' : null }) : null;
     // Apply the Game Pants lining after the print warp has read the original atlas mask.
     if (model === 'afootball-pants' && tripo?.data.liningTriangles) {
       const { geometry } = tripo;
@@ -3349,7 +3369,19 @@ function reveal() {
   gsap.fromTo(bloom, { strength: 2.2 }, { strength: bloom.strength, duration: 1.4, ease: 'power2.out' });
 }
 
-function capture(view) {
+/** capture() drawn at a larger size (the apps' High Resolution export, 21 Dec): the view's pixel ratio raised so the
+ * longer side is about `long` px (never above the graphics card's limit), then put back. The screen is not resized. */
+function captureBig(view, long = 2400) {
+  const was = renderer.getPixelRatio(), side = Math.max(innerWidth, innerHeight);
+  const limit = Math.min(renderer.capabilities.maxTextureSize || 4096, 4096);
+  const ratio = Math.min(Math.max(was, long / side), limit / side);
+  renderer.setPixelRatio(ratio);
+  composer.setPixelRatio(ratio);
+  try { return capture(view, 'image/jpeg'); }
+  finally { renderer.setPixelRatio(was); composer.setPixelRatio(was); composer.render(); }
+}
+
+function capture(view, type = 'image/png') {
   // Render the requested view off-camera, then put the user's camera back.
   const saved = camera.position.clone(), target = controls.target.clone();
   if (view) {
@@ -3363,7 +3395,7 @@ function capture(view) {
   if (ring) ring.visible = false;
   ribs.forEach(([e]) => e.setScalar(0));
   composer.render();
-  const data = renderer.domElement.toDataURL('image/png');
+  const data = renderer.domElement.toDataURL(type, 0.92);
   lit.forEach((p) => (p.glow.visible = true));
   if (ring) ring.visible = true;
   ribs.forEach(([e, was]) => e.copy(was));
@@ -3570,6 +3602,11 @@ window.viewer = {
   },
   /** The design board's items and zoom (read only, for automated checks; not a host command). */
   boardItems: () => board.inspect(),
+  /** A large front picture (the apps' "High Resolution" export): about `long` px on its longer side, as JPEG. */
+  captureHiRes: ({ id, view = 'Front', long = 2400 } = {}) => {
+    try { post({ type: 'captureHiRes', id, data: captureBig(view, long) }); }
+    catch (error) { post({ type: 'captureHiRes', id, error: error.message }); }
+  },
   captureBoard: async ({ id } = {}) => {
     try { await paintQueue; post({ type: 'captureBoard', id, data: await board.capture() }); }
     catch (error) { post({ type: 'captureBoard', id, error: error.message }); }
@@ -3578,7 +3615,7 @@ window.viewer = {
   receive: (msg) => {
     try {
       const m = typeof msg === 'string' ? JSON.parse(msg) : msg;
-      const allowed = ['setDesign', 'setView', 'capture', 'recordVideo', 'reset', 'setBackground', 'pick', 'processImage', 'board', 'select', 'boardZoom', 'captureBoard', 'checkLayout', 'layoutFile', 'features', 'colourPick', 'dragHover', 'partPick', 'glowPart', 'objectEdit', 'imageChosen', 'neckShot', 'insets'];
+      const allowed = ['setDesign', 'setView', 'capture', 'captureHiRes', 'recordVideo', 'reset', 'setBackground', 'pick', 'processImage', 'board', 'select', 'boardZoom', 'captureBoard', 'checkLayout', 'layoutFile', 'features', 'colourPick', 'dragHover', 'partPick', 'glowPart', 'objectEdit', 'imageChosen', 'neckShot', 'insets'];
       if (m && allowed.includes(m.cmd)) Promise.resolve(window.viewer[m.cmd](m.arg)).catch((error) => post({ type: 'error', command: m.cmd, message: error.message }));
     } catch (error) { post({ type: 'error', message: error.message }); }
   },

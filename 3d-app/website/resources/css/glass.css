@@ -1,7 +1,9 @@
 /*
  * Glass bubbles (user 2026-11-10): the app's bubble buttons on Home, Create (Design Your Own and the AI Designer's
  * first screen), Orders, 3DEEZI Team, Subscriptions, My projects and Signage. Only inside .glass-ui, the class on those
- * pages' own root, so the Studio, Artboard, Marquee Studio, admin, checkout and the order form never get it.
+ * pages' own root, so the Studio, Artboard, Marquee Studio, admin, checkout and the order form never get it. Exception
+ * (user 21 Dec, step 1): the Studio's Front / Back / Side bar, tool bar and presets get the same bubbles, added to the
+ * rules below as `.dyo.studio-extended ...` selectors (the Studio's own root), so they match the homepage exactly.
  * Gradients and shadows only: no pictures, no blur filters, no animation (a short hover change).
  * From the app: lib/widgets/glass_bubble.dart (GlassRim), lib/screens/create_home.dart (_GlossyButton = main button,
  * _GlassOutlineButton = Custom…, _ArrowButton = ‹ ›, _CategoryTile = sport tiles), lib/widgets/ai_stage.dart and
@@ -10,12 +12,13 @@
 
 /* The rim's settings; each look below changes them. --g-k: where the glare sits on the top-left curve; --g-gs: its
    size on the rim, --g-hs inside; --g-top: how far down the top light reaches; --g-bs: the bottom streak's size; --g-fill: the centre. */
-.glass-ui{--g-t:.2s;--g-k:7px;--g-gs:24px;--g-hs:13px;--g-top:50%;--g-bs:32% 60%;--g-rim:#c4f6fff2;--g-fill:linear-gradient(#040d16,#040d16) padding-box}
+.glass-ui,.dyo.studio-extended{--g-t:.2s;--g-k:7px;--g-gs:24px;--g-hs:13px;--g-top:50%;--g-bs:32% 60%;--g-rim:#c4f6fff2;--g-fill:linear-gradient(#040d16,#040d16) padding-box}
 
 /* GlassRim's edge, painted in the control's own border: pale cyan, white through the top-left curve and along the
    top from the left, a white streak along the bottom a little right of the middle, and the glare's soft light just
    inside the curve. */
-.glass-ui :is(.campaign-copy>.button,.path-cta,.i3d-button,.on-button,.design-sport,.tm-cta,.tm-send,.tm-confirm-actions .button-gradient,.tm-page-head .button-gradient,.plan .button-gradient,.partner-copy .button-gradient,.lib-heading .button-primary,.sg-start,.on-maker,.carousel-arrow,.sport-strip-arrow,.aid-arrow,.aid-plus,.aid-go,.sport-tile,.sg-product,.aid-tile,.rd-card){
+.glass-ui :is(.campaign-copy>.button,.path-cta,.i3d-button,.on-button,.design-sport,.tm-cta,.tm-send,.tm-confirm-actions .button-gradient,.tm-page-head .button-gradient,.plan .button-gradient,.partner-copy .button-gradient,.lib-heading .button-primary,.sg-start,.on-maker,.carousel-arrow,.sport-strip-arrow,.aid-arrow,.aid-plus,.aid-go,.sport-tile,.sg-product,.aid-tile,.rd-card),
+.dyo.studio-extended :is(.dyo-rail button,.dyo-stage .view-controls,.dyo-stage .view-controls>button.active,.preset-tabs,.preset-card,.studio-preset-grid>button){
   border-color:transparent;
   background:
     radial-gradient(var(--g-hs) at var(--g-k) var(--g-k),#ffffff73,#ffffff26 30%,#ffffff0a 60%,#fff0) padding-box,
@@ -27,12 +30,13 @@
 
 /* Main buttons, like the app's DESIGN button: a cyan-to-blue capsule, white gloss over the top half, cyan glow,
    dark navy text. */
-.glass-ui :is(.campaign-copy>.button,.path-cta,.i3d-button,.on-button,.design-sport,.tm-cta,.tm-send,.tm-confirm-actions .button-gradient,.tm-page-head .button-gradient,.plan .button-gradient,.partner-copy .button-gradient,.lib-heading .button-primary,.sg-start){
+.glass-ui :is(.campaign-copy>.button,.path-cta,.i3d-button,.on-button,.design-sport,.tm-cta,.tm-send,.tm-confirm-actions .button-gradient,.tm-page-head .button-gradient,.plan .button-gradient,.partner-copy .button-gradient,.lib-heading .button-primary,.sg-start),
+.dyo.studio-extended .dyo-stage .view-controls>button.active{
   --g-fill:linear-gradient(#ffffff80,#ffffff14) 0 0/100% 52% no-repeat padding-box,linear-gradient(90deg,#4fe6ff,#16c3f4,#1a78e8) padding-box;
   border-radius:999px;color:#04192b;transition:box-shadow var(--g-t),filter var(--g-t),transform var(--g-t);
   box-shadow:0 0 20px #36d4ff99,0 0 22px #00dbea73,inset 0 0 0 1.65px #5fdcffa6,inset 0 0 5.5px 1.9px #2ac4ff5c}
 .glass-ui :is(.campaign-copy>.button,.path-cta,.i3d-button,.on-button,.design-sport,.tm-cta,.tm-send,.tm-confirm-actions .button-gradient,.tm-page-head .button-gradient,.plan .button-gradient,.partner-copy .button-gradient,.lib-heading .button-primary,.sg-start):hover:not(:disabled),
-.glass-ui :is(.path-card,.i3d-panel,.on-tile):hover :is(.path-cta,.i3d-button,.on-button){
+.glass-ui :is(.path-card,.i3d-panel,.on-tile):hover :is(.path-cta,.i3d-button,.on-button),.dyo.studio-extended .dyo-stage .view-controls>button.active:hover{
   box-shadow:0 0 26px #36d4ffbf,0 0 28px #00dbea8c,inset 0 0 0 1.65px #5fdcffa6,inset 0 0 5.5px 1.9px #2ac4ff5c}
 /* (The Orders page's order buttons have no border of their own: one 1px border, 1px less padding, same size.) */
 .glass-ui.orders-landing .on-button{border:1px solid transparent;padding-inline:calc(20 * var(--u) - 1px)}
@@ -68,9 +72,10 @@
     radial-gradient(4.5px at calc(100% - 10px) 5px,#fff 0 .9px,#ffffffb3 2px,#fff0),radial-gradient(14px 1.6px at calc(100% - 18px) 2px,#ffffffd9,#fff0),
     radial-gradient(3.5px at 10px 5px,#ffffffcc 0 .5px,#ffffff66 1.6px,#fff0),radial-gradient(4px at calc(100% - 11px) calc(100% - 5px),#fff 0 .8px,#ffffff99 1.8px,#fff0),
     radial-gradient(3px at 11px calc(100% - 5px),#ffffff99 0 .4px,#ffffff4d 1.2px,#fff0)}
-.glass-ui :is(.sport-tile,.sg-product,.rd-card){
+.glass-ui :is(.sport-tile,.sg-product,.rd-card),.dyo.studio-extended :is(.dyo-rail button,.dyo-stage .view-controls,.preset-tabs){
   box-shadow:0 0 12px #36d4ff2e,inset 0 0 0 1.25px #5fdcffa6,inset 0 0 5px 1.35px #2ac4ff43}
-.glass-ui :is(.sport-tile:not([aria-pressed=true]),.sg-product:not(.is-on),.rd-card):hover:not(:disabled){
+.glass-ui :is(.sport-tile:not([aria-pressed=true]),.sg-product:not(.is-on),.rd-card):hover:not(:disabled),
+.dyo.studio-extended :is(.dyo-rail button:not([aria-pressed=true]),.dyo-stage .view-controls>button:not(.active)):hover:not(:disabled){
   --g-rim:#e6fbff;box-shadow:0 0 16px #36d4ff66,inset 0 0 0 1.25px #7fe6ffd9,inset 0 0 6px 1.6px #2ac4ff59}
 /* "Make with …": the same glass in each maker's own colour. */
 .glass-ui .on-maker{--g-rim:color-mix(in srgb,var(--accent) 30%,#fff);--g-fill:linear-gradient(180deg,color-mix(in srgb,var(--accent) 30%,#071628),#071628 70%) padding-box;
@@ -87,17 +92,17 @@
 .glass-ui .aid-go:hover{--g-fill:linear-gradient(#3fe6f5,#3fe6f5) padding-box;box-shadow:0 0 22px #36d4ffb3,inset 0 0 0 1.45px #5fdcffa6,inset 0 0 5px 1.6px #2ac4ff4e}
 
 /* Tiles, like the app's sport tiles: the glass rim round a dark centre; the chosen one a brighter cyan rim and glow. */
-.glass-ui :is(.sport-tile,.sg-product,.aid-tile,.rd-card){--g-k:4.6px;--g-gs:15.4px;--g-hs:9px;--g-top:30%;--g-bs:32% 42%}
+.glass-ui :is(.sport-tile,.sg-product,.aid-tile,.rd-card),.dyo.studio-extended :is(.dyo-rail button,.preset-card,.studio-preset-grid>button){--g-k:4.6px;--g-gs:15.4px;--g-hs:9px;--g-top:30%;--g-bs:32% 42%}
 .glass-ui :is(.sport-tile,.sg-product){border-radius:14px}
-.glass-ui :is(.sport-tile[aria-pressed=true],.sg-product.is-on){--g-fill:linear-gradient(#082233,#082233) padding-box;
+.glass-ui :is(.sport-tile[aria-pressed=true],.sg-product.is-on),.dyo.studio-extended .dyo-rail button[aria-pressed=true]{--g-fill:linear-gradient(#082233,#082233) padding-box;
   box-shadow:0 0 12.5px .5px #2fe0ff99,inset 0 0 0 1px #38f3ff,inset 0 0 0 2.25px #5fdcffa6,inset 0 0 6.5px 2.6px #2ac4ff38}
 .glass-ui .rd-card{-webkit-backdrop-filter:none;backdrop-filter:none}
 /* The AI Designer's sport cards: their picture fills the card, so only the rim and its glow show. */
-.glass-ui .aid-tile{--g-k:4px;--g-gs:13.2px;box-shadow:0 10px 26px #0009,0 0 11px #36d4ff26}
-.glass-ui .aid-tile:hover{box-shadow:0 10px 26px #0009,0 0 16px #36d4ff59}
-.glass-ui .aid-tile[aria-pressed=true]{--g-rim:#7ff0ff;box-shadow:0 10px 26px #0009,0 0 21px #36d4ffa8}
-.glass-ui .aid-tile::before{content:"";position:absolute;z-index:1;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1.25px #5fdcffa6,inset 0 0 5px 1.35px #2ac4ff43}
-.glass-ui .aid-tile[aria-pressed=true]::before{box-shadow:inset 0 0 0 1px #38f3ff,inset 0 0 0 2.5px #5fdcffa6,inset 0 0 8px 3px #2ac4ff59}
+.glass-ui .aid-tile,.dyo.studio-extended :is(.preset-card,.studio-preset-grid>button){--g-k:4px;--g-gs:13.2px;box-shadow:0 10px 26px #0009,0 0 11px #36d4ff26}
+.glass-ui .aid-tile:hover,.dyo.studio-extended :is(.preset-card,.studio-preset-grid>button):hover{box-shadow:0 10px 26px #0009,0 0 16px #36d4ff59}
+.glass-ui .aid-tile[aria-pressed=true],.dyo.studio-extended :is(.preset-card,.studio-preset-grid>button).selected{--g-rim:#7ff0ff;box-shadow:0 10px 26px #0009,0 0 21px #36d4ffa8}
+.glass-ui .aid-tile::before,.dyo.studio-extended :is(.preset-card,.studio-preset-grid>button)::before{content:"";position:absolute;z-index:1;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1.25px #5fdcffa6,inset 0 0 5px 1.35px #2ac4ff43}
+.glass-ui .aid-tile[aria-pressed=true]::before,.dyo.studio-extended :is(.preset-card,.studio-preset-grid>button).selected::before{box-shadow:inset 0 0 0 1px #38f3ff,inset 0 0 0 2.5px #5fdcffa6,inset 0 0 8px 3px #2ac4ff59}
 
 /* Home's large cards keep their own glass; they get the bubble rim, its glow and the glare at the top-left. */
 .glass-ui :is(.path-card,.i3d-panel,.on-tile){border-color:#c4f6ffd9;
@@ -122,12 +127,16 @@
 /* Filter pills and choices, like the app's Projects filters: glass with a gloss along the top; the chosen one blue
    with a cyan rim. The search box and the Monthly / Yearly switch the same glass. */
 .glass-ui :is(.lib-tabs button,.sg-choice button,.aid-ask button){border-radius:999px;border-color:#00dbea4d;background:#0615289a;color:#b9c5cf;box-shadow:inset 0 3px 1px -1px #ffffff4d}
-.glass-ui :is(.lib-tabs button:not(.active),.sg-choice button:not(.is-on),.aid-ask button):hover:not(:disabled){border-color:#00dbea99;color:#e8f7fa}
-.glass-ui :is(.lib-tabs button.active,.sg-choice button.is-on),.glass-ui .billing-toggle button.active{border-color:#00dbea;background:#0f5d8a;color:#fff;box-shadow:inset 0 0 0 .5px #00dbea,inset 0 3px 1px -1px #ffffff59}
+.glass-ui :is(.lib-tabs button:not(.active),.sg-choice button:not(.is-on),.aid-ask button):hover:not(:disabled),.dyo.studio-extended .preset-tabs button:not(.on):hover{border-color:#00dbea99;color:#e8f7fa}
+.glass-ui :is(.lib-tabs button.active,.sg-choice button.is-on),.glass-ui .billing-toggle button.active,.dyo.studio-extended .preset-tabs button.on{border-color:#00dbea;background:#0f5d8a;color:#fff;box-shadow:inset 0 0 0 .5px #00dbea,inset 0 3px 1px -1px #ffffff59}
 .glass-ui .billing-toggle button.active{box-shadow:inset 0 0 0 1.5px #00dbea,inset 0 4px 1px -1px #ffffff59}
 .glass-ui :is(.lib-search,.billing-toggle){border-color:#00dbea59;background:#0615289a;box-shadow:inset 0 3px 1px -1px #ffffff4d}
 .glass-ui .lib-search{border-radius:22px}
 .glass-ui .lib-search:focus-within{border-color:#00dbeab3}
 
 /* A short change on hover; none at all for people who ask for less motion. */
-@media(prefers-reduced-motion:reduce){.glass-ui{--g-t:0s}}
+/* Studio "All designs / My designs / Favourites": room at both round ends, so an unselected Favourites does not
+   touch the rim; the text shrinks a little on a narrow panel instead (user 21 Dec, pictures 90/91). */
+.dyo.studio-extended .preset-tabs{padding:3px 6px}
+.dyo.studio-extended .preset-tabs button{padding:7px 5px;font-size:clamp(9.5px,calc((100cqi - 50px) / 16),11px)}
+@media(prefers-reduced-motion:reduce){.glass-ui,.dyo.studio-extended{--g-t:0s}}
