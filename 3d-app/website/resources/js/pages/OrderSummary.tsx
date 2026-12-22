@@ -19,6 +19,13 @@ export default function OrderSummaryPage() {
   const [missing, setMissing] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => { orderApi.assistantOrder(token).then(setOrder).catch(() => setMissing(true)); }, [token]);
+  // The browser tab names the order too (QA8), "Football jersey order · 3DEEZI", not only the site name.
+  useEffect(() => {
+    if (!order) return;
+    const before = document.title;
+    document.title = `${order.display_title || order.title || 'Your order'} · 3DEEZI`;
+    return () => { document.title = before; };
+  }, [order]);
 
   if (missing) return <main className="os-page"><section className="os-empty"><h1>Order summary not found</h1><p>The link may be wrong or the summary removed.</p><Link to="/orders/assistant">Start an order</Link></section></main>;
   if (!order?.analysis) return <main className="os-page"><p className="os-loading">Loading the order summary…</p></main>;
@@ -35,7 +42,7 @@ export default function OrderSummaryPage() {
   return <main className="os-page" data-testid="order-summary">
     <header className="os-head">
       <img src={order.made_by.logo_url || media('images/brand-final.png')} alt={order.made_by.name} />
-      <div><h1>{order.display_title || order.title || 'Order'}</h1><p>Order Form &amp; Production Breakdown · Made by {order.made_by.name}</p></div>
+      <div><h1>{order.display_title || order.title || 'Your order'}</h1><p>Order Form &amp; Production Breakdown · Made by {order.made_by.name}</p></div>
       <div className="os-head-actions">
         <a href={order.links.pdf} className="os-btn"><FileDown size={17} /> PDF</a>
         <a href={order.links.xlsx} className="os-btn"><FileSpreadsheet size={17} /> Excel</a>

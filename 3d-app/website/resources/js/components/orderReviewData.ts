@@ -144,6 +144,11 @@ export function reviewGarmentsFrom({ items, projects, artwork, options }: {
   const rows = (items ?? []).filter(i => garmentQty(i.sizes) > 0);
   const perRow = rows.some(r => r.file_ids?.length);
   const pictures = (artwork ?? []).filter(f => artworkPicture(f));
+  // A row with no artwork of its own uses the order's (one logo for the whole order, QA8): the artwork kept for no one
+  // row, else the order's only artwork file (as the order form's artwork list shows it).
+  const artFiles = (artwork ?? []).filter(f => (f as ReviewArtwork & { kind?: string }).kind !== 'order_form');
+  const loose = artFiles.filter(f => !(items ?? []).some(r => f.id !== undefined && r.file_ids?.includes(f.id as number)));
+  const shared = (loose.length ? loose : artFiles.length === 1 ? artFiles : []).filter(f => artworkPicture(f));
   return rows.map((item, i) => {
     const project = item.project_id ? projects?.find(p => p.id === item.project_id) ?? null : null;
     const sport = options?.sports?.find(s => s.id === item.sport)?.name;
@@ -161,7 +166,7 @@ export function reviewGarmentsFrom({ items, projects, artwork, options }: {
       key: item.key || `${i}-${item.garment}-${item.project_id ?? 'x'}`, garment: item.garment, name: capital(name), detail: [colours, fit].filter(Boolean).join(' · '),
       sizes: item.sizes, players: item.players?.filter(p => p && (p.name || p.number || p.size)) ?? null, project,
       thumbnail: (own && project && rowGarmentOf(project.garment) === item.garment ? own : null) ?? (isPicture(item.thumbnail) ? item.thumbnail : null) ?? garmentPicture(item.garment) ?? own,
-      artwork: project ? undefined : perRow ? pictures.filter(f => f.id !== undefined && item.file_ids?.includes(f.id as number)) : pictures,
+      artwork: project ? undefined : perRow ? (item.file_ids?.length ? pictures.filter(f => f.id !== undefined && item.file_ids?.includes(f.id as number)) : shared) : pictures,
     };
   });
 }

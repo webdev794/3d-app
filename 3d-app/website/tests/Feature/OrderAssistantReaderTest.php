@@ -98,6 +98,26 @@ class OrderAssistantReaderTest extends TestCase
         $this->assertSame(0, $out['analysis']['totals']['garments']);
     }
 
+    /** QA8: a message with no sport (and a photo of notes read by 3DEEZI AI) takes the one sport written earlier in the chat. */
+    public function test_a_message_with_no_sport_takes_the_chats_earlier_sport(): void
+    {
+        $ai = Mockery::mock(OrderAssistantAi::class);
+        $ai->shouldReceive('available')->andReturn(true);
+        $ai->shouldReceive('read')->once()->andReturn(['title' => '', 'unread' => [], 'lines' => [
+            ['order' => '', 'member' => '', 'garment' => 'Jersey', 'type' => '', 'sport' => '', 'design' => '', 'size' => 'M', 'qty' => '2', 'note' => ''],
+        ]]);
+        $this->app->instance(OrderAssistantAi::class, $ai);
+        $path = tempnam(sys_get_temp_dir(), 'oa').'.jpg';
+        file_put_contents($path, 'x');
+        $a = app(OrderAssistantReader::class)->read('5 M, 5 L', [['path' => $path, 'extension' => 'jpg', 'name' => 'notes.jpg']], [], true, '', 'football')['analysis'];
+        @unlink($path);
+        $this->assertSame(['Football jersey' => 12], $a['totals']['by_product']);
+        $this->assertNotContains('sport', array_column($a['checks'], 'type'));
+
+        // The message's own sport wins over the earlier one.
+        $this->assertSame(['Rugby jersey' => 5], app(OrderAssistantReader::class)->read('Rugby jerseys 5 M', [], [], false, '', 'football')['analysis']['totals']['by_product']);
+    }
+
     /** QA8 2026-11-06: 3XL is a size, several players on one line, the sport heading never joins a name, a garment with no size is kept. */
     public function test_typed_notes_sizes_players_and_no_size_lines(): void
     {
@@ -252,5 +272,53 @@ class OrderAssistantReaderTest extends TestCase
             $this->rows($this->readNotes("Netball dress x 12 size 12\n5 hoodies L")['analysis']));
         // Nothing read (it would go to 3DEEZI AI when signed in): listed as not read.
         $this->assertSame(['12 skirts size 10'], app(OrderAssistantReader::class)->read('12 skirts size 10', [], [], false)['unread']);
+    }
+
+    /** User 2026-12-22: more ways of writing how many, and several garments on one line, each read; the old ways unchanged. */
+    public function test_more_ways_of_writing_an_order_are_read(): void
+    {
+        $unsized = fn (array $a) => array_map(fn ($l) => [$l['product'], $l['size'], $l['qty']], $a['lines']);
+        // How many, with no sizes yet.
+        foreach (['Hi, we need 10 football jerseys for our club', 'Football Jerseys: 10', '10 jerseys, football', '10 football jerseys', 'Football jerseys x 10'] as $text) {
+            $out = $this->readNotes($text);
+            $this->assertSame([['Football jersey', null, 10]], $unsized($out['analysis']), $text);
+            $this->assertSame([], $out['unread'], $text);
+        }
+        // Several garments on one line, each with its own sizes, or sharing them.
+        foreach (['jerseys 5 M 5 L for football and shorts 5 M 5 L', 'Football jerseys 5 M 5 L football shorts 5 M 5 L', 'football jerseys and shorts 5 M 5 L', 'football jerseys 5 M 5 L and shorts'] as $text) {
+            $out = $this->readNotes($text);
+            $this->assertSame(['Football jersey' => ['M' => 5, 'L' => 5], 'Football shorts' => ['M' => 5, 'L' => 5]], $this->rows($out['analysis']), $text);
+            $this->assertSame([], $out['unread'], $text);
+        }
+        $this->assertSame([['Football jersey', null, 10], ['Rugby jersey', null, 10]], $unsized($this->readNotes('10 football jerseys and 10 rugby jerseys')['analysis']));
+        $this->assertSame([['Football jersey', null, 10], ['Football shorts', null, 10]], $unsized($this->readNotes('10 football jerseys and shorts')['analysis']));
+        // The ways read before stay as they were.
+        $this->assertSame(['Football jersey' => ['M' => 3, 'L' => 2]], $this->rows($this->readNotes('Football jerseys 3 x M, 2 x L')['analysis']));
+        $this->assertSame(['Football jersey' => ['M' => 3], 'Football hoodie' => ['L' => 5]], $this->rows($this->readNotes('Football jerseys 3 x M, 5 hoodies L')['analysis']));
+        $this->assertSame(['Polo' => ['2XL' => 2, '4XL' => 3, '5XL' => 4]], $this->rows($this->readNotes('I need 9 polos: 3 x 4XL, 2 x 2XL and 4 x 5XL.')['analysis']));
+        $this->assertSame([['Polo', null, 20]], $unsized($this->readNotes('Can we get 20 polos for the committee')['analysis']));
+        // A line that can't be split right is still shown to check.
+        $this->assertStringContainsString('several garments on one line', implode(' ', $this->readNotes('jerseys 5 M 5 L hoodies')['unread']));
+        // A date, or words with no garment of ours, are never read as an order.
+        foreach (['Need them by 12 March for jerseys', 'We make 20 kits a year', 'We make 2,000 kits a year.'] as $text) {
+            $this->assertSame([], app(OrderAssistantReader::class)->read($text, [], [], false)['analysis']['lines'], $text);
+        }
+    }
+
+    /** User 2026-12-22: a typed "Football shorts" is the Football shorts tile, not "Women's football shorts" (first in the catalog). */
+    public function test_football_shorts_stay_football_shorts(): void
+    {
+        $this->assertSame(['Football shorts' => ['M' => 3, 'L' => 2]], $this->rows($this->readNotes('Football shorts 3 x M, 2 x L')['analysis']));
+        $this->assertSame("Women's football shorts", OrderAnalysis::model('football', 'shorts', "Women's football shorts"));
+        $this->assertSame("Women's football shorts", OrderAnalysis::model('football', 'shorts', 'Ladies shorts'));
+        $this->assertSame('Football shorts', OrderAnalysis::model('football', 'shorts', 'Shorts'));
+        $this->assertSame('Football jersey', OrderAnalysis::model('football', 'jersey', 'Jerseys'));
+        $this->assertSame("Women's football jersey", OrderAnalysis::model('football', 'jersey', 'Womens jerseys'));
+        $this->assertSame('Rugby playing shorts', OrderAnalysis::model('rugby-union', 'shorts', 'Rugby shorts'));
+        // Women's written in the chat (the reader keeps it as the garment's fit), or womens sizes: still the Women's shorts.
+        $this->assertSame(["Women's football shorts" => ['M' => 3]], $this->rows($this->readNotes("Women's football shorts 3 x M")['analysis']));
+        $this->assertSame(["Women's football shorts" => ['W12' => 3]], $this->rows($this->readNotes('Football shorts W12: 3')['analysis']));
+        $this->assertSame(["Women's football shorts"], array_column($this->readNotes("10 women's football shorts")['analysis']['lines'], 'product'));
+        $this->assertSame(['Football shorts'], array_column($this->readNotes("10 men's football shorts")['analysis']['lines'], 'product'));
     }
 }

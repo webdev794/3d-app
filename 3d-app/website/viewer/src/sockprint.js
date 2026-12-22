@@ -67,7 +67,12 @@ const sides = () => (layout.heel ? [] : [sidePoly(1), sidePoly(-1)]);
 const band = () => [box(-1, L - layout.band, 1, L + 1)];
 const hoops = () => HOOPS().map(([a, b]) => box(-1, a, 1, b));
 const toe = (back) => (layout.toeLine ? (back ? [] : [box(-1, TOE_LINE[0], 1, TOE_LINE[1])]) : [box(-1, -0.2, 1, TOE_CAP)]);
-const foot = (back) => [...toe(back), ...(back ? [heelPoly()] : sides())];
+// (FIXER31-SH 22 Dec, client-1221 ru-socks-heel-edge: on the socks' model the heel cup is a piece of its own (its data's key
+// 'plain:part:sockFoot|print'): one smooth edge on the model, the same on both socks. With a plain Heel & toe colour that
+// piece takes it (paintSocks below) and the print, which the two socks share, is painted at the toe only (the heel painted
+// in it reached the other sock's leg in steps); `noHeel` only while that is clipped, so the part's glow and click keep the heel.)
+let noHeel = false;
+const foot = (back) => [...toe(back), ...(back ? (noHeel ? [] : [heelPoly()]) : sides())];
 const inHeel = (x, y) => (x / heelRx()) ** 2 + ((y - HEEL.cy) / HEEL.ry) ** 2 <= 1;
 const inToe = (back, y) => (layout.toeLine ? !back && y >= TOE_LINE[0] && y <= TOE_LINE[1] : y <= TOE_CAP);
 
@@ -96,6 +101,11 @@ export function sockRegion(key, back) {
  */
 export function paintSocks(painter, design, back, trim) {
   const g = painter.ctx;
+  // (FIXER31-SH: the heel piece's colour for main.js paintPlains, the socks' only part colour (texture.js gives the socks
+  // none): a plain Heel & toe colour, else null: the print shows there, as before (a pattern or fade, or no Heel & toe look).)
+  const heelKey = painter.model?.pieces ? painter.model.keys?.indexOf('plain:part:sockFoot|print') ?? -1 : -1, heelLook = painter.partStyle(design, 'sockFoot');
+  const heelPiece = heelKey >= 0 && !!layout.heel && !!heelLook?.own && !heelLook.pattern && !heelLook.fade;
+  if (heelKey >= 0) (painter.model.partColours = [])[heelKey] = heelPiece ? heelLook.own : null;
   painter.paintParts(design, back, { skip: ['sockBand', 'sockHoops', 'sockFoot'] });
   for (const key of ['sockHoops', 'sockBand', 'sockFoot']) {
     // (The socks' model: its top band is its own piece, its look printed inside it: PATTERNDND-7 piecepaint.js.)
@@ -104,7 +114,10 @@ export function paintSocks(painter, design, back, trim) {
     const fill = key === 'sockHoops' ? trim : null;
     if (!style && !fill) continue;
     g.save();
-    if (painter.clipPart(key, back)) {
+    noHeel = heelPiece && key === 'sockFoot';
+    const clipped = painter.clipPart(key, back);
+    noHeel = false;
+    if (clipped) {
       if (style) painter.paintPartLook(design, style, painter.partBox(key, back), fill ?? painter.baseFill(design));
       else { g.fillStyle = fill; g.fillRect(-1.6, -0.2, 3.2, 1.8); }
     }

@@ -198,6 +198,52 @@ void main() {
     expect(netball.positions, ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK']);
   });
 
+  test('netball Training singlet tile: "GA" front and back, no name or number, as the Singlet with bib (user 22 Dec)', () {
+    final tiles = GarmentScreen.tilesFor('Netball');
+    Map<String, dynamic> lookOf(String name) {
+      final t = tiles.firstWhere((t) => t.name == name);
+      return tileLook(t.look!, picture: t.art);
+    }
+
+    List<String> letters(Map<String, dynamic> look) => [
+      for (final l in (look['layers'] as List).cast<Map>())
+        if ('${l['id']}'.startsWith('tile-position')) '${l['side']} ${l['text']}',
+    ];
+    for (final name in ['Singlet with bib', 'Training singlet']) {
+      final look = lookOf(name);
+      expect(letters(look), ['front GA', 'back GA'], reason: name);
+      final marks = look['marks'] as Map;
+      expect(marks['top_name'], {'hidden': true}, reason: name);
+      expect(marks['top_number'], {'hidden': true}, reason: name);
+    }
+    // Its own logo places stay; the Women's singlet (the same picture) is unchanged.
+    expect((lookOf('Training singlet')['marks'] as Map)['top_crest'], {'x': 0.075, 'y': 0.56, 'scale': 0.7});
+    expect(letters(lookOf("Women's singlet")), isEmpty);
+    // As the website's config/catalog.php.
+    final php = File('website/config/catalog.php').readAsStringSync();
+    final website = RegExp(r"\$looks\['bladesSidesModel'\] = \[(.*?)\] \+ \$looks\['bladesSides'\];", dotAll: true).firstMatch(php)?.group(1) ?? '';
+    expect(website, contains("'top_name' => ['hidden' => true], 'top_number' => ['hidden' => true]"));
+    expect("'text' => 'GA'".allMatches(website).length, 2);
+  });
+
+  test('the Singlet with bib picture: its logo and wordmark at the website\'s height (0.53), whichever look opens it (user 22 Dec)', () {
+    double y(Map<String, dynamic> look, String mark) => ((look['marks'] as Map)[mark] as Map)['y'] as double;
+    final tile = GarmentScreen.tilesFor('Netball').firstWhere((t) => t.name == 'Singlet with bib');
+    for (final look in [
+      tileLook(tile.look!, picture: tile.art),
+      // (the Studio's garment list from another sport opens the picture's own look)
+      tileLook(pictureLooks['netball-singlet-bib']!, picture: 'netball-singlet-bib'),
+    ]) {
+      expect([y(look, 'top_wordmark'), y(look, 'top_crest')], [0.53, 0.53]);
+    }
+    // Other pictures with position letters keep theirs.
+    final dress = tileLook(pictureLooks['netball-dress']!, picture: 'netball-dress');
+    expect([y(dress, 'top_wordmark'), y(dress, 'top_crest')], [0.58, 0.58]);
+    // As the website's config/catalog.php $pictureExtras.
+    final php = File('website/config/catalog.php').readAsStringSync();
+    expect(php, contains("'netball-singlet-bib' => array_replace_recursive(\$letters('GA'), ['marks' => ['top_wordmark' => ['y' => 0.53], 'top_crest' => ['y' => 0.53]]])"));
+  });
+
   test('every category has its pictures, symbol, AI tile and garments', () {
     for (final s in sportCategories) {
       expect(

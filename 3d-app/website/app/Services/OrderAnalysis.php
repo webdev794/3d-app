@@ -169,7 +169,7 @@ class OrderAnalysis
      * One order line from its written parts (a sheet row, or 3DEEZI AI's reading): garment, size and fit read; null
      * when the line orders nothing (no garment, no design and no size).
      *
-     * @param  array{row?:int, source?:string, order?:string, member?:string, garment?:string, type?:string, design?:string, size?:string, qty?:mixed, note?:string}  $in
+     * @param  array{row?:int, source?:string, order?:string, member?:string, garment?:string, type?:string, design?:string, size?:string, qty?:mixed, note?:string, fit?:string}  $in
      */
     public static function line(array $in): ?array
     {
@@ -199,7 +199,8 @@ class OrderAnalysis
         if ($garment && $collection !== '' && self::withoutGarmentWord($collection) === '') {
             $collection = '';
         }
-        $model = $sport ? self::model($sport, $garment, $typeText.' '.$garmentText) : null;
+        // (The fit the notes reader found with the garment ("women's", or womens / kids sizes): picks among the garment's tiles.)
+        $model = $sport ? self::model($sport, $garment, $typeText.' '.$garmentText, (string) ($in['fit'] ?? '') ?: null) : null;
         $product = match (true) {
             $model !== null => $model,
             $garment === 'jersey' => self::NO_SPORT_JERSEY,
@@ -238,7 +239,10 @@ class OrderAnalysis
         return null;
     }
 
-    /** Every garment named in a text, in the order of the garment words ("Football jerseys … 5 hoodies" hoodie, jersey). */
+    /**
+     * Every garment named in a text, in the order written ("Football jerseys … 5 hoodies" jersey, hoodie; user
+     * 2026-12-22: the order form maker's garment is the first one written).
+     */
     public static function garmentsIn(string $text): array
     {
         $t = ' '.mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $text) ?? '').' ';
@@ -247,12 +251,15 @@ class OrderAnalysis
         $found = [];
         foreach (self::GARMENT_WORDS as $word => $garment) {
             foreach ([$word.'es', $word.'s', $word] as $w) {
-                if (str_contains($t, ' '.$w.' ')) {
-                    $found[$garment] = true;
-                    $t = str_replace(' '.$w.' ', ' | ', $t);
+                $at = mb_strpos($t, ' '.$w.' ');
+                if ($at !== false) {
+                    $found[$garment] = min($found[$garment] ?? PHP_INT_MAX, $at);
+                    // (the same length, so the places of the others stay as written)
+                    $t = str_replace(' '.$w.' ', ' '.str_repeat('|', mb_strlen($w)).' ', $t);
                 }
             }
         }
+        asort($found);
 
         return array_keys($found);
     }
@@ -317,25 +324,36 @@ class OrderAnalysis
      * words wins ("training shorts"), else the sport's first tile of that garment. A garment the sport does not list
      * gets the sport's name in front ("Golf jacket").
      */
-    public static function model(string $sport, string $garment, string $written = ''): string
+    public static function model(string $sport, string $garment, string $written = '', ?string $fit = null): string
     {
         $entry = collect((array) config('catalog.sports', []))->firstWhere('id', $sport) ?? [];
         $sportName = (string) ($entry['heading'] ?? $entry['name'] ?? ucfirst($sport));
+        // (Words of two letters or more, no numbers: a size "S" written is not the "s" of a tile's "Women's", user 2026-12-22.)
         $words = fn (string $s) => array_values(array_filter(array_map(fn ($w) => preg_replace(['/(?<=ss|sh|ch|x)es$/', '/(?<=[a-z]{3})s$/'], '', $w) ?? $w,
-            explode(' ', mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', ' ', self::withoutSportWords($s)) ?? '')))));
+            explode(' ', mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', ' ', self::withoutSportWords($s)) ?? ''))), fn ($w) => mb_strlen($w) > 1 && ! ctype_digit($w)));
         $said = $words($written);
+        // A tile named for women, men or kids ("Women's football shorts") only when the customer wrote that group: a typed
+        // "Football shorts" is the Football shorts tile, whatever the catalog's order (user 2026-12-22).
+        $people = ['women' => 'w', 'woman' => 'w', 'ladie' => 'w', 'lady' => 'w', 'girl' => 'w', 'female' => 'w', 'men' => 'm', 'man' => 'm',
+            'boy' => 'm', 'male' => 'm', 'kid' => 'k', 'youth' => 'k', 'junior' => 'k', 'child' => 'k', 'children' => 'k'];
+        $groupsOf = fn (array $w) => array_values(array_unique(array_filter(array_map(fn ($x) => $people[$x] ?? null, $w))));
+        // (A women's or kids' garment the reader found, $fit "womens" / "youth" ("10 women's football shorts", "W12: 3"): that
+        // group's tiles are not put back, the catalog order decides as before.)
+        $saidGroups = [...$groupsOf($said), ...(['womens' => ['w'], 'youth' => ['k']][$fit ?? ''] ?? [])];
         $kinds = self::CATALOG_GARMENTS[$garment] ?? [];
         $best = null;
         $bestRank = null;
         foreach (array_values((array) ($entry['tiles'] ?? [])) as $i => $tile) {
             $id = (string) ($tile['garment'] ?? $tile['future'] ?? '');
             $kind = array_search($id, $kinds, true);
-            $score = count(array_intersect($said, $words((string) $tile['name'])));
+            $tileWords = $words((string) $tile['name']);
+            $score = count(array_intersect($said, $tileWords));
             if ($kind === false && $score === 0) {
                 continue;
             }
-            // More written words first, then the garment's own kind (a jersey before a singlet), then the catalog order.
-            $rank = [-$score, $kind === false ? 99 : $kind, $i];
+            // More written words first, then the garment's own kind (a jersey before a singlet), then a tile for no group
+            // the customer did not write, then the catalog order.
+            $rank = [-$score, $kind === false ? 99 : $kind, $kind !== false && array_diff($groupsOf($tileWords), $saidGroups) ? 1 : 0, $i];
             if ($bestRank === null || $rank < $bestRank) {
                 [$best, $bestRank] = [(string) $tile['name'], $rank];
             }

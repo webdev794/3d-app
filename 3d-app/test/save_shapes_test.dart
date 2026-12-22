@@ -48,12 +48,15 @@ void main() {
     () {
       final parts = serverList('PARTS');
       // (ProjectRequest::zoneColorKeys(): ZONE_COLORS and every colour area
-      // a tile's look in config/catalog.php sets, CLIENT598 2026-11-18.)
+      // a tile's look in config/catalog.php sets, CLIENT598 2026-11-18; also
+      // the ones a look adds to another look's, `$looks[…]['zoneColors'] +
+      // […]`, as the Rugby Kit's ruLining: the server takes them, the check
+      // did not read them, FIXER35 22 Dec.)
       final catalog = File('website/config/catalog.php').readAsStringSync();
       final areas = [
         ...serverList('ZONE_COLORS'),
         for (final z in RegExp(
-          r"'zoneColors' => \[([^\]]*)\]",
+          r"(?:'zoneColors' => |\['zoneColors'\] \+ )\[([^\]]*)\]",
         ).allMatches(catalog))
           for (final k in RegExp(r"'(\w+)' =>").allMatches(z.group(1)!))
             k.group(1)!,

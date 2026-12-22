@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ChevronDown, CircleCheck, CreditCard, FileText, Info, LoaderCircle, Lock, ShieldCheck, TriangleAlert, Wallet } from 'lucide-react';
 import { api, ApiError, getToken, type User } from '../api';
-import { PaymentStatusPill, downloadInvoice, money, type PaymentSummary, type Quote } from '../components/OrderPayment';
+import { PaymentStatusPill, downloadInvoice, freePickup, money, type PaymentSummary, type Quote } from '../components/OrderPayment';
 
 interface InvoicePayment { id: number; provider: 'airwallex' | 'stripe' | 'test' | 'manual'; kind: string; method: string | null; status: string; amount: string; currency: string; message: string | null; card: { brand: string | null; last4: string } | null; paid_at: string | null; created_at: string | null }
 interface InvoiceData extends PaymentSummary {
@@ -219,7 +219,7 @@ function InvoiceCard({ invoice, keyParam, bare = false }: { invoice: InvoiceData
     <dl className="pay-totals">
       <div><dt>{invoice.order.source === 'team' ? (invoice.order.summary || 'Design request') : invoice.order.source === 'supplier' ? (invoice.order.summary || 'Listing') : 'Garments'}</dt><dd>{money(q.garments_total, c)}</dd></div>
       {Number(q.extras_total) > 0 && <div><dt>Extras</dt><dd>{money(q.extras_total, c)}</dd></div>}
-      {q.shipping && <div><dt>Shipping</dt><dd>{money(q.shipping.amount, c)}</dd></div>}
+      {q.shipping && (freePickup(q.shipping) ? <div><dt>Pick up</dt><dd>Free</dd></div> : <div><dt>Shipping</dt><dd>{money(q.shipping.amount, c)}</dd></div>)}
       {q.discounts.map(d => <div key={d.name + d.code} className="is-discount"><dt>{d.name}</dt><dd>-{money(d.amount, c)}</dd></div>)}
       <div className="is-rule"><dt>Subtotal</dt><dd>{money(q.subtotal, c)}</dd></div>
       <div><dt>{q.tax.name} ({q.tax.applies ? `${q.tax.rate}%` : 'not applicable'})</dt><dd>{money(q.tax.amount, c)}</dd></div>

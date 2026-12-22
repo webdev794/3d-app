@@ -2360,4 +2360,34 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Create Order Form: one uploaded logo covers every garment, none asks for its own artwork (QA8, as the website)',
+    (tester) async {
+      pickOrderFile = (kind) async =>
+          (name: 'logo.png', bytes: Uint8List.fromList(const [137, 80, 78, 71]));
+      addTearDown(() => pickOrderFile = (kind) async => null);
+      // "Upload artwork": kept for the first garment, and the second uses it too.
+      await mount(tester, OrderFormScreen(signedIn(OrdersServer())));
+      await tap(tester, find.text('Add garment').last);
+      await seeIt(tester, find.byKey(const Key('art-status-1')));
+      expect(find.text('Add artwork'), findsNWidgets(2));
+      await tap(tester, find.byKey(const Key('upload-artwork')));
+      await seeIt(tester, find.byKey(const Key('art-status-1')));
+      expect(find.text('Artwork added (1)'), findsOneWidget);
+      expect(find.text('Uses the order’s artwork'), findsOneWidget);
+      expect(find.text('Add artwork'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // "Artwork for the whole order": every garment uses it (a new form).
+      await tester.pumpWidget(const SizedBox());
+      await mount(tester, OrderFormScreen(signedIn(OrdersServer())));
+      await tap(tester, find.text('Add garment').last);
+      await addArtwork(tester);
+      await seeIt(tester, find.byKey(const Key('art-status-1')));
+      expect(find.text('Uses the order’s artwork'), findsNWidgets(2));
+      expect(find.text('Add artwork'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

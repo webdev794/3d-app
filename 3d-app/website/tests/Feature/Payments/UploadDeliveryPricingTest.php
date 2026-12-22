@@ -65,6 +65,12 @@ class UploadDeliveryPricingTest extends TestCase
         $this->assertNotNull($invoice);
         $this->assertSame(0, data_get($invoice->quote, 'shipping.amount_cents'));
         $this->assertSame(55000, $invoice->total_cents, '10 jerseys at $50 and GST, no shipping');
+        // Its PDF reads "Pick up · Free", never "Shipping · Pick up A$0.00" (QA8).
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', InvoicePdf::render($invoice), $streams);
+        $pdf = implode("\n", array_map(fn ($s) => @gzuncompress($s) ?: $s, $streams[1]));
+        $this->assertStringContainsString('(Pick up)', $pdf);
+        $this->assertStringContainsString('(Free)', $pdf);
+        $this->assertStringNotContainsString('Shipping', $pdf);
         // A price list with its own pick-up price uses it.
         $this->rule(['kind' => 'shipping', 'code' => 'PICKUP', 'name' => 'Pick up', 'amount_cents' => 500, 'taxable' => true]);
         $this->assertSame('5.00', $this->quote('PICKUP')['shipping']['amount']);

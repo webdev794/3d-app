@@ -985,9 +985,14 @@ ${text}`.slice(0, 4000) : f.notes) });
     : touched.current ? 'Not saved to your account yet · kept on this device' : '';
 
   const artFiles = files.filter(f => f.kind !== 'order_form');
+  // One logo covers the whole order (QA8): the artwork kept for no one garment, else the order's only artwork, is used by
+  // every garment with no design or artwork of its own (never asked for each garment).
+  const looseArt = artFiles.filter(f => !form.rows.some(r => r.file_ids.includes(f.id)));
+  const orderArt = looseArt.length ? looseArt : artFiles.length === 1 ? artFiles : [];
+  const usesOrderArt = (r: Row) => !r.project_id && !artFiles.some(f => r.file_ids.includes(f.id)) && orderArt.length > 0;
   const sheets = files.filter(f => f.kind === 'order_form');
   const dropItems: UploadItem[] = [
-    ...artFiles.map(f => { const row = form.rows.find(r => r.file_ids.includes(f.id)); return { id: `f${f.id}`, name: f.name, size: f.size, status: 'done' as const, preview: f.thumb ?? previews.current.get(f.id) ?? null, ...(row ? { note: `for ${rowName(row, options)}` } : {}) }; }),
+    ...artFiles.map(f => { const row = form.rows.find(r => r.file_ids.includes(f.id)); return { id: `f${f.id}`, name: f.name, size: f.size, status: 'done' as const, preview: f.thumb ?? previews.current.get(f.id) ?? null, ...(row ? { note: orderArt.includes(f) && form.rows.some(usesOrderArt) ? 'for the whole order' : `for ${rowName(row, options)}` } : {}) }; }),
     ...uploads.map(u => { const row = u.rowKey ? form.rows.find(r => r.key === u.rowKey) : null; return { ...u, ...(row ? { note: `for ${rowName(row, options)}` } : {}) }; }),
   ];
   const playersRow = form.rows.find(r => r.key === playersFor) ?? form.rows.find(r => ['jersey', 'tee', 'singlet', 'polo', 'hoodie'].includes(r.garment)) ?? form.rows[0];
@@ -1017,7 +1022,7 @@ ${text}`.slice(0, 4000) : f.notes) });
     const reviewDesign: ReviewDesign | null = designProject ? { id: `${designProject.id}:${designProject.updated_at}`, name: designProject.name, garment: designProject.garment, design: designProject.design as ReviewDesign['design'], thumbnail: designProject.thumbnail, back: back ? { name: back.name.trim(), number: back.number } : null } : null;
     const garments: ReviewGarment[] = form.rows.map(r => {
       const project = projects?.find(p => p.id === r.project_id), d = project?.design as Loose | undefined;
-      const fit = options.fits.find(f => f.id === r.fit)?.name, own = files.some(f => r.file_ids.includes(f.id));
+      const fit = options.fits.find(f => f.id === r.fit)?.name, own = files.some(f => r.file_ids.includes(f.id)) || usesOrderArt(r);
       return {
         key: r.key, garment: r.garment, name: rowName(r, options, project), column: typeLabel(shownRow(r, project)),
         sub: [fit ? `${fit} fit` : '', project ? `Design: ${project.name}` : r.project_id ? 'Saved design' : own ? 'Your artwork' : ''].filter(Boolean).join(' · '),
@@ -1133,12 +1138,14 @@ ${text}`.slice(0, 4000) : f.notes) });
           {form.rows.length > 0 && <ul className="of-art-rows" aria-label="Artwork for each garment">
             {form.rows.map(r => {
               const project = projects?.find(p => p.id === r.project_id), own = artFiles.filter(f => r.file_ids.includes(f.id)), name = rowName(r, options, project);
-              const picture = projectPicture(project) ?? own.find(f => f.thumb)?.thumb ?? (own[0] ? previews.current.get(own[0].id) : null) ?? rowPicture(r);
-              const busy = uploads.some(u => u.rowKey === r.key && u.status === 'uploading'), added = !!r.project_id || own.length > 0;
+              // No design or artwork of its own: the order's artwork (one logo for the whole order, QA8).
+              const art = own.length ? own : usesOrderArt(r) ? orderArt : [];
+              const picture = projectPicture(project) ?? art.find(f => f.thumb)?.thumb ?? (art[0] ? previews.current.get(art[0].id) : null) ?? rowPicture(r);
+              const busy = uploads.some(u => u.rowKey === r.key && u.status === 'uploading'), added = !!r.project_id || art.length > 0;
               return <li key={r.key} className="of-art-row">
                 <div className="of-art-thumb">{picture ? <img src={picture} alt="" /> : <Shirt size={30} aria-hidden="true" />}</div>
                 <div className="of-art-text"><strong>{name}</strong>
-                  <span className={added ? 'is-ok' : ''}>{busy ? <><LoaderCircle className="spin" size={14} /> Uploading…</> : added ? <><CircleCheck size={15} /> {project || r.project_id ? 'Front & back artwork added' : `Artwork added (${own.length})`}</> : 'Add artwork'}</span></div>
+                  <span className={added ? 'is-ok' : ''}>{busy ? <><LoaderCircle className="spin" size={14} /> Uploading…</> : added ? <><CircleCheck size={15} /> {project || r.project_id ? 'Front & back artwork added' : own.length ? `Artwork added (${own.length})` : 'Uses the order’s artwork'}</> : 'Add artwork'}</span></div>
                 <button type="button" className="op-link" aria-expanded={artOpen === r.key} onClick={() => setArtOpen(o => (o === r.key ? null : r.key))} aria-label={`${added ? 'Change' : 'Add'} artwork for ${name}`}>{added ? 'Change' : 'Add'}</button>
                 {artOpen === r.key && <div className="of-art-pick">
                   <DesignPicker labelledBy={`of-art-${r.key}-l`} value={r.project_id} projects={projects} options={options} signedIn={!!user} onPick={project_id => { updateRow(r.key, { project_id }); setArtOpen(null); }}

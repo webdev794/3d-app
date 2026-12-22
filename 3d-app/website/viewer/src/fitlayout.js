@@ -58,6 +58,51 @@ function fitOf(data) {
 }
 
 /**
+ * FIXER34 22 Dec: the small pieces marked inside that are really outer cloth: set into a body's, a sleeve's or a leg's cloth, every
+ * edge of their outline shared with its triangles (the converter's strays: the Training tee has 55, some on its sleeves). Each such
+ * piece (at most 200 triangles): the outer piece it shares most of its outline with, and its own triangles; null without the
+ * model's own places.
+ */
+function setInOf(F) {
+  if (F.setIn !== undefined) return F.setIn;
+  F.setIn = null;
+  if (!F.P || !F.DI || !F.VK) return null;
+  const T = F.tri.length, OUT = /^(body|sleeve[LR]|leg[LR])$/;
+  const small = F.islands.map((I) => !!I && I.label === 'inside' && I.tris <= 200), outer = F.islands.map((I) => !!I && OUT.test(I.label));
+  // (a number for each point of those pieces (all its copies), so for each of their edges)
+  const pid = new Map();
+  for (let t = 0; t < T; t++) if (small[F.tri[t]]) for (let k = 0; k < 3; k++) { const key = F.VK[F.DI[t * 3 + k]]; if (!pid.has(key)) pid.set(key, pid.size); }
+  const n = pid.size, ek = (a, b) => (a < b ? a * n + b : b * n + a), ids = (t) => [0, 1, 2].map((k) => pid.get(F.VK[F.DI[t * 3 + k]]));
+  // (each piece's edges, counted (an edge used once is on its outline), and its triangles; then the outer pieces on each outline edge)
+  const own = new Map(), on = new Map();
+  for (let t = 0; t < T; t++) { const j = F.tri[t]; if (!small[j]) continue; let m = own.get(j); if (!m) own.set(j, (m = { edges: new Map(), ts: [] })); m.ts.push(t); const q = ids(t); for (let k = 0; k < 3; k++) { const e = ek(q[k], q[(k + 1) % 3]); m.edges.set(e, (m.edges.get(e) ?? 0) + 1); } }
+  for (const m of own.values()) for (const [e, c] of m.edges) if (c === 1) on.set(e, null);
+  if (on.size) for (let t = 0; t < T; t++) {
+    const j = F.tri[t]; if (!outer[j]) continue;
+    const q = ids(t);
+    for (let k = 0; k < 3; k++) { const a = q[k], b = q[(k + 1) % 3]; if (a === undefined || b === undefined) continue; const e = ek(a, b); if (!on.has(e)) continue; let s = on.get(e); if (!s) on.set(e, (s = new Set())); s.add(j); }
+  }
+  const res = new Map();
+  for (const [j, m] of own) {
+    const by = new Map();
+    let cnt = 0, set = true;
+    for (const [e, c] of m.edges) {
+      if (c !== 1) continue;
+      const s = on.get(e);
+      if (!s) { set = false; break; }
+      cnt++;
+      for (const oj of s) by.set(oj, (by.get(oj) ?? 0) + 1);
+    }
+    if (!set || !cnt) continue;
+    let best = -1;
+    for (const [oj, c] of by) if (best < 0 || c > by.get(best)) best = oj;
+    res.set(j, { o: best, ts: m.ts });
+  }
+  F.setIn = res;
+  return res;
+}
+
+/**
  * FIXER25 15 Dec: the body's cloth seen from its side, with the cloth that turns away round its sides rolled out: seen straight on,
  * that cloth was squeezed into a thin strip at the picture's edge (smears down a dress's or a jacket's sides). Where the cloth
  * has turned more than about 55 degrees round from the middle line, the length it has round there beyond its straight-on width is
@@ -1234,7 +1279,10 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
       // (FIXER27 16 Dec: a mockup's sleeve on a sleeve marked `rows` (its back half laid as seen from behind): that half mirrored, so
       // both halves meet at the arm's sides with the same edge of the mockup's sleeve; they met there with opposite edges, and its
       // ragged border along the arm showed as white / grey blocks)
-      if (mocked && proj && h && I.rows) { const [pa, pc] = sidesOf(read[role], 0); return { pc: main(role), at: (u, v, c) => { const q = at(u, v, c); return [pa + pc - q[0], q[1]]; } }; }
+      // (FIXER34 22 Dec: every sleeve's back half so, not only one marked `rows`: a mockup is always laid as seen, so each back half is
+      // seen from behind and met its front half with the crop's other edge (a dark and a pale band meeting in a saw-tooth line down
+      // the Long-sleeve tee's arm under the varsity mockup))
+      if (mocked && proj && h) { const [pa, pc] = sidesOf(read[role], 0); return { pc: main(role), at: (u, v, c) => { const q = at(u, v, c); return [pa + pc - q[0], q[1]]; } }; }
       return { pc: main(role), at };   /* (a mockup's sleeve is seen from the front: the whole crop) */
     }
     if (drawing) {
@@ -1268,6 +1316,19 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   });
   // (a piece the upload does not draw: the hem / cuff band of a body drawn without one takes its body's edge colours; the
   // collar the trims' colour; the inside and anything else: plain)
+  // (FIXER34 22 Dec: a set-in piece's point on its outer piece's map: its own place there when the outer piece has the point, else
+  // the places of the piece's outline points there, weighted by nearness (1 / distance squared))
+  const onOuter = (si, po) => {
+    const o = si.o, own = F.seams?.[o], rim = [], got = new Set();
+    for (const t of si.ts) for (let k = 0; k < 3; k++) { const i = F.DI[t * 3 + k], key = F.VK[i], q = own?.get(key); if (q && !got.has(key)) { got.add(key); rim.push([F.P[i * 3], F.P[i * 3 + 1], F.P[i * 3 + 2], q[0], q[1]]); } }
+    return (u, v, c) => {
+      const i = F.DI[c], q = own?.get(F.VK[i]);
+      if (q) return po.at(q[0], q[1], c);
+      let su = 0, sv = 0, sw = 0;
+      for (const r of rim) { const w = 1 / ((r[0] - F.P[i * 3]) ** 2 + (r[1] - F.P[i * 3 + 1]) ** 2 + (r[2] - F.P[i * 3 + 2]) ** 2 + 1e-10); su += w * r[3]; sv += w * r[4]; sw += w; }
+      return po.at(sw ? su / sw : u, sw ? sv / sw : v, c);
+    };
+  };
   plan.forEach((p, j) => {
     if (p || !F.islands[j]) return;
     const L = F.islands[j].label, h = F.islands[j].half;
@@ -1275,13 +1336,21 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     // away from the body's middle: outer cloth the converter took for inside, the American football jersey's lower sides) laid with
     // the torso; plain, it showed as dark blotches on the side panels)
     if (L === 'inside' && outward(j) && torsoFrame(h)) { plan[j] = torsoPlan(F.islands[j], j); return; }
+    // (FIXER34 22 Dec: a small piece marked inside but set into the outer cloth (setInOf): laid as the outer piece round it lays that
+    // place, so it shows the picture there; laid plain it was a speck of the body's colour in the picture (a dark triangle on the
+    // Training tee's pale right sleeve under the varsity mockup). Its outline's points are the outer piece's own, so they take the same
+    // places; a point inside it the outer piece's map place of its outline's points, weighted by nearness)
+    if (L === 'inside' && !(bottoms && legsMode)) { const si = setInOf(F)?.get(j), po = si ? plan[si.o] : null; if (po) { plan[j] = po.at ? { pc: po.pc, at: onOuter(si, po) } : po; return; } }
     if (L === 'inside' || L === 'hood') { plan[j] = { pc: bottoms && legsMode ? plainOf(bandHex) : bodyPlain, at: null }; return; }
     // (FIXER25 15 Dec: a sleeveless model's armhole bindings (trims out at its sides) under a mockup or a print layout: its body's
     // colour; the upload has sleeves there, no binding, and its band colour (a varsity's white rib) showed as white blotches)
     if (L === 'trim' && !drawing && !bottoms && armTrim(j)) { plan[j] = { pc: bodyPlain, at: null }; return; }
     if (L === 'collar' || L === 'trim' || (bottoms && L === 'waist')) { plan[j] = { pc: bandPlain, at: null }; return; }
     const role = L === 'waist' ? (h ? 'back' : 'front') : L === 'cuffL' ? (bottoms ? 'legL' : 'sleeveL') : L === 'cuffR' ? (bottoms ? 'legR' : 'sleeveR') : null;
-    const r = role && read[role] ? read[role] : bottoms && /^cuff/.test(L) ? read[h ? 'back' : 'front'] ?? fr : null;
+    // (FIXER34 22 Dec: a top's cuff whose own sleeve the upload has no picture of (a mockup's one sleeve cut out) takes the other
+    // sleeve's, as the sleeves themselves do; it had no plan and took the page colour: the Training tee's left cuff dark, its right
+    // cuff the sleeve's edge colour)
+    const r = role && read[role] ? read[role] : bottoms && /^cuff/.test(L) ? read[h ? 'back' : 'front'] ?? fr : !bottoms && /^cuff/.test(L) ? read.sleeveL ?? read.sleeveR ?? null : null;
     if (r) plan[j] = { pc: plainOf(boxHex(edgeBox(r))), at: null };
   });
   // (FIXER25 15 Dec: a pocket / pouch (welt) on the body: the picture the body's cloth round it takes, carried on across it (one

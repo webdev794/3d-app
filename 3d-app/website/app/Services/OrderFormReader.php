@@ -112,6 +112,12 @@ class OrderFormReader
                 if (preg_match('/^(.*\S)\s+(x{0,3}[sml]|[2-8]xl|xxs)$/iu', trim($m[1]), $last)) {
                     $m = [$m[0], $last[1], $last[2].': '.$m[2]];
                 }
+                // "Football Jerseys: 10": the number is how many (no sizes yet), read as "10 Football Jerseys" (user 2026-12-22).
+                if (preg_match('/^(?:x\s*)?(\d{1,4})(?:\s*(?:pcs?|pieces?|units?))?$/iu', trim($m[2]), $q) && $this->garment($m[1])) {
+                    $expanded[] = $q[1].' '.trim($m[1]);
+
+                    continue;
+                }
                 if ($this->garment($m[1]) || OrderAnalysis::sportOf($m[1])) {
                     $expanded[] = $m[1];
                     $one = $m[2];
@@ -138,7 +144,12 @@ class OrderFormReader
                 $expanded[] = $one;
             }
         }
-        $lines = $expanded;
+        // Several garments on one line, each with its own numbers ("jerseys 5 M 5 L for football and shorts 5 M 5 L"): each
+        // read on its own (user 2026-12-22).
+        $lines = [];
+        foreach ($expanded as $one) {
+            array_push($lines, ...$this->garmentParts($one));
+        }
         $unsized = [];
         // The garment heading last read ("Netball dresses") and how much was ordered when it came.
         $heading = null;
@@ -177,10 +188,19 @@ class OrderFormReader
                 $qtyGarment = [$m[1], $m[2], $m[3] ?? ''];
             } elseif (preg_match('/^([^\d]+?)\s*(?:x|×)\s*(\d{1,4})'.$sizeAfter.'$/iu', $line, $m)) {
                 $qtyGarment = [$m[2], $m[1], $m[3] ?? ''];
+            } elseif (preg_match('/^([^\d]{1,60}?)\s([1-9]\d{0,3})\s*(?:x|×)?\s+([^\d]+?)'.$sizeAfter.'$/u', $line, $m)
+                && OrderAnalysis::garmentsIn($m[1]) === [] && OrderAnalysis::garmentsIn($m[3].' '.($m[4] ?? '')) !== [] && ! preg_match('/(?<![\w])'.$sizeWord.'(?![\w])/iu', $m[1])) {
+                // "Hi, we need 10 football jerseys for our club": words before the number that order nothing (user 2026-12-22).
+                $qtyGarment = [$m[2], $m[3], $m[4] ?? ''];
+            }
+            // A last word that is no size ("… for our club"): one of the words, not a size to check.
+            if ($qtyGarment && $qtyGarment[2] !== '' && ! preg_match('/^'.$sizeWord.'$/iu', $qtyGarment[2]) && ! preg_match('/\d|^[xsml]+$/iu', $qtyGarment[2])
+                && preg_match('/^[1-9]/', $qtyGarment[0]) && OrderAnalysis::garmentsIn($qtyGarment[1]) !== []) {
+                $qtyGarment = [$qtyGarment[0], $qtyGarment[1].' '.$qtyGarment[2], ''];
             }
             // A dress in a number size the price list doesn't have ("size 6"): kept, with that size to check.
             $odd = fn (array $g) => preg_match('/dress/i', (string) ($g['label'] ?? '')) && preg_match('/^\d{1,2}$/', $qtyGarment[2]);
-            if ($qtyGarment && ($g = $this->garment($qtyGarment[1])) && ($qtyGarment[2] === '' || $this->sizeFor($qtyGarment[2], $g) || $odd($g))) {
+            if ($qtyGarment && ($g = $this->garmentWords($qtyGarment[1])) && ($qtyGarment[2] === '' || $this->sizeFor($qtyGarment[2], $g) || $odd($g))) {
                 $n = min(10000, max(1, (int) $qtyGarment[0]));
                 if ($qtyGarment[2] !== '' && ($size = $this->sizeFor($qtyGarment[2], $g))) {
                     $this->add($items, $withSport($g), [$size => $n]);
@@ -839,6 +859,131 @@ class OrderFormReader
         }
 
         return $size;
+    }
+
+    /**
+     * The garment a few words name around their garment word ("football jerseys for our club", "jerseys, football"): the
+     * words as written, else the words up to the garment word (at most three before it) with the one sport the words
+     * name. Never when the words name another garment, a size or a number (those lines stay to check). User 2026-12-22.
+     */
+    private function garmentWords(string $words): ?array
+    {
+        if ($g = $this->garment($words)) {
+            return $g;
+        }
+        $w = trim(preg_replace('/\s+/u', ' ', preg_replace('/[,;:()]+/u', ' ', $words) ?? $words) ?? '');
+        if ($w === '' || preg_match('/\d|(?<![\w])(?:[xsml]{1,8}|kids?|youth|small|medium|large|womens?|ladies|mens?)(?![\w])/iu', $w) || count(OrderAnalysis::garmentsIn($w)) !== 1) {
+            return null;
+        }
+        $tokens = explode(' ', $w);
+        foreach (array_slice($tokens, 0, 4) as $i => $t) {
+            if (OrderAnalysis::garmentOf($t) === null) {
+                continue;
+            }
+            $g = $this->garment(implode(' ', array_slice($tokens, 0, $i + 1)));
+            if ($g && empty($g['sport']) && count($sports = OrderAnalysis::sportsIn($w)) === 1) {
+                $g['sport'] = $sports[0];
+            }
+
+            return $g;
+        }
+
+        return null;
+    }
+
+    /**
+     * A line naming several garments (or sports), each with its own numbers, as one line per garment: split at "and",
+     * "&", "plus" or "+" ("jerseys 5 M 5 L for football and shorts 5 M 5 L", "10 football jerseys and 10 rugby jerseys"),
+     * or, on a line that starts with its garment, before each garment after a number or size ("jerseys 5 M 5 L shorts
+     * 5 M 5 L"); a garment with no numbers takes its neighbour's ("jerseys and shorts 5 M 5 L"). Else the line as it is.
+     * User 2026-12-22.
+     *
+     * @return array<int, string>
+     */
+    private function garmentParts(string $line): array
+    {
+        if (! preg_match('/\d/', $line) || (count(OrderAnalysis::garmentsIn($line)) < 2 && count(OrderAnalysis::sportsIn($line)) < 2)) {
+            return [$line];
+        }
+        $each = fn (array $parts) => count($parts) > 1 && ! array_filter($parts, fn ($p) => ! preg_match('/\d/', $p) || count(OrderAnalysis::garmentsIn($p)) !== 1);
+        $sizeOrNumber = fn (string $t) => preg_match('/\d|^(?:x{0,3}[sml]|xs|xxs|[2-8]?xl)[,;.]?$/iu', $t) === 1;
+        $parts = array_values(array_filter(array_map('trim', preg_split('/\s+(?:and|&|plus|\+)\s+/iu', $line) ?: []), fn ($p) => $p !== ''));
+        // "jerseys and shorts 5 M 5 L", "10 jerseys and shorts": a garment with no numbers of its own takes those of the
+        // garment beside it (the next one first): the numbers before its garment word, else those after it.
+        if (count($parts) > 1 && ! array_filter($parts, fn ($p) => count(OrderAnalysis::garmentsIn($p)) !== 1)) {
+            $numbers = function (string $p) use ($sizeOrNumber): ?array {
+                $t = preg_split('/\s+/u', trim($p)) ?: [];
+                $lead = [];
+                foreach ($t as $tok) {
+                    if (! $sizeOrNumber($tok) && ! preg_match('/^[x×]$/iu', $tok)) {
+                        break;
+                    }
+                    $lead[] = $tok;
+                }
+                if ($lead) {
+                    return [implode(' ', $lead).' ', ''];
+                }
+                foreach ($t as $k => $tok) {
+                    if ($sizeOrNumber($tok)) {
+                        return ['', ' '.implode(' ', array_slice($t, $k))];
+                    }
+                }
+
+                return null;
+            };
+            // (Only a garment named on its own, maybe with its sport: "some shorts" says how many is not known.)
+            $bare = function (string $p): bool {
+                $t = ' '.mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $p) ?? '').' ';
+                foreach (array_keys(OrderAnalysis::GARMENT_WORDS) as $w) {
+                    $t = preg_replace('/ '.preg_quote($w, '/').'(?:es|s)?(?= )/u', ' ', $t) ?? $t;
+                }
+
+                return ! array_filter(preg_split('/\s+/u', trim($t)) ?: [], fn ($w) => $w !== '' && OrderAnalysis::sportOf($w) === null);
+            };
+            foreach ($parts as $i => $p) {
+                if (preg_match('/\d/', $p) || ! $bare($p)) {
+                    continue;
+                }
+                foreach ([$i + 1, $i - 1] as $j) {
+                    if (isset($parts[$j]) && preg_match('/\d/', $parts[$j]) && ($n = $numbers($parts[$j]))) {
+                        $parts[$i] = $n[0].$p.$n[1];
+
+                        break;
+                    }
+                }
+            }
+        }
+        if ($each($parts)) {
+            return $parts;
+        }
+        $tokens = preg_split('/\s+/u', trim($line)) ?: [];
+        $garmentAt = function (int $k) use ($tokens, $sizeOrNumber): bool {
+            for ($j = $k; $j < min(count($tokens), $k + 3); $j++) {
+                if ($sizeOrNumber($tokens[$j])) {
+                    return false;
+                }
+                if (OrderAnalysis::garmentOf($tokens[$j]) !== null) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        if (! $garmentAt(0)) {
+            return [$line];
+        }
+        $parts = [];
+        $part = [];
+        foreach ($tokens as $k => $t) {
+            if ($part && $sizeOrNumber($tokens[$k - 1]) && $garmentAt($k)) {
+                $parts[] = implode(' ', $part);
+                $part = [];
+            }
+            $part[] = $t;
+        }
+        $parts[] = implode(' ', $part);
+
+        return $each($parts) ? $parts : [$line];
     }
 
     /** A garment (with sport and fit) named in a cell, or null. */

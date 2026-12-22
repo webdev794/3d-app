@@ -2,7 +2,7 @@
 // style with its FRONT and BACK mockups, name, colours · fit, the SIZE | QTY table and players, then delivery, notes
 // and the order totals. jsPDF (MIT, public/media/vendor) as designSheet.ts uses it, loaded only when someone downloads.
 import { media } from '../api';
-import type { Quote } from './OrderPayment';
+import { freePickup, type Quote } from './OrderPayment';
 import { addressLine, aud, garmentQty, methodWords, orderedSizes, summaryText, type Mockup, type ReviewDelivery, type ReviewGarment } from './orderReviewData';
 
 interface Pdf {
@@ -198,7 +198,11 @@ export async function reviewPdf({ garments, mockups = [], delivery = {}, quote, 
   if (priceRows?.length) for (const [label, value] of priceRows) row(safe(label).slice(0, 40), value);
   else if (quote && quote.status === 'priced') {
     for (const l of [...quote.lines, ...quote.extras]) row(safe(l.name).slice(0, 40), `${l.quantity} × ${l.priced ? amount(l.unit_price, quote.currency) : 'To be confirmed'} = ${l.priced ? amount(l.total, quote.currency) : 'To be confirmed'}`);
-    if (quote.shipping) row('Shipping', quote.shipping.priced ? amount(quote.shipping.amount, quote.currency) : 'To be confirmed');
+    // A free pick-up reads "Pick up · Free" (QA8), never "Shipping A$0.00".
+    if (quote.shipping) {
+      if (freePickup(quote.shipping)) row('Pick up', 'Free');
+      else row('Shipping', quote.shipping.priced ? amount(quote.shipping.amount, quote.currency) : 'To be confirmed');
+    }
     for (const d of quote.discounts) row(safe(d.name).slice(0, 40), `-${amount(d.amount, quote.currency)}`);
     row('Subtotal', amount(quote.subtotal, quote.currency));
     row(`${quote.tax.name}${quote.tax.applies ? ` (${quote.tax.rate}%${quote.tax.included ? ', included' : ''})` : ' (not applicable)'}`, amount(quote.tax.amount, quote.currency));

@@ -8,7 +8,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeDollarSign, Ban, Building2, CheckCircle2, ChevronLeft, ChevronRight, Copy, CreditCard, Download, Eye, FileText, LoaderCircle, Mail, Pencil, Plus, Receipt, RotateCcw, Search, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
 import { api, fetchFile, saveBlob } from '../api';
-import { PaymentStatusPill, money, type PaymentSummary, type Quote } from '../components/OrderPayment';
+import { PaymentStatusPill, freePickup, money, type PaymentSummary, type Quote } from '../components/OrderPayment';
 import { SupplierListingPrices } from './AdminSuppliers';
 import { ownOrderName, orderTitle } from '../components/orderBoardModel';
 
@@ -305,7 +305,7 @@ function InvoiceActions({ inv, onChanged, onNotice }: { inv: InvoiceDetail; onCh
         <table className="admin-table compact"><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>
           {[...q.lines, ...q.extras].map(l => <tr key={l.key}><td>{l.name}</td><td>{l.quantity}</td><td>{money(l.unit_price, inv.currency)}</td><td>{money(l.total, inv.currency)}</td></tr>)}</tbody></table>
         <dl className="kv pa-kv">
-          {q.shipping && <><dt>Shipping · {q.shipping.name}</dt><dd>{money(q.shipping.amount, inv.currency)}</dd></>}
+          {q.shipping && (freePickup(q.shipping) ? <><dt>Pick up</dt><dd>Free</dd></> : <><dt>Shipping · {q.shipping.name}</dt><dd>{money(q.shipping.amount, inv.currency)}</dd></>)}
           {q.discounts.map(d => <Fragment key={d.name + d.code}><dt>{d.name}</dt><dd>-{money(d.amount, inv.currency)}</dd></Fragment>)}
           <dt>Subtotal</dt><dd>{money(q.subtotal, inv.currency)}</dd><dt>{q.tax.name} ({q.tax.rate}%)</dt><dd>{money(q.tax.amount, inv.currency)}</dd>
           <dt><strong>Total</strong></dt><dd><strong>{money(inv.total, inv.currency)}</strong></dd><dt>Paid</dt><dd>{money(inv.amount_paid, inv.currency)}</dd><dt>Due</dt><dd>{money(inv.amount_due, inv.currency)}{inv.due_at ? ` by ${date(inv.due_at)}` : ''}</dd>

@@ -1501,12 +1501,33 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     },
   };
   // (POCKETPOLO 2026-11-26: no Blades print; solid side panels + royal-blue blade, as the website.)
+  // (FIXER35 22 Dec, the user: as the Singlet with bib, the position letters
+  // "GA" front and back and no name or number: netball has none. Its own logo
+  // places kept. Only the netball Training singlet tile uses this look; as
+  // config/catalog.php.)
   looks['bladesSidesModel'] = {
     ...looks['bladesSides']!,
     'marks': <String, dynamic>{
       'top_wordmark': {'x': -0.075, 'y': 0.56, 'scale': 0.4},
       'top_crest': {'x': 0.075, 'y': 0.56, 'scale': 0.7},
+      'top_name': {'hidden': true},
+      'top_number': {'hidden': true},
     },
+    'layers': [
+      for (final side in const ['front', 'back'])
+        <String, dynamic>{
+          'id': side == 'front' ? 'tile-position' : 'tile-position-back',
+          'name': 'Position',
+          'type': 'text',
+          'part': 'top',
+          'side': side,
+          'x': 0,
+          'y': 0.36,
+          'text': 'GA',
+          'size': 0.16,
+          'color': '#ffffff',
+        },
+    ],
     'pattern': 'None',
     'zoneColors': <String, String>{'trainingSinglet': '#ffffff', 'sideBlade': '#1c58c8'},
   };
@@ -1667,13 +1688,24 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     // its logo). (BR1 2026-11-02, the user: every item carries the 3DEEZI "3"
     // and wordmark: the "3" over a small 3DEEZI centred high on the chest,
     // above the letters, as on the training bibs.)
+    // (FIXER35 22 Dec, the user: the Singlet with bib picture's logo below its
+    // bib's neck band, at 0.53 as on the website (config/catalog.php
+    // $pictureExtras, FIXER28 17 Dec), whichever look opens it.)
     if (looks[name]?['marks'] == null &&
         _tileObjects(picture).any((l) => l['id'] == 'tile-position'))
       'marks': {
         'top_name': {'hidden': true},
         'top_number': {'hidden': true},
-        'top_wordmark': {'x': -0.075, 'y': 0.58, 'scale': 0.4},
-        'top_crest': {'x': 0.075, 'y': 0.58, 'scale': 0.75},
+        'top_wordmark': {
+          'x': -0.075,
+          'y': picture == 'netball-singlet-bib' ? 0.53 : 0.58,
+          'scale': 0.4,
+        },
+        'top_crest': {
+          'x': 0.075,
+          'y': picture == 'netball-singlet-bib' ? 0.53 : 0.58,
+          'scale': 0.75,
+        },
       },
     // The Compression Top picture: the crest at its own place, stacked over
     // the wordmark (as config/catalog.php $sleeveThree), so the Game Jersey

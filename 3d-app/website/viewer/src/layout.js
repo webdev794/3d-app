@@ -819,26 +819,47 @@ function addStyles() {
 .lay-buttons{display:flex;gap:10px;justify-content:flex-end;padding:10px 16px 14px;border-top:1px solid #1d3a4c}
 .lay-buttons button{padding:9px 16px;border-radius:20px;border:1px solid #23506a;background:#06192a;color:#dbe7f0;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
 .lay-buttons .go{border:0;color:#02131c;background:linear-gradient(110deg,#12e1f0,#2f80ff)}
-.lay-buttons button:disabled{opacity:.45;cursor:default}`;
+.lay-buttons button:disabled{opacity:.45;cursor:default}
+.lay-check.is-drawing{background:radial-gradient(120% 70% at 50% 0%,#0b2032 0%,#050d18 55%,#03070c 100%) #03070c}
+.lay-body{flex:1;min-height:0;display:flex;flex-direction:column}
+.is-drawing .lay-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));grid-auto-rows:minmax(260px,1fr);align-content:stretch;gap:16px;padding:10px 16px 14px}
+.is-drawing .lay-card{min-height:0;padding:10px;gap:8px}
+.is-drawing .lay-card canvas{flex:1 1 0;min-height:0;height:auto;border-radius:8px}
+.is-drawing .lay-card small{font-size:12px}
+@media (max-width:640px),(max-height:520px){
+.lay-check.is-drawing .lay-body{display:block;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.is-drawing .lay-grid{overflow:visible;grid-auto-rows:auto;gap:12px;padding:6px 12px 12px}
+.is-drawing .lay-card canvas{flex:none;height:clamp(200px,50vh,560px)}
+.is-drawing .lay-head{padding:12px 12px 4px}
+.is-drawing .lay-buttons{padding:10px 12px 12px}
+.is-drawing .lay-buttons button{flex:1;padding:12px 16px}}
+@media (max-width:640px){.is-drawing .lay-grid{grid-template-columns:1fr}}`;
   document.head.append(s);
 }
+
+/** How many pixels a design picture's front or back is drawn at on the check screen: sharp at the size it is shown. */
+const bigPicture = () => Math.round(Math.min(1280, Math.max(640, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1) * 0.75)));
 
 /** A panel cut out of the page, on white, `size` pixels on its longer side; `dots`: points (page pixels) marked on it. */
 function thumbnail(image, panel, size = 220, dots = []) {
   const w = panel.x1 - panel.x0, h = panel.y1 - panel.y0, k = size / Math.max(w, h);
+  // (FIXER35 22 Dec, client 1201 "Results is no good": a big picture keeps its outline and corner dots as thick on screen
+  // as the small one; the small one (220) is drawn exactly as before.)
+  const t = Math.max(1, size / 512);
   const c = makeCanvas(w * k, h * k);
   const g = c.getContext('2d');
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, c.width, c.height);
+  if (size > 220) g.imageSmoothingQuality = 'high';
   g.drawImage(image, panel.x0, panel.y0, w, h, 0, 0, c.width, c.height);
   g.strokeStyle = '#12e1f0';
-  g.lineWidth = 2;
+  g.lineWidth = 2 * t;
   g.beginPath();
   panel.outline.forEach(([x, y], i) => (i ? g.lineTo((x - panel.x0) * k, (y - panel.y0) * k) : g.moveTo((x - panel.x0) * k, (y - panel.y0) * k)));
   g.closePath();
   g.stroke();
   g.fillStyle = '#ffd400';
-  for (const [x, y] of dots) { g.beginPath(); g.arc((x - panel.x0) * k, (y - panel.y0) * k, 3.5, 0, Math.PI * 2); g.fill(); g.stroke(); }
+  for (const [x, y] of dots) { g.beginPath(); g.arc((x - panel.x0) * k, (y - panel.y0) * k, 3.5 * t, 0, Math.PI * 2); g.fill(); g.stroke(); }
   return c;
 }
 
@@ -866,14 +887,18 @@ export function confirmPanels(image, panels, fileName = 'Print layout', { drawin
   const choice = drawing ? `<label class="lay-fold lay-garment">Garment <select>${Object.entries(garments).map(([v, n]) => `<option value="${safe(v)}"${v === garment ? ' selected' : ''}>${safe(n)}</option>`).join('')}</select></label>` : '';
   return new Promise((resolve) => {
     const box = document.createElement('div');
-    box.className = 'lay-check';
+    // (FIXER35 22 Dec, client 1201: a design picture's check screen shows its front and back big and sharp, side by side
+    // (one above the other on a phone, where the words and pictures scroll and the garment and buttons stay at the foot),
+    // on a solid background: no small pictures in a corner over a dark, faint kit.)
+    box.className = drawing ? 'lay-check is-drawing' : 'lay-check';
     box.setAttribute('role', 'dialog');
-    box.innerHTML = `<div class="lay-head">${intro}</div><div class="lay-grid"></div>${choice}<label class="lay-fold" hidden><input type="checkbox" checked> The plain strip along the bottom of the body panels is the hem fold (sewn inside, so it does not show)</label><label class="lay-fold lay-lines" hidden><input type="checkbox" checked> Join the sleeve bands to the sleeves (leave out the white line between them)</label><p class="lay-note"></p><div class="lay-buttons"><button type="button" class="no">Cancel</button><button type="button" class="go">Put on the 3D kit</button></div>`;
+    const headAndGrid = `<div class="lay-head">${intro}</div><div class="lay-grid"></div>`;
+    box.innerHTML = `${drawing ? `<div class="lay-body">${headAndGrid}</div>` : headAndGrid}${choice}<label class="lay-fold" hidden><input type="checkbox" checked> The plain strip along the bottom of the body panels is the hem fold (sewn inside, so it does not show)</label><label class="lay-fold lay-lines" hidden><input type="checkbox" checked> Join the sleeve bands to the sleeves (leave out the white line between them)</label><p class="lay-note"></p><div class="lay-buttons"><button type="button" class="no">Cancel</button><button type="button" class="go">Put on the 3D kit</button></div>`;
     const grid = box.querySelector('.lay-grid'), note = box.querySelector('.lay-note'), go = box.querySelector('.go'), fold = box.querySelector('.lay-fold:not(.lay-garment)'), join = box.querySelector('.lay-lines');
     const selects = panels.map((p, i) => {
       const card = document.createElement('div');
       card.className = 'lay-card';
-      card.append(thumbnail(image, p, 220, dots[i] ?? []));
+      card.append(thumbnail(image, p, drawing ? bigPicture() : 220, dots[i] ?? []));
       const small = document.createElement('small');
       small.textContent = drawing ? (usable[i] === false ? 'Not a garment shape' : p.role === 'none' ? 'Not part of the garment?' : `The ${p.role} of the garment`) : p.label ? `Label: ${p.label}` : 'No label found';
       const sel = document.createElement('select');

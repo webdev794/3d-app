@@ -82,6 +82,13 @@ final class InvoicePdf
         return $cents === null ? '-' : Money::format($cents, $this->currency);
     }
 
+    /** Picked up at no cost (the website's freePickup()): a priced, A$0 pick-up. */
+    private static function freePickup(array $shipping): bool
+    {
+        return (bool) ($shipping['priced'] ?? false) && (int) ($shipping['amount_cents'] ?? 0) === 0
+            && (strtoupper((string) ($shipping['destination'] ?? '')) === 'PICKUP' || preg_match('/^pick ?up$/i', trim((string) ($shipping['name'] ?? ''))) === 1);
+    }
+
     /**
      * A tax rate as people write it: "10" or "10.00" -> "10", "12.5" -> "12.5", "0" -> "0". The rate is stored as
      * (string) (float), so it has no decimal point to trim back to: only trailing decimals are cut, never a "10"'s zero.
@@ -297,7 +304,10 @@ final class InvoicePdf
             $rows[] = ['Extras', $this->money($q['extras_total_cents'])];
         }
         if (! empty($q['shipping'])) {
-            $rows[] = ['Shipping'.(filled($q['shipping']['name'] ?? null) ? ' · '.$q['shipping']['name'] : ''), $this->money($q['shipping']['amount_cents'] ?? 0)];
+            // A free pick-up reads "Pick up · Free" (QA8), as on the order page, never "Shipping · Pick up A$0.00".
+            $rows[] = self::freePickup((array) $q['shipping'])
+                ? ['Pick up', 'Free']
+                : ['Shipping'.(filled($q['shipping']['name'] ?? null) ? ' · '.$q['shipping']['name'] : ''), $this->money($q['shipping']['amount_cents'] ?? 0)];
         }
         foreach ($q['discounts'] ?? [] as $discount) {
             $rows[] = [($discount['name'] ?? 'Discount').(filled($discount['code'] ?? null) ? ' ('.$discount['code'].')' : ''), '-'.$this->money($discount['amount_cents'] ?? 0)];

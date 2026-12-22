@@ -370,7 +370,13 @@ $look = function (string $name, array $extra = []): array {
     $looks['rugbyTracksuitModel'] = ['zoneColors' => $looks['rugbyTracksuit']['zoneColors'] + ['zipHoodie' => '#27282a', 'tsPants' => '#27282a']] + $looks['rugbyTracksuit'];
     $looks['nflTracksuitModel'] = ['zoneColors' => $looks['nflTracksuit']['zoneColors'] + ['zipHoodie' => '#27282a', 'tsPants' => '#27282a']] + $looks['nflTracksuit'];
     // (POCKETPOLO 2026-11-26, as the Singlet with bib the user approved: no Blades print; solid side panels + royal-blue blade.)
-    $looks['bladesSidesModel'] = ['marks' => ['top_wordmark' => ['x' => -0.075, 'y' => 0.56, 'scale' => 0.4], 'top_crest' => ['x' => 0.075, 'y' => 0.56, 'scale' => 0.7]], 'pattern' => 'None', 'zoneColors' => ['trainingSinglet' => '#ffffff', 'sideBlade' => '#1c58c8']] + $looks['bladesSides'];
+    // (FIXER35 22 Dec, the user: as the Singlet with bib, the position letters "GA" front and back and no name or number:
+    // netball has none. Its own logo places kept. Only the netball Training singlet tile uses this look.)
+    $looks['bladesSidesModel'] = ['marks' => ['top_wordmark' => ['x' => -0.075, 'y' => 0.56, 'scale' => 0.4], 'top_crest' => ['x' => 0.075, 'y' => 0.56, 'scale' => 0.7], 'top_name' => ['hidden' => true], 'top_number' => ['hidden' => true]],
+        'layers' => [
+            ['type' => 'text', 'id' => 'tile-position', 'name' => 'Position', 'part' => 'top', 'side' => 'front', 'x' => 0, 'y' => 0.36, 'text' => 'GA', 'size' => 0.16, 'color' => '#ffffff'],
+            ['type' => 'text', 'id' => 'tile-position-back', 'name' => 'Position', 'part' => 'top', 'side' => 'back', 'x' => 0, 'y' => 0.36, 'text' => 'GA', 'size' => 0.16, 'color' => '#ffffff'],
+        ], 'pattern' => 'None', 'zoneColors' => ['trainingSinglet' => '#ffffff', 'sideBlade' => '#1c58c8']] + $looks['bladesSides'];
     return $extra + ($looks[$name] ?? []) + $base + ['number' => '23', 'marks' => []];
 };
 

@@ -193,6 +193,25 @@ class OrderFormMakerTest extends TestCase
         $this->assertSame(10, $again['total']);
     }
 
+    /** User 2026-12-22: without the AI, "jerseys + shorts" makes the jerseys' form with the jerseys' sizes; the shorts are listed. */
+    public function test_without_the_ai_jerseys_and_shorts_keep_the_jerseys(): void
+    {
+        $maker = Mockery::mock(OrderFormMaker::class, [app(OpenAiDesigner::class)])->makePartial();
+        $maker->shouldNotReceive('ask');
+        $this->app->instance(OrderFormMaker::class, $maker);
+        $data = $this->post('/api/v1/order-assistant', ['message' => "Football jerseys 3 x M, 2 x L\nFootball shorts 4 x S", 'designs' => [UploadedFile::fake()->image('club.png', 200, 200)]],
+            ['Accept' => 'application/json'])->assertCreated()->json('data');
+        $form = $data['analysis']['form'];
+        $this->assertSame(['Football jersey', 'jersey', 'football'], [$form['garment'], $form['garment_id'], $form['sport']]);
+        $this->assertSame(['M' => 3, 'L' => 2], $form['designs'][0]['sizes']);
+        $this->assertSame(5, $data['analysis']['totals']['garments']);
+        $this->assertSame(['Football shorts: S 4 (each order form is for one garment)'], $form['unclear']);
+        $this->assertStringContainsString('Football shorts: S 4', implode(' ', array_column($data['analysis']['checks'], 'text')));
+        // One garment: as before (its sizes, nothing listed).
+        $one = OrderDesignForm::fallback('Football shorts 3 x M, 2 x L', [['name' => 'club.png']]);
+        $this->assertSame(['Football shorts', ['M' => 3, 'L' => 2], []], [$one['garment'], $one['designs'][0]['sizes'], $one['unclear']]);
+    }
+
     public function test_with_the_ai_turned_off_the_mantis_prompt_is_53_per_design(): void
     {
         // No OpenAI key (as in tests): the order form's own size reading (OrderFormReader) applies the sizes to each picture.

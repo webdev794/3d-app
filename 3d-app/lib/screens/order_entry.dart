@@ -2846,12 +2846,30 @@ class _OrderFormScreenState extends State<OrderFormScreen> with _OrderEntry {
     );
   }
 
+  /// One logo covers the whole order (QA8, as on the website): the artwork
+  /// kept for no one garment, else the order's only artwork, is used by every
+  /// garment with no design or artwork of its own (never asked for each one).
+  List<int> get _orderArt {
+    final art = <int>[];
+    for (final u in uploads) {
+      final id = (u.file?['id'] as num?)?.toInt();
+      if (u.kind == 'artwork' && id != null) art.add(id);
+    }
+    final loose = [
+      for (final id in art)
+        if (!rows.any((r) => r.fileIds.contains(id))) id,
+    ];
+    return loose.isNotEmpty ? loose : (art.length == 1 ? art : const <int>[]);
+  }
+
   /// Step 3: one garment's artwork (picture, name, "Front & back artwork added", Change).
   Widget _artRow(int i, _Row r, List<Project> designs) {
     final project = r.project == null
         ? null
         : designs.where((p) => p.remoteId == r.project).firstOrNull;
-    final added = r.project != null || r.fileIds.isNotEmpty;
+    final shared =
+        r.project == null && r.fileIds.isEmpty && _orderArt.isNotEmpty;
+    final added = r.project != null || r.fileIds.isNotEmpty || shared;
     final busyHere =
         identical(artFor, r) &&
         uploads.any(
@@ -2907,8 +2925,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> with _OrderEntry {
                                 ? 'Uploading…'
                                 : r.project != null
                                 ? 'Front & back artwork added'
-                                : added
+                                : r.fileIds.isNotEmpty
                                 ? 'Artwork added (${r.fileIds.length})'
+                                : shared
+                                ? 'Uses the order’s artwork'
                                 : 'Add artwork',
                             key: Key('art-status-$i'),
                             style: TextStyle(

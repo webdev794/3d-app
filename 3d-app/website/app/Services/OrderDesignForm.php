@@ -71,13 +71,19 @@ final class OrderDesignForm
      */
     public static function fallback(string $prompt, array $pictures, ?array $before = null, ?string $sizeText = null, bool $newSizes = true): array
     {
-        $sizes = self::sizesInText($sizeText ?? $prompt);
         $sport = OrderAnalysis::sportOf($prompt) ?? ($before['sport'] ?? null);
         // No garment word: the one named before, else a sport's jersey ("Football: 3 x M" is a Football jersey, as the notes reader).
+        // Several: the first one written ("Football jerseys 3 x M … Football shorts 3 x M": the jerseys, user 2026-12-22).
         $garmentId = OrderAnalysis::garmentsIn($prompt)[0] ?? ($before['garment_id'] ?? null) ?? ($sport ? 'jersey' : null);
+        // That garment's own sizes; another garment's are listed (a form is for one garment), never added in.
+        $others = [];
+        $sizes = self::sizesInText($sizeText ?? $prompt, $garmentId, $others);
+        $unclear = array_map(fn ($i) => mb_substr(sprintf('%s: %s (each order form is for one garment)',
+            ! empty($i['sport']) ? OrderAnalysis::model((string) $i['sport'], (string) $i['garment'], (string) ($i['label'] ?? ''), $i['fit'] ?? null) : (($i['label'] ?? '') ?: (OrderAnalysis::PRODUCT_NAMES[$i['garment']] ?? 'Garment')),
+            implode(', ', array_map(fn ($k, $v) => "{$k} {$v}", array_keys($i['sizes']), $i['sizes']))), 0, 200), $others);
         $garment = $before['garment'] ?? '';
         if ($garmentId && ($garment === '' || OrderAnalysis::garmentOf($garment) !== $garmentId)) {
-            $garment = $sport ? OrderAnalysis::model($sport, $garmentId, $prompt) : (OrderAnalysis::PRODUCT_NAMES[$garmentId] ?? 'Garment');
+            $garment = $sport ? OrderAnalysis::model($sport, $garmentId, $prompt, Order::fitFromSizes($sizes)) : (OrderAnalysis::PRODUCT_NAMES[$garmentId] ?? 'Garment');
         }
         $old = [];
         foreach ($before['designs'] ?? [] as $d) {
@@ -106,7 +112,7 @@ final class OrderDesignForm
 
         return self::tidy([
             'brand' => $before['brand'] ?? '', 'garment' => $garment !== '' ? $garment : 'Garment', 'garment_id' => $garmentId ?? 'other', 'sport' => $sport,
-            'title' => $before['title'] ?? '', 'notes' => $before['notes'] ?? '', 'unclear' => [], 'designs' => $designs, 'unplaced' => [], 'source' => 'built-in',
+            'title' => $before['title'] ?? '', 'notes' => $before['notes'] ?? '', 'unclear' => $unclear, 'designs' => $designs, 'unplaced' => [], 'source' => 'built-in',
         ]);
     }
 
@@ -361,12 +367,21 @@ final class OrderDesignForm
      * The sizes a message gives ("XS x 5, S x 5, M X 6, 3 XL X 5, 5XL: 5", "6 x M", "XS-3") as {size: qty}, read by
      * the order form's notes reader (OrderFormReader: one size reading for the whole site), its garments together.
      */
-    public static function sizesInText(string $text): array
+    public static function sizesInText(string $text, ?string $garment = null, ?array &$others = null): array
     {
         // "3 XL X 5" is 3XL x 5: a size written with a space, then its own quantity (not 3 of XL; "3 XL, 2 L" stays 3 of XL).
         $text = preg_replace('/(?<![\p{L}\d])([2-8])\s+(XL)(?=\s*[x×*:=]\s*\d)/iu', '$1$2', $text) ?? $text;
         $sizes = [];
-        foreach (app(OrderFormReader::class)->notes($text)['items'] ?? [] as $item) {
+        $items = app(OrderFormReader::class)->notes($text)['items'] ?? [];
+        // Several garments written and read ("Football jerseys 3 x M … Football shorts 3 x M …"), $garment among them: only
+        // its sizes; the other written garments' items go to $others (user 2026-12-22). Sizes with no garment word stay.
+        $named = OrderAnalysis::garmentsIn($text);
+        if ($garment !== null && count($named) > 1 && in_array($garment, array_column($items, 'garment'), true)) {
+            $other = fn ($i) => ($i['garment'] ?? '') !== $garment && in_array($i['garment'] ?? '', $named, true);
+            $others = array_values(array_filter($items, $other));
+            $items = array_filter($items, fn ($i) => ! $other($i));
+        }
+        foreach ($items as $item) {
             foreach ((array) ($item['sizes'] ?? []) as $size => $qty) {
                 $sizes[] = ['size' => (string) $size, 'qty' => (int) $qty];
             }

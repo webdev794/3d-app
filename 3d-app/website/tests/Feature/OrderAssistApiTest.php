@@ -125,6 +125,66 @@ class OrderAssistApiTest extends TestCase
         $this->assertNotContains('artwork', array_column($more['analysis']['checks'], 'type'));
     }
 
+    /** QA8: the sport written earlier in the chat ("10 football jerseys") is kept for a later message with none ("5 M, 5 L"). */
+    public function test_the_sport_written_earlier_in_the_chat_is_not_asked_again(): void
+    {
+        $checks = fn (array $data) => array_column($data['analysis']['checks'], 'type');
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => '10 football jerseys'])->assertCreated()->json('data.token');
+        $data = $this->postJson('/api/v1/order-assistant/'.$token, ['message' => '5 M, 5 L'])->assertOk()->json('data');
+        $this->assertNotContains('sport', $checks($data));
+        $this->assertArrayHasKey('Football jersey', $data['analysis']['totals']['by_product']);
+        $this->assertArrayNotHasKey('Jersey (sport not given)', $data['analysis']['totals']['by_product']);
+
+        // Two sports written before: not guessed, so still asked.
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => "10 football jerseys\n10 rugby jerseys"])->assertCreated()->json('data.token');
+        $this->assertContains('sport', $checks($this->postJson('/api/v1/order-assistant/'.$token, ['message' => '5 M, 5 L'])->assertOk()->json('data')));
+
+        // "Netball dress" before: a later jersey is no netball jersey (that is the dress, bug 2026-11-10), so still asked.
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => 'Netball dress x 12 size 12'])->assertCreated()->json('data.token');
+        $this->assertContains('sport', $checks($this->postJson('/api/v1/order-assistant/'.$token, ['message' => 'Jerseys: 4 S, 6 M'])->assertOk()->json('data')));
+    }
+
+    /** User 2026-12-22: sizes sent after "10 football jerseys" size those jerseys, never 10 more. */
+    public function test_sizes_sent_later_size_the_garments_ordered_with_no_size(): void
+    {
+        $sized = fn (array $data) => array_map(fn ($l) => [$l['product'], $l['size'], $l['qty']], $data['analysis']['lines']);
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => '10 football jerseys'])->assertCreated()->json('data.token');
+        $data = $this->postJson('/api/v1/order-assistant/'.$token, ['message' => '5 M, 5 L'])->assertOk()->json('data');
+        $this->assertSame([['Football jersey', 'M', 5], ['Football jersey', 'L', 5]], $sized($data));
+        $this->assertSame(10, $data['analysis']['totals']['garments']);
+        $this->assertNotContains('size', array_column($data['analysis']['checks'], 'type'));
+        $this->assertStringContainsString('10 garments: 10 Football jerseys', end($data['messages'])['text']);
+
+        // Named again ("Jerseys: …"), or fewer sizes than ordered (the rest still with no size).
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => '10 football jerseys'])->assertCreated()->json('data.token');
+        $this->assertSame([['Football jersey', 'S', 4], ['Football jersey', 'M', 6]], $sized($this->postJson('/api/v1/order-assistant/'.$token, ['message' => 'Jerseys: 4 S, 6 M'])->assertOk()->json('data')));
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => '10 hoodies'])->assertCreated()->json('data.token');
+        $this->assertSame([['Hoodie', null, 4], ['Hoodie', 'M', 6]], $sized($this->postJson('/api/v1/order-assistant/'.$token, ['message' => '6 M'])->assertOk()->json('data')));
+
+        // Two garments with no size: the one the sizes add up to; another garment named is added as before.
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => "10 football jerseys\n4 football shorts"])->assertCreated()->json('data.token');
+        $this->assertSame([['Football jersey', null, 10], ['Football shorts', 'M', 2], ['Football shorts', 'L', 2]], $sized($this->postJson('/api/v1/order-assistant/'.$token, ['message' => '2 M, 2 L'])->assertOk()->json('data')));
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => '10 football jerseys'])->assertCreated()->json('data.token');
+        $this->assertSame([['Football jersey', null, 10], ['Football hoodie', 'L', 5]], $sized($this->postJson('/api/v1/order-assistant/'.$token, ['message' => '5 hoodies L'])->assertOk()->json('data')));
+    }
+
+    /** User 2026-12-22: the share link's preview (WhatsApp etc.) names the order, as the page does; other pages unchanged. */
+    public function test_the_shared_page_link_preview_names_the_order(): void
+    {
+        $this->withoutVite();
+        $token = $this->postJson('/api/v1/order-assistant', ['message' => 'Football: 3 x M, 2 x L'])->assertCreated()->json('data.token');
+        $html = $this->get('/orders/summary/'.$token)->assertOk()->getContent();
+        $this->assertStringContainsString('<title>Football jersey order · 3DEEZI</title>', $html);
+        $this->assertStringContainsString('<meta property="og:title" content="Football jersey order · 3DEEZI" />', $html);
+        $this->assertStringContainsString('<meta property="og:description" content="Order Form &amp; Production Breakdown · Made by 3DEEZI" />', $html);
+        $this->assertStringContainsString('<div id="root"></div>', $html);
+        foreach (['/orders/summary/'.str_repeat('a', 40), '/', '/orders/assistant'] as $path) {
+            $html = $this->get($path)->assertOk()->getContent();
+            $this->assertStringContainsString('<title>3DEEZI — Your sport. Your way.</title>', $html, $path);
+            $this->assertStringNotContainsString('og:title', $html, $path);
+        }
+    }
+
     public function test_an_empty_message_or_a_wrong_file_is_turned_down(): void
     {
         $this->postJson('/api/v1/order-assistant', [])->assertStatus(422);

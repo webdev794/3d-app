@@ -159,6 +159,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('an order without a title is named by its garments, each with its capital (QA8)', (tester) async {
+    final orders = OrdersServer();
+    final client = MockClient((r) async {
+      final path = r.url.path.replaceFirst('/api/v1', '');
+      if (path.startsWith('/order-assistant')) {
+        final data = collated('T' * 40, messages: [{'role': 'user', 'text': '10 football jerseys, 10 football shorts'}]);
+        data['title'] = '';
+        data['analysis'] = {
+          ...(data['analysis'] as Map<String, dynamic>),
+          'title': '',
+          'totals': {
+            'garments': 20, 'orders': 1, 'lines': 2,
+            'by_column': {'jersey@football': 10, 'shorts@football': 10},
+            'columns': {'jersey@football': 'Football jersey', 'shorts@football': 'Football shorts'},
+          },
+        };
+        return http.Response.bytes(utf8.encode(jsonEncode({'data': data})), path == '/order-assistant' ? 201 : 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      }
+      return orders.client.send(r).then(http.Response.fromStream);
+    });
+    final c = AppController(store: FakeStore(), api: ApiClient(client: client, baseUrl: 'https://test.example'));
+    c.user = const ApiUser(id: 1, name: 'Fabian Soutar', email: 'fab@example.test');
+    c.api.token = 'tok';
+    await phone(tester, OrderAssistantScreen(c), 390);
+    await tester.enterText(find.byKey(const ValueKey('assistant-text')), '10 football jerseys, 10 football shorts');
+    await tap(tester, find.byKey(const ValueKey('assistant-send')));
+    expect(find.text('Football jersey & Football shorts order'), findsWidgets, reason: 'as the PDF and share page title');
+    expect(find.textContaining('& football shorts'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a design picture is put on its group by the customer', (tester) async {
     final server = AssistantServer();
     await phone(tester, OrderAssistantScreen(app(server)), 390);

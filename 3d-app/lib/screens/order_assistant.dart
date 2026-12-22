@@ -415,10 +415,9 @@ class _OrderAssistantScreenState extends State<OrderAssistantScreen>
     if (names.length > 2) {
       return '${names[0]} + ${names.length - 1} more garments';
     }
-    final rest = names
-        .skip(1)
-        .map((n) => n.substring(0, 1).toLowerCase() + n.substring(1));
-    return '${[names[0], ...rest].join(' & ')} order';
+    // Each name keeps its own capital, as on the server (QA8):
+    // "Football jersey & Football shorts order", never "& football shorts".
+    return '${names.join(' & ')} order';
   }
 
   bool get _phone =>

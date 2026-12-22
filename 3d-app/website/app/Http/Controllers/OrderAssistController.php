@@ -199,12 +199,17 @@ class OrderAssistController extends Controller
             return $this->makeForm($request, $maker, $assist, $files, $pictures, $stored, $formBefore, $message, $status);
         }
 
+        // The one sport the customer wrote earlier in this chat ("10 football jerseys"): kept for a message that names none
+        // ("5 M, 5 L"), so the chat never asks "which sport?" again (QA8). Two or more sports written: not guessed.
+        $chatSports = OrderAnalysis::sportsIn(implode("\n", array_map(fn ($m) => ($m['role'] ?? '') === 'user' ? (string) ($m['text'] ?? '') : '', $assist->messages ?? [])));
         $read = $reader->read($message, array_map(fn ($f) => ['path' => Storage::disk('local')->path($f['path']), 'extension' => $f['extension'], 'name' => $f['name']], $newOrder),
-            $designs, (bool) $request->user('sanctum'), (string) $request->input('title', ''));
+            $designs, (bool) $request->user('sanctum'), (string) $request->input('title', ''), count($chatSports) === 1 ? $chatSports[0] : '');
         // Earlier lines stay, except those of a file sent again (read afresh).
         $replaced = array_column($newOrder, 'name');
         $kept = array_values(array_filter($assist->analysis['lines'] ?? [], fn ($l) => ! in_array($l['source'] ?? '', $replaced, true)));
-        $lines = array_merge($kept, $read['analysis']['lines']);
+        // "10 football jerseys", then "5 M, 5 L": the sizes of those jerseys, not 10 more (user 2026-12-22).
+        [$kept, $newLines] = self::sizeEarlier($kept, $read['analysis']['lines'], $message, (bool) $newOrder);
+        $lines = array_merge($kept, $newLines);
         $title = trim((string) $request->input('title', '')) ?: ($assist->title ?: $read['analysis']['title']);
         $analysis = OrderAnalysis::analyse($lines, $designs, $title);
         // Notes the reader could not follow stay listed.
@@ -286,6 +291,60 @@ class OrderAssistController extends Controller
         $colour = $kind === 'design' && $ext !== 'pdf' ? OrderAnalysis::mainColour((string) file_get_contents($f->getRealPath())) : null;
 
         return ['name' => $name, 'kind' => $kind, 'extension' => $ext, 'path' => $path, 'size' => $f->getSize(), 'mime' => $f->getMimeType(), 'colour' => $colour, 'group' => null];
+    }
+
+    /**
+     * A typed message with only sizes for garments ordered earlier with no size ("10 football jerseys", then "5 M, 5 L" or
+     * "Jerseys: 5 M, 5 L"): the sizes go on those garments (their name, sport and design); any left over stay with no
+     * size; never more garments. Only when it is clear which: the one earlier garment with no size that fits (the
+     * garment and sport the message names, if it names them), else the one whose number the sizes add up to. Otherwise
+     * the new lines are added as before. User 2026-12-22.
+     *
+     * @return array{0: array, 1: array} the earlier lines and the new lines
+     */
+    public static function sizeEarlier(array $earlier, array $new, string $message, bool $files): array
+    {
+        $unsized = fn (array $l) => ($l['size'] ?? null) === null && trim((string) ($l['size_written'] ?? '')) === '' && trim((string) ($l['member'] ?? '')) === '';
+        if ($files || ! $new || array_filter($new, fn ($l) => ($l['source'] ?? '') !== 'Your message' || $unsized($l) || trim((string) ($l['member'] ?? '')) !== '')) {
+            return [$earlier, $new];
+        }
+        $named = OrderAnalysis::garmentsIn($message);
+        $garments = array_values(array_unique(array_column($new, 'garment')));
+        $sports = array_values(array_unique(array_filter(array_map(fn ($l) => (string) ($l['sport'] ?? ''), $new))));
+        if (count($sports) > 1 || ($named !== [] && count($garments) !== 1)) {
+            return [$earlier, $new];
+        }
+        $groups = [];
+        foreach ($earlier as $i => $l) {
+            if (! $unsized($l) || ($named !== [] && ($l['garment'] ?? '') !== $garments[0]) || ($sports && ($l['sport'] ?? '') !== '' && $l['sport'] !== $sports[0])) {
+                continue;
+            }
+            $key = implode('|', [$l['garment'] ?? '', $l['sport'] ?? '', $l['product'] ?? '', $l['collection'] ?? '', $l['design'] ?? '']);
+            $groups[$key] ??= ['lines' => [], 'qty' => 0, 'line' => $l];
+            $groups[$key]['lines'][] = $i;
+            $groups[$key]['qty'] += (int) ($l['qty'] ?? 0);
+        }
+        $total = array_sum(array_map(fn ($l) => (int) ($l['qty'] ?? 0), $new));
+        if (count($groups) > 1) {
+            $groups = array_filter($groups, fn ($g) => $g['qty'] === $total);
+        }
+        if (count($groups) !== 1) {
+            return [$earlier, $new];
+        }
+        $g = reset($groups);
+        $same = array_intersect_key($g['line'], array_flip(['garment', 'sport', 'product', 'collection', 'design', 'design_written']));
+        // A sport the message names for garments that had none ("10 jerseys", then "Football: 5 M, 5 L"): their sport now.
+        if (($same['sport'] ?? '') === '' && $sports) {
+            $same = ['sport' => $sports[0], 'product' => OrderAnalysis::model($sports[0], (string) ($same['garment'] ?? 'other'), (string) ($same['product'] ?? ''))] + $same;
+        }
+        $new = array_map(fn ($l) => $same + $l, $new);
+        $left = $g['qty'] - $total;
+        $earlier = array_values(array_filter($earlier, fn ($l, $i) => ! in_array($i, $g['lines'], true), ARRAY_FILTER_USE_BOTH));
+        if ($left > 0) {
+            $earlier[] = ['qty' => $left, 'qty_written' => (string) $left] + $same + $g['line'];
+        }
+
+        return [$earlier, $new];
     }
 
     /** The assistant's answer: what it read, the things to check, then the summary (as the client's design). */
