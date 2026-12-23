@@ -257,9 +257,27 @@ export function paintPieceParts(painter, design, back) {
   if (!fp) return;
   const g = painter.ctx, side = back ? 1 : 0, H = painter.canvas.height, zones = zoneLooks(painter, design, fp);
   const clipTo = (path) => { g.setTransform(1, 0, 0, 1, 0, 0); g.clip(path); };
+  // (A part of one plain colour whose own pieces, keyed 'part:<its name>', the shader draws whole in that colour (main.js
+  // partTint weight 2, pieceTintW null): not painted into the print, nor its pieces first filled in the Main there. Painted
+  // there it showed on every other bit of cloth sharing those print places: the Running shorts' Hem colour in flecks above
+  // the hem bands and in teeth inside the legs (FIXER37 2026-12-23, test -752). The sleeves go by ownSleeves (below); the
+  // cuffs ('part:leftCuff', 'part:cuffs'...) and a part with a share of the body's piece as before. On the shorts' models for
+  // now: the other models with such pieces (the American football jersey's side panels, the socks' band and foot, the tennis
+  // skirt's band) are not checked yet.)
+  const whole = (part) => {
+    const s = painter.partStyle(design, part);
+    if (painter.partName !== 'shorts' || !s?.own || s.pattern || s.fade || !(s.opacity >= 1) || zones.has(part) || /Sleeve$/.test(part) || fp.parts.get(part)?.body.some(Boolean)) return false;
+    let any = false;
+    for (const [ix, e] of fp.keyed) {
+      if (!e.parts.has(part)) continue;
+      if (e.parts.size !== 1 || painter.model.keys[ix] !== `part:${part}`) return false;
+      any = true;
+    }
+    return any;
+  };
   for (const [ix, e] of fp.keyed) {
     const path = e.paths[side];
-    if (!path || ![...e.parts].some((p) => painter.partStyle(design, p) || zones.has(p))) continue;
+    if (!path || ![...e.parts].some((p) => (painter.partStyle(design, p) && !whole(p)) || zones.has(p))) continue;
     const key = painter.model.keys[ix];
     // (A colour area's piece with no colour of its own ('area:<name>'): the cloth's print shows on it (paintPlains), so its
     // look goes over the kit's as on any other part.)
@@ -277,6 +295,7 @@ export function paintPieceParts(painter, design, back) {
     // its piece's plain colour (main.js partTint) colours it; painted into the print as well it spilled onto the body beside the
     // raglan edge, where the two share print places, in jagged teeth.)
     if (painter.model?.ownSleeves && /Sleeve$/.test(part) && style.own && !style.pattern && !style.fade && style.opacity >= 1) continue;
+    if (whole(part)) continue;
     for (const clip of partClips(painter, fp, e, side)) {
       g.save();
       clip(g);

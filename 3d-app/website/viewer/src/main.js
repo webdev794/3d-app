@@ -3249,8 +3249,9 @@ controls.addEventListener('start', () => {
   gsap.killTweensOf(snap);
 });
 controls.addEventListener('end', () => {
+  // (Client 23 Dec: the garment never turns by itself: no idle turn after the customer lets go. The 360° view, when
+  //  chosen, still turns; it is the customer's own choice.)
   clearTimeout(idle);
-  idle = setTimeout(() => (controls.autoRotate = true), 6000);
 });
 controls.addEventListener('change', () => {
   // Keep panning near the garment.
@@ -3725,7 +3726,7 @@ addEventListener('pagehide', (event) => {
   await environmentReady;
   if (HQ) await loadHQ();
   await applyDesign(design);
-  setTimeout(() => (controls.autoRotate = !params.has('still')), 1600);
+  // (Client 23 Dec: no turn when the garment opens either: it stays still until the customer turns it or picks 360°.)
   frame();
   document.body.classList.add('ready');
   speedFrom = performance.now() + 3000;

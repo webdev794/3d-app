@@ -1055,10 +1055,12 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
         'zip': cyan,
       },
     },
+    // (FIXER31 23 Dec, as config/catalog.php: the Primary colour is the
+    // jacket's body: its dark grey as the Primary, no body colour of its own.)
     'waterproof': {
+      'main': '#24272b',
       'zoneColors': {
         'waterproofJacket': '#ffffff',
-        'body': '#24272b',
         'shoulder': '#24272b',
         'side': cyan,
         'stripe': '#24272b',

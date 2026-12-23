@@ -171,7 +171,9 @@ $look = function (string $name, array $extra = []): array {
         'rugbyTracksuit' => ['zoneColors' => ['shoulder' => '#27282a', 'side' => $cyan, 'stripe' => $cyan, 'zip' => $cyan, 'pantsStripe' => $cyan], 'marks' => ['top_wordmark' => ['x' => -0.105, 'y' => 0.6, 'scale' => 1.0], 'top_crest' => ['x' => 0.105, 'y' => 0.59, 'scale' => 1.0]] + $pantsMarks],
         'nflTracksuit' => ['zoneColors' => ['shoulder' => '#27282a', 'side' => $cyan, 'stripe' => $cyan, 'zip' => $cyan, 'pantsStripe' => $cyan, 'lining' => $cyan], 'marks' => $trackStack + $pantsMarks],
         'trackSides' => ['zoneColors' => ['shoulder' => '#27282a', 'side' => $cyan, 'stripe' => $cyan, 'zip' => $cyan]],
-        'waterproof' => ['zoneColors' => ['waterproofJacket' => '#ffffff', 'body' => '#24272b', 'shoulder' => '#24272b', 'side' => $cyan, 'stripe' => '#24272b', 'zip' => $cyan]],
+        // (FIXER31 23 Dec, the user (tests -749): the Primary colour is the jacket's body: its dark grey as the Primary, no body
+        // colour of its own, so a new Primary colours the body and its hood, lining and rib bands (they follow the body).)
+        'waterproof' => ['main' => '#24272b', 'zoneColors' => ['waterproofJacket' => '#ffffff', 'shoulder' => '#24272b', 'side' => $cyan, 'stripe' => '#24272b', 'zip' => $cyan]],
         // The Game Kit picture (DT3): the "3" mark small at the V of the neck (the cyan "3" goes on the left chest).
         // (FN3 2026-10-30, the user: the American football pictures use deeper, saturated azure blues, sampled on them and
         // set so the stage renders them: shoulders, cuffs and collar stripe #0096f0, the Game Jersey's side panels deeper
