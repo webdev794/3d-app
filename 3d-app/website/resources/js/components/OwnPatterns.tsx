@@ -76,17 +76,37 @@ export async function preparePattern(src: string, mode: OwnMode): Promise<string
   return out;
 }
 
+/**
+ * An uploaded pattern made ready to go on the kit as a picture (artwork on the front, client 23 Dec): at most 1600 px,
+ * PNG (its see-through parts kept); smaller (1024, then 640 px) while it would not fit in a saved design (each picture
+ * there stays under 4 MB).
+ */
+async function placeablePicture(src: string): Promise<string> {
+  const img = await load(src);
+  let out = src;
+  for (const side of [1600, 1024, 640]) {
+    const k = Math.min(1, side / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    out = c.toDataURL('image/png');
+    if (out.length < 3_500_000) break;
+  }
+  return out;
+}
+
 type Options = {
   design: Design; area: string; areaLabel: string; signedIn: boolean;
   edit: (patch: Partial<Design>) => void; onNotice: (text: string) => void;
+  /** Upload pattern: the picture put on the front of the kit as artwork, selected (the Studio); false when it can't go on. */
+  place: (src: string, name: string) => Promise<boolean>;
 };
 
 /**
  * Patterns › My patterns (the floating Patterns panel, PatternsFloat.tsx): the user's own pattern pictures (saved
  * assets of type "pattern", here and in the app), and the Full colour / Kit colours of the pattern picture on the
- * chosen area, as the design has it.
+ * chosen area, as the design has it. Upload pattern keeps the picture there and puts it on the front of the kit.
  */
-export function useOwnPatterns({ design, area, areaLabel, signedIn, edit, onNotice }: Options) {
+export function useOwnPatterns({ design, area, areaLabel, signedIn, edit, onNotice, place }: Options) {
   const [items, setItems] = useState<LibraryAsset[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -157,7 +177,9 @@ export function useOwnPatterns({ design, area, areaLabel, signedIn, edit, onNoti
       const saved = await api<LibraryAsset>('/assets', { method: 'POST', body: form });
       const item = { ...saved, src: await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('Unable to read this picture.')); r.readAsDataURL(file); }) };
       setItems(list => [item, ...(list ?? [])]);
-      await apply(item);
+      // (Client 23 Dec: "pattern should appear as a drag and drop object so user can place where he wants, and should
+      //  also appear in the pattern section": on the front of the kit as a picture, selected, and in My patterns.)
+      if (await place(await placeablePicture(item.src), item.name || 'My pattern')) onNotice('Your pattern is on the front of the kit: drag it where you want it. It is in your patterns here too.');
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function remove(item: LibraryAsset) {
@@ -171,7 +193,5 @@ export function useOwnPatterns({ design, area, areaLabel, signedIn, edit, onNoti
     : !mode ? 'Reading the pattern…'
     : mode === 'full' ? `The pattern on the ${where} shows its own colours. Kit colours paints it in your kit's colours.`
     : `The pattern on the ${where} is painted in your kit's colours. Full colour shows its own colours.`;
-  /** Takes the pattern picture off this area. */
-  const removePicture = () => area === 'all' ? edit({ patternImage: null }) : edit({ zones: { ...design.zones, [area]: 'None' } });
-  return { items, busy, switching, error, picture, mode, tip, where, apply, prepared, switchMode, upload, remove, isOn, removePicture };
+  return { items, busy, switching, error, picture, mode, tip, where, apply, prepared, switchMode, upload, remove, isOn };
 }

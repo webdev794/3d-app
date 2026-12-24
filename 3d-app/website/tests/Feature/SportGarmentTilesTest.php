@@ -22,8 +22,9 @@ class SportGarmentTilesTest extends TestCase
         foreach (config('catalog.sports') as $sport) {
             $id = $sport['id'];
             $tiles = $sport['tiles'] ?? [];
-            // (Headwear has its four kinds: cap, bucket hat, beanie, 5-panel cap; client mockup images/296.jpg.)
-            $this->assertGreaterThanOrEqual($id === 'headwear' ? 4 : ($id === 'jackets' ? 3 : 6), count($tiles), $id);
+            // (Headwear has its four kinds: cap, bucket hat, beanie, 5-panel cap; client mockup images/296.jpg. School Leavers
+            // has its three leavers jerseys, client 23 Dec.)
+            $this->assertGreaterThanOrEqual($id === 'headwear' ? 4 : (in_array($id, ['jackets', 'school-leavers'], true) ? 3 : 6), count($tiles), $id);
             // (Test limit only, not a customer rule: American football has 18 tiles with the new model tiles; coordinator 2026-11-23.)
             $this->assertLessThanOrEqual(21, count($tiles), $id);
             $names = array_column($tiles, 'name');

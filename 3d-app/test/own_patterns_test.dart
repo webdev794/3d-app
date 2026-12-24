@@ -198,9 +198,22 @@ void main() {
       await tester.runAsync(() async {
         final server = FakeAssets();
         final c = signedIn(server);
+        // Upload pattern (client 23 Dec): kept in My patterns and put on the
+        // front of the kit as a picture, selected; the kit's pattern stays.
         final message = await c.uploadOwnPattern('koru.png', await picture());
-        expect(message, contains('whole garment'));
+        expect(message, contains('front'));
         expect(c.ownPatterns, hasLength(1));
+        expect(c.layers, hasLength(1));
+        expect(c.layers.single['type'], 'image');
+        expect(c.layers.single['side'], 'front');
+        expect(c.layers.single['src'], startsWith('data:image/png;base64,'));
+        expect(c.selectedLayerId, c.layers.single['id']);
+        expect(c.patternTile, isNull);
+        // One of My patterns on the whole garment.
+        expect(
+          await c.applyOwnPattern(c.ownPatterns!.first),
+          contains('whole garment'),
+        );
         expect(await isFullColourPattern(c.patternTile!), isTrue);
         // Kit colours: the picture on the kit, as a stencil over the whole body.
         final full = c.patternTile!;
@@ -372,10 +385,12 @@ void main() {
         isNull,
       );
       expect(find.byKey(const ValueKey('upload-pattern')), findsOneWidget);
-      // A tap on the pattern (My patterns follow the built-in ones: the
-      // panel's second page): the whole garment, in full colour.
-      await tapKey('pattern-page-1');
-      await tester.pumpAndSettle();
+      // A tap on the pattern (My patterns right after None, client 23 Dec:
+      // the panel's first row): the whole garment, in full colour.
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('own-pattern-7'))).dy,
+        tester.getCenter(find.byKey(const ValueKey('pattern-tile-None'))).dy,
+      );
       await tapKey('own-pattern-7');
       await settle(() => chosen('own-mode-all-full'));
       expect(chosen('own-mode-all-full'), isTrue);
@@ -432,6 +447,34 @@ void main() {
       await tapKey('own-mode-sleeves-full');
       await settle(() => chosen('own-mode-sleeves-full'));
       expect(chosen('own-mode-sleeves-full'), isTrue);
+      // Remove pattern (client 23 Dec: "once pattern is on its hard to take
+      // off"): the sleeves' own, then everything on the whole garment (a
+      // part's own pattern too), as one undo step.
+      await tapKey('remove-pattern');
+      expect(c.zones['sleeves'], 'None');
+      expect(c.patternTile, isNotNull);
+      await chooseArea('Whole garment');
+      c.edit(
+        () => c.parts = {
+          'front': {'pattern': 'Stripes'},
+        },
+      );
+      await tester.pump();
+      await tapKey('remove-pattern');
+      expect(c.patternTile, isNull);
+      expect(c.pattern, 'Solid');
+      expect(c.zones, isEmpty);
+      expect(c.parts, isEmpty);
+      expect(
+        tester
+            .widget<OutlinedButton>(find.byKey(const ValueKey('remove-pattern')))
+            .onPressed,
+        isNull,
+        reason: 'nothing left to take off',
+      );
+      c.undo();
+      expect(c.patternTile, isNotNull);
+      expect(c.parts['front'], {'pattern': 'Stripes'});
       expect(tester.takeException(), isNull);
     },
   );

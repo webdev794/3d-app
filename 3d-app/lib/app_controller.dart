@@ -2066,11 +2066,32 @@ class AppController extends ChangeNotifier {
     tile ??= _tileByModel(mine);
     final look = tile?.look;
     if (look == null) return false;
-    final own = tileLook(look)['zoneColors'];
-    final colours = withTileModel(
+    final tileColours = tileLook(look);
+    final own = tileColours['zoneColors'];
+    var colours = withTileModel(
       zoneColors,
       own is Map ? own.cast<String, dynamic>() : const {},
     );
+    // (23 Dec, the user) A design saved while its tile's look fixed the body
+    // colour: once per opened design and tile, the Primary takes that body
+    // colour and drives the body from then on (model_flags.dart
+    // primaryBodyOf). A Primary gradient keeps the fixed body (the gradient,
+    // hidden under it so far, would cover the body).
+    String? primary;
+    final opened = '$sport|${tile!.name}';
+    if (_bodyChecked != opened) {
+      _bodyChecked = opened;
+      final now = colours ?? zoneColors;
+      if (gradient == null) {
+        primary = primaryBodyOf(
+          garmentIds[garment],
+          now,
+          tileColours,
+          ProjectSync.hex(mainColor),
+        );
+      }
+      if (primary != null) colours = {...now}..remove('body');
+    }
     final fixed = fixedNeck(garment, colours ?? zoneColors);
     // (a collar style of the Rugby League jersey's model stays: RUGBYJ)
     final neckOff =
@@ -2081,10 +2102,15 @@ class AppController extends ChangeNotifier {
             modelCollarsFor(garment, colours ?? zoneColors) != null);
     if (colours == null && !neckOff) return false;
     if (colours != null) zoneColors = colours;
+    if (primary != null) mainColor = ProjectSync.color(primary);
     if (neckOff) neck = null;
     notifyListeners();
     return true;
   }
+
+  /// The opened design and tile [applyTileModel] last checked for a fixed
+  /// body ('sport|tile'); null after a new design or an opened project.
+  String? _bodyChecked;
 
   /// The sport's tile of this garment whose model the design carries; else,
   /// when it carries none of theirs, the sport's own (one tile with a model,
@@ -2102,6 +2128,21 @@ class AppController extends ChangeNotifier {
     ];
     for (final t in withModel) {
       if (flagsOf(tileLook(t.look!)['zoneColors']).any(has.contains)) return t;
+    }
+    // (FIXER38 23 Dec, coordinator: nothing a customer saved may change.) A
+    // design whose tile is gone (it has a tile name, none of the sport's: the
+    // School Leavers' "Leavers polo", the Darts shirt) keeps its own saved
+    // model, as the website's tileOfDesign: a tile of another model never
+    // takes it. On a garment whose model shows with no flag, a design with no
+    // flag goes on the sport's tile with no flag, or on none.
+    if (productName.isNotEmpty) {
+      if (has.isNotEmpty) return null;
+      if (flaglessModelGarments.contains(garmentIds[garment])) {
+        for (final t in mine) {
+          if (flagsOf(tileLook(t.look!)['zoneColors']).isEmpty) return t;
+        }
+        return null;
+      }
     }
     if (withModel.length == 1) return withModel.first;
     if (has.isNotEmpty || withModel.isEmpty) return null;
@@ -2165,6 +2206,7 @@ class AppController extends ChangeNotifier {
   // ---------- starting points
   void _resetDesign() {
     _restore(_sampleKit(1, 'Jersey'));
+    _bodyChecked = null;
     shelvedLayouts.clear();
     ownKit = ownThumb = null;
     _ownShot = null;

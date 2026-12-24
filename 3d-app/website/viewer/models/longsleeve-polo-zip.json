@@ -1,0 +1,12 @@
+{
+  "about": "School Leavers' Zip-up leavers jersey (client 23 Dec: \"ZIP UP and button up and also short sleeve school leavers\"; FIXER38): the long-sleeve polo's model (longsleeve-polo: Tripo longsleeve-polo-textured.glb, its shape, pieces, colours and fit as they are) with our own short zip down the middle of its placket (data `zip`: main.js lays the tape in the collar's colour, the metal teeth and the pull on the cloth; the model's shape unchanged) and no printed placket or button dots (data ownPlacket). Shown by the flag lsPoloZip (look leaversZip). NOT made by the converter: viewer/tripo-lspolo-zip.mjs makes viewer/tripo-longsleeve-polo-zip.js from viewer/tripo-longsleeve-polo.js (run it again after that one is made again).",
+  "glb": "../../../tripo/longsleeve-polo-textured.glb",
+  "converter": "lspolo-zip", "part": "polo", "garment": "polo", "flag": "lsPoloZip", "ownNeck": "polo", "necks": {}, "tiles": [], "pictures": [],
+  "look": {
+    "main": "#14213d", "secondary": "#ffffff", "accent": "#00a0d8", "patternColor": "#00a0d8", "pattern": "None", "number": "",
+    "zoneColors": { "lsPoloZip": "#ffffff", "collar": "#ffffff", "rib": "#14213d" },
+    "marks": { "top_wordmark": { "x": 0.09, "y": 0.6, "scale": 0.4 }, "top_crest": { "x": -0.09, "y": 0.6, "scale": 0.6 }, "top_number": { "hidden": true }, "top_name": { "hidden": true } },
+    "layers": []
+  },
+  "check": { "views": ["Front", "Back", "Q45", "Q135"] }
+}

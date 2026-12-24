@@ -17,7 +17,7 @@ class TrackJacketTest extends TestCase
     {
         $this->assertContains('trackjacket', array_column(config('catalog.garments'), 'id'));
         $sports = collect(config('catalog.sports'))->keyBy('id');
-        foreach (['training', 'teamwear', 'school-leavers', 'athletics', 'football', 'rugby-league', 'rugby-union', 'afl', 'netball', 'basketball'] as $sport) {
+        foreach (['training', 'teamwear', 'athletics', 'football', 'rugby-league', 'rugby-union', 'afl', 'netball', 'basketball'] as $sport) {
             $this->assertContains('trackjacket', $sports[$sport]['garments'], $sport);
         }
         // Ordered on the order form's Jacket row.

@@ -38,7 +38,7 @@ import { colourFor } from './colourpick.js';
 import { useAreaMaps, areaMapTag } from './modelpainter-hook.js'; // MODEL-PAINTER
 import { buildWingCollar, paintWingCollar } from './wingcollar.js';
 import { neckShape, neckCut, rugbyCollar, roundBack } from './necks.js';
-import { collarSpec, fitSpec, collarColours, paintCollarBand, buildCollarParts } from './rugbycollars.js';
+import { collarSpec, fitSpec, collarColours, paintCollarBand, buildCollarParts, buttonGeometry } from './rugbycollars.js';
 import { buildHoodCords, ribNormalMap, tubeAlong } from './hoodie.js';
 import { buildSnaps, varsityRibMap, quiltMap, finishMap, varsityColour } from './varsity.js';
 import { readLayout, findPanels, confirmPanels, hemFold, joinLines, drawPockets, ROLE_NAMES } from './layout.js';
@@ -721,6 +721,22 @@ function snapButtons(list) {
   mesh.raycast = () => {};
   return mesh;
 }
+/** (FIXER38 24 Dec, client "button up": the School Leavers' Button-up leavers jersey) A model's own placket buttons (data
+ *  `buttons`: [x, y, z, nx, ny, nz] each, as `snaps`): the rugby collars' button (rugbycollars.js), lying on the cloth along
+ *  its normal. One instanced mesh, never picked; shown and coloured by paintPlacketButtons. */
+function placketButtons(list) {
+  const n = list.length / 6, mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.3 });
+  const mesh = new THREE.InstancedMesh(buttonGeometry(), mat, n), out = new THREE.Vector3(0, 0, 1), q = new THREE.Quaternion(), m = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    const nn = new THREE.Vector3(list[i * 6 + 3], list[i * 6 + 4], list[i * 6 + 5]).normalize();
+    q.setFromUnitVectors(out, nn);
+    m.compose(new THREE.Vector3(list[i * 6], list[i * 6 + 1], list[i * 6 + 2]).addScaledVector(nn, 0.0008), q, new THREE.Vector3(1, 1, 1));
+    mesh.setMatrixAt(i, m);
+  }
+  mesh.castShadow = true;
+  mesh.raycast = () => {};
+  return mesh;
+}
 // The Basketball > Basketball singlet tile (BBSINGLET 2026-11-13: its look's flag design.zoneColors.bballSinglet): the
 // singlet on its own model, basketball-singlet (its own V neck); every other singlet keeps the made one.
 // (A design picture (a garment drawing: the AI designer's, an uploaded mockup) of the garment a model is for goes on that
@@ -1100,7 +1116,9 @@ function zipStrips(lines) {
 /** The zip's colours: its tape the collar's (under a design picture the picture's band colour), its teeth the zip's metal
  * (zoneColors.quarterZip, the polo looks' zip colour, else silver), as its pull. */
 function paintZip(part, design) {
-  const keys = part.tripo?.partKeys ?? [], colours = part.painter.model?.partColours ?? [], k = keys.indexOf('collar');
+  // (FIXER38 23 Dec: a model whose collar is a plain colour area, 'plain:zone:collar|...' (the long-sleeve polo's: the School
+  // Leavers' Zip-up leavers jersey), has its zip's tape in that colour too)
+  const keys = part.tripo?.partKeys ?? [], colours = part.painter.model?.partColours ?? [], k = keys.includes('collar') ? keys.indexOf('collar') : keys.findIndex((x) => x.startsWith('plain:zone:collar|'));
   const band = layout ? part.layoutBand ?? part.layoutRim : null;
   // (HOODIE/MODELQ6 2026-11-20: a model with Zip colour pieces of its own (the zip hoodie's pocket zips, 'plain:zone:zip|...')
   // has its front zip's tape in that colour too)
@@ -1109,6 +1127,17 @@ function paintZip(part, design) {
   const metal = HEX6.test(design.zoneColors?.quarterZip ?? '') ? design.zoneColors.quarterZip : '#c9ccd1';
   part.zip.teeth.material.color.set(metal);
   part.zip.pull.material.color.set(metal);
+}
+/** (FIXER38 24 Dec) A model's own placket buttons: only on a tile whose look asks for them (zoneColors.placketButtons: the
+ *  School Leavers' Button-up leavers jersey), in the placket's colour: its collar colour area's, as paintZip's tape (under a
+ *  design picture the picture's band colour), else the Secondary. */
+function paintPlacketButtons(part, design) {
+  const b = part.placketButtons;
+  b.visible = HEX6.test(design.zoneColors?.placketButtons ?? '');
+  if (!b.visible) return;
+  const keys = part.tripo?.partKeys ?? [], colours = part.painter.model?.partColours ?? [], k = keys.includes('collar') ? keys.indexOf('collar') : keys.findIndex((x) => x.startsWith('plain:zone:collar|'));
+  const band = layout ? part.layoutBand ?? part.layoutRim : null;
+  b.material.color.set(band ?? (k >= 0 && typeof colours[k] === 'string' ? colours[k] : HEX6.test(design.secondary ?? '') ? design.secondary : '#ffffff'));
 }
 
 /** The parts buildKit shows for a garment (shared with paintAll, which loads their models first: LAZY MODEL LOADING, RUGBYV
@@ -1455,6 +1484,9 @@ function buildKit(kind) {
     // (MODELQ7 2026-11-25: a model's own snap buttons (data `snaps`): our press studs on the cloth, item 159.)
     const snaps = tripo?.data?.snaps?.length ? snapButtons(tripo.data.snaps) : null;
     if (snaps) group.add(snaps);
+    // (FIXER38 24 Dec: a model's own placket buttons (data `buttons`), shown on a tile that asks for them: paintPlacketButtons.)
+    const pButtons = tripo?.data?.buttons?.length ? placketButtons(tripo.data.buttons) : null;
+    if (pButtons) group.add(pButtons);
     // (The collar style's own pieces on the model, in the collar's colour (paintPlains).)
     const modelCollar = mcData ? buildModelCollar(mCollar, mcData, shape, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide })) : null;
     if (modelCollar) group.add(modelCollar.group);
@@ -1648,6 +1680,7 @@ function buildKit(kind) {
     parts.push({ snaps, plains, insideFront, painter, texture, rim, cord, garment, material: partMaterial, inside, label, hoodie, track, varsity, hq, glow, tripo, zip, modelCollar });
     parts[parts.length - 1].piping = piping;
     parts[parts.length - 1].cordStrips = cordStrips;
+    parts[parts.length - 1].placketButtons = pButtons;
   }
   // American Football Game Kit only: both ready-made pieces are worn by one player. The pants model is naturally
   // much broader at its waistband than the jersey model is at its hem, and the generic full-kit stack puts the jersey
@@ -2084,6 +2117,7 @@ async function paintAll() {
     if (part.cordStrips && !part.cordStrips.userData.asPiece) { const k = (part.tripo?.partKeys ?? []).indexOf(part.cordStrips.userData.key), c = part.painter.model?.partColours?.[k]; part.cordStrips.material.color.set(layout ? part.layoutBand ?? design.secondary : k >= 0 && typeof c === 'string' ? c : design.secondary ?? '#27282a'); }
     if (part.plains) paintPlains(part, design);
     if (part.zip) paintZip(part, design);
+    if (part.placketButtons) paintPlacketButtons(part, design);
     /* FIXER19-VL: the varsity model under a factory print layout: its snaps in the layout's buttons' colour (else its body's) */ if (part.snaps && layout && part.varsityLayout?.snaps) part.snaps.material.color.set(part.varsityLayout.snaps); else
     if (part.snaps) part.snaps.material.color.set(HEX6.test(design.zoneColors?.snaps ?? '') ? design.zoneColors.snaps : HEX6.test(design.secondary ?? '') ? design.secondary : '#c9ccd1');
     part.inside.envMapIntensity = nfl ? 0.3 : part.garment?.bball ? 0.12 : 1;

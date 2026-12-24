@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'accessory_art.dart' show accessoryFrontLayer, isAccessory;
 import 'api_client.dart';
 import 'app_controller.dart';
 
@@ -196,6 +198,35 @@ Future<Uint8List> preparePattern(Uint8List bytes, String mode) async {
 Future<bool> isFullColourPattern(Uint8List png) async =>
     _marked(await _decode(png));
 
+/// An uploaded pattern made ready to go on the kit as a picture (artwork on
+/// the front, client 23 Dec; as the website's placeablePicture): at most
+/// 1600 px, PNG (its see-through parts kept); smaller (1024, then 640 px)
+/// while it would not fit in a saved design (each picture there stays under
+/// 4 MB). A PNG data URL.
+Future<String> ownPatternPicture(Uint8List bytes) async {
+  final image = await _decode(bytes);
+  var url = '';
+  for (final side in const [1600, 1024, 640]) {
+    final k = (side / math.max(image.width, image.height)).clamp(0.0, 1.0);
+    final w = math.max(1, (image.width * k).round());
+    final h = math.max(1, (image.height * k).round());
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawImageRect(
+      image,
+      ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+      ui.Paint()..filterQuality = ui.FilterQuality.medium,
+    );
+    final drawn = await recorder.endRecording().toImage(w, h);
+    final png = (await drawn.toByteData(
+      format: ui.ImageByteFormat.png,
+    ))!.buffer.asUint8List();
+    url = 'data:image/png;base64,${base64Encode(png)}';
+    if (url.length < 3500000) break;
+  }
+  return url;
+}
+
 typedef OwnPattern = ({int id, String name, Uint8List bytes});
 
 extension OwnPatterns on AppController {
@@ -220,13 +251,13 @@ extension OwnPatterns on AppController {
     changed();
   }
 
-  /// Keeps a new own pattern with the account and puts it on [area] (null:
-  /// the whole garment). Answers what to tell the user.
-  Future<String> uploadOwnPattern(
-    String name,
-    Uint8List bytes, {
-    String? area,
-  }) async {
+  /// Upload pattern (client 23 Dec: "pattern should appear as a drag and drop
+  /// object so user can place where he wants, and should also appear in the
+  /// pattern section"): kept with the account's My patterns (the Patterns
+  /// panel shows them right after None) and put on the front of the kit as
+  /// a picture, selected, moved, resized and deleted like any artwork (one
+  /// undo step; as the website). Answers what to tell the user.
+  Future<String> uploadOwnPattern(String name, Uint8List bytes) async {
     if (!signedIn) throw ApiException('Sign in to upload your own pattern.');
     final type = patternPictureType(bytes);
     if (type == null) throw ApiException('Choose a PNG, JPG or WebP picture.');
@@ -246,7 +277,29 @@ extension OwnPatterns on AppController {
       bytes: bytes,
     );
     ownPatterns = [item, ...?ownPatterns];
-    return applyOwnPattern(item, area: area);
+    changed();
+    final src = await ownPatternPicture(bytes);
+    // (as the Ask bar's picture: on a cap or hat at its front's place;
+    // socks and a skirt have their crest take it)
+    if (isAccessory(garment)) {
+      final shown = await _decode(bytes);
+      final layer = accessoryFrontLayer(
+        garment,
+        src,
+        item.name,
+        shown.width / math.max(1, shown.height),
+      );
+      if (layer == null) {
+        edit(() => logoImage = bytes);
+        return 'Your pattern is on the kit as its crest. It is in your patterns '
+            'here too.';
+      }
+      addLayer(layer);
+    } else {
+      await placeArtwork(src, item.name);
+    }
+    return 'Your pattern is on the front of the kit: drag it where you want it. '
+        'It is in your patterns here too.';
   }
 
   /// The pattern picture on [area] (null: the whole garment), as the kit has

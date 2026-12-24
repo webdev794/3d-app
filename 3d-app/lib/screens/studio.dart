@@ -433,8 +433,8 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
   }
 
   /// Patterns › Upload pattern: a picture kept with the account (website too)
-  /// and put on the whole garment.
-  Future<void> _uploadPattern([String? area]) async {
+  /// and put on the front of the kit as a picture, selected (client 23 Dec).
+  Future<void> _uploadPattern() async {
     if (!c.signedIn) {
       showToast(context, 'Sign in to upload your own pattern.');
       return;
@@ -444,11 +444,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
     setState(() => _busy = 'Uploading your pattern…');
     try {
       final n = (c.ownPatterns?.length ?? 0) + 1;
-      final message = await c.uploadOwnPattern(
-        'My pattern $n',
-        bytes,
-        area: area,
-      );
+      final message = await c.uploadOwnPattern('My pattern $n', bytes);
       if (mounted) showToast(context, message);
     } on ApiException catch (e) {
       if (mounted) showToast(context, e.message);

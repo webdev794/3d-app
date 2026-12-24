@@ -84,7 +84,7 @@ function neckEnds(garment) {
 }
 
 /** One button (a flat dome about 11 mm across, a rim and its holes' dip), facing +z. */
-function buttonGeometry() {
+export function buttonGeometry() {
   const profile = [[0, 0.0016], [0.0024, 0.0015], [0.0042, 0.0016], [0.0052, 0.0013], [0.0056, 0.0007], [0.0055, 0], [0.0045, -0.0004], [0, -0.0004]];
   const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 28);
   g.rotateX(Math.PI / 2);

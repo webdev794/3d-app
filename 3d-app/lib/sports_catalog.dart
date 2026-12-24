@@ -979,10 +979,12 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     },
     // The Tracksuit tiles (FN10 2026-11-02): the jacket over track pants with
     // a cyan stripe down each outer leg (zoneColors.pantsStripe).
+    // (23 Dec, the user: the Primary colour is the body here: main = the old body
+    // colour, no Body colour of its own.)
     'trackSuit': {
+      'main': '#1d2123',
       'zoneColors': {
         'tsJacket': '#ffffff',
-        'body': '#1d2123',
         'shoulder': '#1d2123',
         'side': '#1d2123',
         'cuffs': '#1c2229',
@@ -1298,7 +1300,9 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     'footballShorts': {'main': '#2a56b4', 'secondary': '#2a56b4', 'accent': '#1f8a3c', 'patternColor': '#2a56b4', 'pattern': 'None', 'number': '', 'zoneColors': {'footballShorts': '#2a56b4', 'brandInk': '#ffffff'}, 'marks': {'shorts_number': {'hidden': true}, 'shorts_crest': {'x': -0.12, 'y': 0.1, 'scale': 0.8}, 'shorts_wordmark': {'side': 'front', 'x': 0.15, 'y': 0.07, 'scale': 0.7}}, 'layers': []},
     'helmetModel': {'main': '#1c2433', 'secondary': '#e3a81c', 'accent': '#e3a81c', 'zoneColors': {'helmetModel': '#ffffff', 'helmetStripe': '#e3a81c', 'faceMask': '#2b2d31'}, 'layers': []},
     'muaythaiShorts': {'main': '#f4c51c', 'secondary': '#f4c51c', 'accent': '#1f2023', 'patternColor': '#e0b010', 'pattern': 'None', 'number': '', 'parts': {'waistband': {'colour': '#1f2023'}, 'cuffs': {'colour': '#1f2023'}}, 'zoneColors': {'muaythaiShorts': '#f4c51c', 'brandInk': '#1f2023'}, 'marks': {'shorts_number': {'hidden': true}, 'shorts_crest': {'x': -0.15, 'y': 0.07, 'scale': 0.6}, 'shorts_wordmark': {'side': 'front', 'x': 0, 'y': 0.2, 'scale': 1.3}}, 'layers': []},
-    'pufferJacket': {'main': '#e8642e', 'zoneColors': {'pufferJacket': '#ffffff', 'body': '#e8642e', 'shoulder': '#e8642e', 'side': '#e8642e', 'stripe': '#e8642e', 'zip': '#2b2b2e', 'rib': '#2b2b2e'}},
+    // (23 Dec, the user: the Primary colour is the body here: main = the old body
+    // colour, no Body colour of its own.)
+    'pufferJacket': {'main': '#e8642e', 'zoneColors': {'pufferJacket': '#ffffff', 'shoulder': '#e8642e', 'side': '#e8642e', 'stripe': '#e8642e', 'zip': '#2b2b2e', 'rib': '#2b2b2e'}},
     'fightShorts': {'main': '#232427', 'secondary': '#232427', 'accent': '#ffffff', 'patternColor': '#3a3b3f', 'pattern': 'None', 'number': '', 'parts': {'waistband': {'colour': '#232427'}}, 'zoneColors': {'fightShorts': '#232427', 'brandInk': '#ffffff'}, 'marks': {'shorts_number': {'hidden': true}, 'shorts_crest': {'x': -0.15, 'y': 0.07, 'scale': 0.7}, 'shorts_wordmark': {'side': 'front', 'x': 0.15, 'y': 0.07, 'scale': 0.7}}, 'layers': []},
     'tennisSkirt': {'main': '#8fcbe9', 'secondary': '#1f2a6b', 'accent': '#1f2a6b', 'patternColor': '#1f2a6b', 'pattern': 'None', 'number': '', 'zoneColors': {'tennisSkirt': '#8fcbe9'}, 'layers': []},
     'bucketModel': {'main': '#3f5a3a', 'secondary': '#2f6b3c', 'accent': '#2f6b3c', 'zoneColors': {}, 'layers': []},
@@ -1314,7 +1318,9 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     'swimShorts': {'main': '#e48a62', 'secondary': '#b0542c', 'accent': '#b0542c', 'patternColor': '#b0542c', 'parts': {'waistband': {'colour': '#e48a62'}}, 'zoneColors': {'swimShorts': '#e48a62', 'cord': '#f4f4f2'}, 'marks': {'shorts_number': {'hidden': true}, 'shorts_crest': {'x': -0.13, 'y': 0.075, 'scale': 0.8}, 'shorts_wordmark': {'side': 'front', 'x': 0.15, 'y': 0.06, 'scale': 0.5}}, 'layers': []},
     'womenShorts': {'main': '#1c4a8e', 'secondary': '#27282a', 'accent': '#27282a', 'patternColor': '#27282a', 'parts': {'waistband': {'colour': '#27282a'}}, 'zoneColors': {'womenShorts': '#1c4a8e'}, 'marks': {'shorts_number': {'hidden': true}, 'shorts_crest': {'side': 'front', 'x': -0.14, 'y': 0.1, 'scale': 0.7}, 'shorts_wordmark': {'side': 'front', 'x': -0.14, 'y': 0.065, 'scale': 0.5}}, 'layers': []},
     'sportsBra': {'main': '#2a5aa6', 'secondary': '#142c6e', 'accent': '#ffffff', 'patternColor': '#142c6e', 'number': '', 'zones': [], 'zoneColors': {'sportsBra': '#142c6e'}, 'parts': {'collar': {'colour': '#2a5aa6'}}, 'marks': {'top_wordmark': {'x': 0.08, 'y': 0.5, 'scale': 0.9}, 'top_crest': {'hidden': true}, 'top_number': {'hidden': true}, 'top_name': {'hidden': true}}, 'layers': []},
-    'pufferVest': {'main': '#a82828', 'zoneColors': {'pufferVest': '#ffffff', 'body': '#a82828', 'shoulder': '#a82828', 'side': '#a82828', 'stripe': '#a82828', 'zip': '#e4e5e8'}},
+    // (23 Dec, the user: the Primary colour is the body here: main = the old body
+    // colour, no Body colour of its own.)
+    'pufferVest': {'main': '#a82828', 'zoneColors': {'pufferVest': '#ffffff', 'shoulder': '#a82828', 'side': '#a82828', 'stripe': '#a82828', 'zip': '#e4e5e8'}},
     'compressionPants': {'main': '#27282a', 'secondary': '#16b4f0', 'accent': '#1c58c8', 'patternColor': '#16b4f0', 'pattern': 'None', 'number': '', 'parts': {'waistband': {'colour': '#27282a'}}, 'zoneColors': {'compressionPants': '#27282a', 'pantsStripe': '#16b4f0'}, 'marks': {'shorts_number': {'hidden': true}, 'shorts_crest': {'x': 0.17, 'y': 0.84, 'scale': 0.8}, 'shorts_wordmark': {'x': 0.17, 'y': 0.802, 'scale': 0.8}}, 'layers': []},
     'mtbJersey': {'main': '#27282a', 'secondary': '#16b4f0', 'accent': '#16b4f0', 'patternColor': '#16b4f0', 'zones': [], 'zoneColors': {'mtbJersey': '#ffffff'}, 'marks': {'top_crest': {'x': 0.09, 'y': 0.6, 'scale': 0.55}, 'top_wordmark': {'x': -0.09, 'y': 0.6, 'scale': 0.5}}},
     'bmxRaceJersey': {'marks': {'top_crest': {'x': 0.105, 'y': 0.6, 'scale': 1}, 'top_wordmark': {'x': -0.105, 'y': 0.6, 'scale': 0.45}}, 'zoneColors': {'mtbJersey': '#ffffff'}},
@@ -1328,7 +1334,9 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     'sweatshirt': {'main': '#161616', 'zoneColors': {'sweatshirt': '#ffffff', 'stripe': '#00f6fe'}, 'marks': {'top_crest': {'x': 0.1, 'y': 0.565, 'scale': 0.85}, 'top_wordmark': {'x': -0.1, 'y': 0.565, 'scale': 0.42}}},
     'zipHoodie': {'main': '#27282a', 'secondary': '#16b4f0', 'accent': '#16b4f0', 'patternColor': '#16b4f0', 'number': '', 'zoneColors': {}, 'marks': {}, 'layers': []},
     'womenFootballJersey': {'main': '#1f4fa8', 'secondary': '#ffffff', 'accent': '#ffffff', 'patternColor': '#ffffff', 'pattern': 'None', 'number': '9', 'zoneColors': {'womenFootballJersey': '#ffffff', 'rib': '#ffffff'}, 'marks': {'top_wordmark': {'x': 0.09, 'y': 0.6, 'scale': 0.45}, 'top_crest': {'x': -0.09, 'y': 0.6, 'scale': 0.7}, 'top_number': {'color': '#ffffff'}, 'top_name': {'hidden': true}}, 'layers': []},
-    'windbreakerJacket': {'zoneColors': {'windbreakerJacket': '#ffffff', 'body': '#24272b', 'shoulder': '#24272b', 'side': '#00c4f0', 'stripe': '#24272b', 'zip': '#00c4f0'}},
+    // (23 Dec, the user: the Primary colour is the body here: main = the old body
+    // colour, no Body colour of its own.)
+    'windbreakerJacket': {'main': '#24272b', 'zoneColors': {'windbreakerJacket': '#ffffff', 'shoulder': '#24272b', 'side': '#00c4f0', 'stripe': '#24272b', 'zip': '#00c4f0'}},
     'waterproofJacket': {'zoneColors': {'waterproofJacket': '#ffffff', 'body': '#24272b', 'shoulder': '#24272b', 'side': '#00c4f0', 'stripe': '#24272b', 'zip': '#00c4f0'}},
     'hoodedTee': {'main': '#f2f4f6', 'secondary': '#1e2a44', 'accent': '#00a0d8', 'patternColor': '#00a0d8', 'number': '', 'zoneColors': {'hoodedTee': '#ffffff', 'lining': '#1e2a44', 'rib': '#1e2a44', 'brandInk': '#1e2a44'}, 'marks': {'top_crest': {'x': 0.1, 'y': 0.58, 'scale': 0.85}, 'top_wordmark': {'x': -0.1, 'y': 0.58, 'scale': 0.42}, 'top_number': {'hidden': true}, 'top_name': {'hidden': true}}, 'layers': []},
     'afJersey': {'zoneColors': {'afJersey': '#ffffff'}},
@@ -1336,7 +1344,9 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     'baseballJersey': {'main': '#1f6fa6', 'secondary': '#262e48', 'accent': '#262e48', 'patternColor': '#262e48', 'number': '23', 'zones': [], 'parts': {'leftSleeve': {'colour': '#262e48'}, 'rightSleeve': {'colour': '#262e48'}, 'collar': {'colour': '#262e48'}}, 'zoneColors': {'baseballJersey': '#262e48'}, 'marks': {'top_wordmark': {'x': -0.09, 'y': 0.6, 'scale': 0.45}, 'top_crest': {'x': 0.09, 'y': 0.6, 'scale': 0.3}, 'top_number': {'color': '#ffffff'}}, 'layers': []},
     'tpModel': {'main': '#27282a', 'zoneColors': {'tpModel': '#27282a', 'pantsStripe': '#16b4f0'}, 'marks': {'shorts_crest': {'x': 0.17, 'y': 0.84}, 'shorts_wordmark': {'x': 0.17, 'y': 0.802}}},
     // FN10 2026-11-02: the word and the "3" level either side of the zip.
-    'tjModel': {'zoneColors': {'tjModel': '#ffffff',  'body': '#1d2123', 'shoulder': '#1d2123', 'side': '#1d2123', 'cuffs': '#1c2229', 'stripe': cyan, 'zip': cyan}, 'marks': {'top_wordmark': {'x': -0.105, 'y': 0.575, 'scale': 1.0}, 'top_crest': {'x': 0.105, 'y': 0.575, 'scale': 1.0}}},
+    // (23 Dec, the user: the Primary colour is the body here: main = the old body
+    // colour, no Body colour of its own.)
+    'tjModel': {'main': '#1d2123', 'zoneColors': {'tjModel': '#ffffff', 'shoulder': '#1d2123', 'side': '#1d2123', 'cuffs': '#1c2229', 'stripe': cyan, 'zip': cyan}, 'marks': {'top_wordmark': {'x': -0.105, 'y': 0.575, 'scale': 1.0}, 'top_crest': {'x': 0.105, 'y': 0.575, 'scale': 1.0}}},
     'tsJacket': {'zoneColors': {'tsJacket': '#ffffff'}},
     'womenRugbyJersey': {'main': '#272e48', 'secondary': '#e2bf3a', 'accent': '#e2bf3a', 'patternColor': '#e2bf3a', 'pattern': 'None', 'number': '7', 'parts': {'collar': {'colour': '#e2bf3a'}}, 'zoneColors': {'womenRugbyJersey': '#e2bf3a'}, 'marks': {'top_wordmark': {'x': 0.09, 'y': 0.6, 'scale': 0.45}, 'top_crest': {'x': -0.09, 'y': 0.6, 'scale': 0.7}, 'top_number': {'color': '#e2bf3a'}, 'top_name': {'hidden': true}}, 'layers': []},
     'fitnessBottoms': {'main': '#27282a', 'secondary': '#16b4f0', 'accent': '#1c58c8', 'patternColor': '#16b4f0', 'pattern': 'None', 'number': '', 'parts': {'waistband': {'colour': '#27282a'}}, 'zoneColors': {'fitnessBottoms': '#27282a', 'pantsStripe': '#16b4f0'}, 'marks': {'shorts_number': {'hidden': true}, 'shorts_crest': {'side': 'back', 'x': 0.1, 'y': 0.83, 'scale': 0.7}, 'shorts_wordmark': {'side': 'back', 'x': 0.1, 'y': 0.79, 'scale': 0.5}}, 'layers': []},
@@ -1446,6 +1456,8 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'zoneColors': {'scJersey': '#fff21a'},
       // (FIXER5 2 Dec, user: no yellow tag square low on the front: the 'Hem tag' layer removed.)
     },
+    // (23 Dec, the user: the Primary colour is the body here: main = the old body
+    // colour, no Body colour of its own.)
     'netballDress': {
       // (Netball has no player numbers: client 2026-10-26.)
       // (TRD 2026-11-12, the user: the Tripo dress's starting look in the
@@ -1459,7 +1471,6 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
       'pattern': 'None',
       'patternColor': '#2295dc',
       'zoneColors': {
-        'body': '#30508a',
         'panels': '#2295dc',
         'yoke': '#30508a',
         'binding': '#2295dc',
@@ -1613,6 +1624,26 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     ...looks['tribal']!,
     'zoneColors': <String, String>{
       'scJersey': '#27282a',
+    },
+  };
+  // (FIXER38 23 Dec, client: School Leavers' Zip-up leavers jersey: the
+  // long-sleeve polo's look on its zip-up model (flag lsPoloZip); as
+  // config/catalog.php.)
+  looks['leaversZip'] = {
+    ...looks['longsleevePolo']!,
+    'zoneColors': <String, String>{
+      'lsPoloZip': '#ffffff',
+      ...(looks['longsleevePolo']!['zoneColors'] as Map<String, String>),
+    }..remove('longsleevePolo'),
+  };
+  // (FIXER38 24 Dec, client: School Leavers' Button-up leavers jersey: the
+  // long-sleeve polo's look with our own buttons down its placket
+  // (zoneColors.placketButtons); as config/catalog.php.)
+  looks['leaversButton'] = {
+    ...looks['longsleevePolo']!,
+    'zoneColors': <String, String>{
+      'placketButtons': '#ffffff',
+      ...(looks['longsleevePolo']!['zoneColors'] as Map<String, String>),
     },
   };
   looks['tribalPolo'] = {
@@ -3443,38 +3474,32 @@ const _sportTiles = <String, List<GarmentTile>>{
     GarmentTile('Club cap', 'Cap with your club crest.', 'Cap'),
   ],
   'school-leavers': [
+    // (FIXER38 23 Dec, client: "for school leavers i think the only options
+    // should be ZIP UP and button up and also short sleeve school leavers":
+    // three leavers jerseys only, as config/catalog.php. Zip-up and Button-up
+    // are long sleeve, on the long-sleeve polo's model; the Short-sleeve one is
+    // the Leavers jersey as it was, renamed. The other tiles came off this page
+    // only: designs saved on them still open as they were saved.)
+    GarmentTile(
+      'Zip-up leavers jersey',
+      'Long-sleeve jersey with a zip-up collar.',
+      'Polo',
+      image: 'polo',
+      look: 'leaversZip',
+    ),
+    GarmentTile(
+      'Button-up leavers jersey',
+      'Long-sleeve jersey with a button-up collar.',
+      'Polo',
+      image: 'rugby-polo',
+      look: 'leaversButton',
+    ),
     GarmentTile.nearest(
-      'Leavers jersey',
+      'Short-sleeve leavers jersey',
       'Rugby-collar jersey with every name on it.',
       'Jersey',
       future: 'leavers-jersey',
       look: 'tribalScJersey',
-    ),
-    GarmentTile(
-      'Leavers hoodie',
-      'Your year, big on the back.',
-      'Hoodie',
-      image: 'team-hoodie',
-    ),
-    GarmentTile('Zip hoodie', 'Full-zip hoodie with your year.', 'Zip hoodie'),
-    GarmentTile(
-      'Sweatshirt',
-      'Crew-neck sweatshirt with your year.',
-      'Hoodie',
-      image: 'team-hoodie',
-      look: 'sweatshirt',
-    ),
-    GarmentTile(
-      'Varsity jacket',
-      'Letterman jacket for your year.',
-      'Varsity jacket',
-    ),
-    GarmentTile('Leavers polo', 'Smart polo with your year.', 'Polo'),
-    GarmentTile('Leavers tee', 'Soft tee with every name.', 'Training Tee'),
-    GarmentTile(
-      'Track jacket',
-      'Full-zip jacket with your year.',
-      'Track jacket',
     ),
   ],
 };

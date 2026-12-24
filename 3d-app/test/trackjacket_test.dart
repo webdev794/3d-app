@@ -59,7 +59,7 @@ void main() {
     expect(garmentInBrief('a navy track jacket with gold stripes'), 'Track jacket');
     expect(garmentInBrief('club tracksuit top'), 'Track jacket');
     expect(garmentInBrief('a hoodie for the track team'), 'Hoodie');
-    for (final id in ['training', 'teamwear', 'school-leavers', 'athletics', 'football', 'rugby-league', 'afl', 'netball', 'basketball']) {
+    for (final id in ['training', 'teamwear', 'athletics', 'football', 'rugby-league', 'afl', 'netball', 'basketball']) {
       expect(sportWithId(id)!.garments, contains('Track jacket'), reason: id);
     }
   });

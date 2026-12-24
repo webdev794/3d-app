@@ -134,13 +134,14 @@ void main() {
       // The same garment tiles (task 9.99): names, descriptions, 3D garments,
       // fit, the garment still to build, the picture and the track style.
       expect(s.tiles.length, w.tiles.length, reason: w.id);
-      // (Headwear has its four kinds, client mockup 296.jpg.)
+      // (Headwear has its four kinds, client mockup 296.jpg; School Leavers its
+      // three leavers jerseys, client 23 Dec.)
       expect(
         w.tiles.length,
         greaterThanOrEqualTo(
           w.id == 'headwear'
               ? 4
-              : w.id == 'jackets'
+              : w.id == 'jackets' || w.id == 'school-leavers'
               ? 3
               : 6,
         ),

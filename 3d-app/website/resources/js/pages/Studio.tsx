@@ -27,7 +27,7 @@ import GradientFlyout, { gradientOf, gradientPatch, makeGradient, stopsOf, cssGr
 import type { Gradient } from '../components/KitViewer';
 import { WordLook } from '../components/WordLook';
 import { StylePanel, NeckDetail, StyleIcon } from '../components/StylePanel';
-import { tileOfDesign, withTileModel } from '../modelFlags';
+import { tileOfDesign, withPrimaryBody, withTileModel } from '../modelFlags';
 import '../../css/studio-tools.css';
 
 type Tool = 'ai' | 'garment' | 'style' | 'colours' | 'parts' | 'patterns' | 'logos' | 'text' | 'numbers' | 'presets';
@@ -223,8 +223,13 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
   // model flags win over a saved design's (a draft, project, preset or YOUR DESIGN made before or on another tile).
   // (FIXER30 21 Dec: also a design with no tile name, as an older saved project: its sport's own tile of that garment, modelFlags.ts tileOfDesign.)
   const tileNow = tileOfDesign(catalog?.sports.find(s => s.id === draft.sport)?.tiles, draft.design);
+  // (23 Dec, the user) A design saved while its tile's look fixed the body colour: once per opened design and tile, the
+  // Primary takes that body colour and drives the body from then on (modelFlags.ts withPrimaryBody).
+  const bodyChecked = useRef('');
   useEffect(() => {
-    const current = latest.current, design = withTileModel(current.design, tileNow);
+    const current = latest.current, opened = `${current.id ?? ''}|${current.sport}|${tileNow?.name ?? ''}`;
+    let design = withTileModel(current.design, tileNow);
+    if (tileNow && bodyChecked.current !== opened) { bodyChecked.current = opened; design = withPrimaryBody(design, tileNow); }
     if (design !== current.design) onChange({ ...current, design });
   }, [tileNow, draft.design]); // eslint-disable-line react-hooks/exhaustive-deps
   const liveBase = useRef<Design | null>(null);
@@ -849,6 +854,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
         {tool === 'style' && !board && !viewerModal && <NeckDetail design={draft.design} viewer={viewer} ready={ready} />}
         {tool === 'patterns' && !viewerModal && <PatternsFloat design={draft.design} area={area} areas={areas} onArea={setZone} applyPattern={applyPattern} ink={patternInkOf(draft.design)} signedIn={!!user} requireAuth={requireAuth} edit={edit} onNotice={onNotice} onClose={() => setTool(keptPanel.current)} onDragging={setPatternDrag}
           drag={{ hover: (x, y) => { if (frameAt(x, y)) hoverAt(x, y); else hoverOff(); }, leave: hoverOff, drop: dropPattern }}
+          place={async (src, name) => { const img = new Image(); img.src = src; await img.decode().catch(() => undefined); const layers = latest.current.design.layers ?? []; if (layers.length >= 40) { onNotice('A design can contain up to 40 artwork layers.'); return false; } const layer = kitFrontLayer(latest.current.design.garment, src, name, (img.naturalWidth || 1) / Math.max(1, img.naturalHeight || 1)); edit({ layers: [...layers, layer] }); setSelectedLayer(layer.id); viewer.current?.select(layer.id); return true; }}
           more={<>
             {(isPatternPicture(draft.design.patternImage) || Object.values(draft.design.zones ?? {}).some(isPatternPicture)) && <label className="field">Pattern size<input type="range" min="0.1" max="1" step="0.05" value={draft.design.patternScale ?? 0.3} onChange={e => preview({ patternScale: Number(e.target.value) })} onPointerUp={commit} /><span className="field-hint">Small repeats → large repeats</span></label>}
             {aiEnabled && <div className="ai-pattern"><h4>AI PRINT FROM WORDS</h4><div className="inline-field"><input value={motif} onChange={e => setMotif(e.target.value)} onKeyDown={e => e.key === 'Enter' && aiPattern()} placeholder="e.g. Maori-inspired koru waves" maxLength={200} /><button className="button button-gradient" disabled={patternBusy || motif.trim().length < 3} onClick={aiPattern}>{patternBusy ? <LoaderCircle className="spin" size={16} /> : <WandSparkles size={16} />}</button></div>{draft.design.patternImage && <button className="button button-secondary full-width" onClick={() => edit({ patternImage: null })}><X size={14} /> Remove AI print</button>}</div>}

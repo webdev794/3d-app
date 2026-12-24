@@ -46,7 +46,7 @@ void main() {
     expect(garmentInBrief('a varsity jacket with a chenille W'), 'Varsity jacket');
     expect(garmentInBrief('baseball jacket in club colours'), 'Varsity jacket');
     expect(garmentInBrief('varsity team jersey'), isNot('Varsity jacket'));
-    for (final id in ['teamwear', 'school-leavers', 'training', 'american-football', 'basketball', 'softball']) {
+    for (final id in ['teamwear', 'training', 'american-football', 'basketball', 'softball']) {
       expect(sportWithId(id)!.garments, contains('Varsity jacket'), reason: id);
     }
   });

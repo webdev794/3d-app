@@ -17,7 +17,7 @@ class VarsityTest extends TestCase
         $garment = collect(config('catalog.garments'))->firstWhere('id', 'varsity');
         $this->assertSame('Varsity jacket', $garment['name'] ?? null);
         $sports = collect(config('catalog.sports'))->keyBy('id');
-        foreach (['teamwear', 'school-leavers', 'training', 'american-football', 'basketball', 'softball'] as $id) {
+        foreach (['teamwear', 'training', 'american-football', 'basketball', 'softball'] as $id) {
             $this->assertContains('varsity', $sports[$id]['garments'], $id);
         }
         $this->assertNotContains('varsity', $sports['netball']['garments']);

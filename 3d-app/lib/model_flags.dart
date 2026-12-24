@@ -74,17 +74,46 @@ const modelFlags = [
   'footballShorts',
   'varsityHoodie',
   'poloPocket',
+  'lsPoloZip',
+  // (FIXER38 24 Dec) Not a model: the School Leavers' Button-up leavers
+  // jersey's own buttons on the long-sleeve polo, kept like a model through
+  // presets and resets and back with its tile; the preset pictures leave it
+  // out.
+  'placketButtons',
 ];
+
+/// The garments whose ready-made model shows with no model flag (the
+/// viewer's `wide` models and the netball dress's own; the website's garment
+/// ids), as the website's FLAGLESS_MODEL_GARMENTS (modelFlags.ts): on them a
+/// design with no flag is on that model, not on a made shape.
+const flaglessModelGarments = {
+  'polo',
+  'pocketpolo',
+  'tee',
+  'hoodie',
+  'ziphoodie',
+  'varsity',
+  'cap',
+  'beanie',
+  'bucket-hat',
+  'shorts',
+  'skirt',
+  'netball-dress',
+};
 
 /// The name of a kit's 3D model in the PRESETS pictures (client 11 Dec: the
 /// preset circles show the garment being designed, not a T-shirt): its
 /// viewer garment id and its model flags, sorted, joined by dots (a choice
-/// such as fbV left out), e.g. 'fullkit.bballBand.bballSinglet'. The
-/// website's presetPictureKey (modelFlags.ts) makes the same name.
+/// such as fbV, and placketButtons, left out), e.g.
+/// 'fullkit.bballBand.bballSinglet'. The website's presetPictureKey
+/// (modelFlags.ts) makes the same name.
 String presetPictureKey(String garmentId, Map<String, String> zoneColors) {
   final flags = [
     for (final f in modelFlags)
-      if (!_choiceOf.containsKey(f) && zoneColors[f] != null) f,
+      if (!_choiceOf.containsKey(f) &&
+          f != 'placketButtons' &&
+          zoneColors[f] != null)
+        f,
   ]..sort();
   return [garmentId, ...flags].join('.');
 }
@@ -133,4 +162,58 @@ Map<String, String>? withTileModel(
     }
   }
   return changed ? out : null;
+}
+
+/// (23 Dec 2026, the user: "A red Primary must turn the body red".) The tile
+/// looks of these jackets and the Netball dress used to fix the body colour
+/// (zoneColors 'body'), so the Primary left the body as it was; their looks now give the Primary that colour instead
+/// (sports_catalog.dart). A design saved before still holds the fixed body.
+/// Opened on its tile it changes once to the new way
+/// (AppController.applyTileModel), as the website's withPrimaryBody
+/// (modelFlags.ts): when its body is the old look's body colour (a body the
+/// customer chose stays), the tile no longer fixes the body and the tile's
+/// Primary is that colour, the Primary takes it (the same look) and the fixed
+/// body goes. Each old look: (the website's garment id, the tile's model flag
+/// (null: any), its old body colour, its old Primary). (24 Dec, -762 tester: a
+/// design whose customer had chosen their own Primary lost it: only a design
+/// whose Primary is still the old look's Primary, or already the body colour,
+/// changes.)
+const _oldBody = [
+  ('trackjacket', 'waterproofJacket', '#24272b', '#27282a'),
+  ('trackjacket', 'windbreakerJacket', '#24272b', '#27282a'),
+  ('trackjacket', 'tjModel', '#1d2123', '#27282a'),
+  ('trackjacket', 'tsJacket', '#1d2123', '#27282a'),
+  ('trackjacket', 'pufferVest', '#a82828', '#a82828'),
+  ('trackjacket', 'pufferJacket', '#e8642e', '#e8642e'),
+  ('netball-dress', null, '#30508a', '#30508a'),
+];
+
+/// The Primary colour a saved design on this tile takes instead of its fixed
+/// body (see [_oldBody]), or null when it keeps its body. [garmentId]: the
+/// website's garment id ('trackjacket'); [tileLook]: the tile's look (main,
+/// zoneColors); [designMain]: the design's own Primary ('#rrggbb').
+String? primaryBodyOf(
+  String? garmentId,
+  Map<String, String> zoneColors,
+  Map<String, dynamic> tileLook,
+  String designMain,
+) {
+  final body = zoneColors['body']?.toLowerCase();
+  final prim = designMain.toLowerCase();
+  final main = tileLook['main'];
+  final own = tileLook['zoneColors'];
+  final tile = own is Map ? own : const {};
+  if (body == null || main is! String || main.toLowerCase() != body) {
+    return null;
+  }
+  if (tile['body'] is String) return null;
+  for (final (garment, flag, was, wasMain) in _oldBody) {
+    if (garment == garmentId &&
+        was == body &&
+        (prim == wasMain || prim == body) &&
+        (flag == null || tile[flag] is String)) {
+      return main;
+    }
+  }
+  return null;
 }

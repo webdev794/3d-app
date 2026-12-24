@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LoaderCircle, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import type { Design, Zone } from '../types';
+import { withPart, type PartKey, type PartStyle } from '../parts';
 import { patternNames, type LibraryAsset } from './StudioArtwork';
 import { useOwnPatterns } from './OwnPatterns';
 
@@ -100,6 +101,8 @@ type Props = {
   onDragging: (on: boolean) => void;
   /** The rest of the Patterns tools (size, coverage, AI print), under More. */
   more?: ReactNode;
+  /** Upload pattern: the uploaded picture put on the front of the kit as artwork, selected; false when it can't go on. */
+  place: (src: string, name: string) => Promise<boolean>;
 };
 
 /**
@@ -107,11 +110,12 @@ type Props = {
  * and place). Style chips; a compact grid of thumbnails, 2 rows of 6 a page, swiped or scrolled inside the panel; tap
  * to put one on the chosen area, or press and hold (a finger) / click and drag (a mouse) to drop it on a part of the
  * garment: the panel steps aside while dragging, the part under the pointer lights up, a release outside the garment
- * changes nothing. The bottom row: the garment area, Full colour / Kit colours, Upload pattern.
+ * changes nothing. The bottom row: the garment area, Full colour / Kit colours, Upload pattern (the picture goes on the
+ * front of the kit as artwork, and into My patterns, right after None); under it Remove pattern (client 23 Dec).
  */
-export function PatternsFloat({ design, area, areas, onArea, applyPattern, ink, signedIn, requireAuth, edit, onNotice, onClose, drag, onDragging, more }: Props) {
+export function PatternsFloat({ design, area, areas, onArea, applyPattern, ink, signedIn, requireAuth, edit, onNotice, onClose, drag, onDragging, more, place }: Props) {
   const areaLabel = areas.find(a => a.key === area)?.label ?? 'Whole garment';
-  const own = useOwnPatterns({ design, area, areaLabel, signedIn, edit, onNotice });
+  const own = useOwnPatterns({ design, area, areaLabel, signedIn, edit, onNotice, place });
   const [showMore, setShowMore] = useState(false);
   const [page, setPage] = useState(0);
   const [held, setHeld] = useState<{ x: number; y: number; tile: Tile; touch: boolean } | null>(null);
@@ -130,15 +134,31 @@ export function PatternsFloat({ design, area, areas, onArea, applyPattern, ink, 
   }, []);
 
   const current = area === 'all' ? (design.patternImage ? null : design.pattern) : design.zones?.[area];
+  // My patterns right after None (client 23 Dec: an uploaded pattern "should also appear in the pattern section"; after the
+  // built-in patterns it was on the second page).
+  const named = (name: string): Tile => ({ key: `p-${name}`, label: name, name });
   const tiles: Tile[] = [
-    ...patternNames.map(name => ({ key: `p-${name}`, label: name, name })),
+    named(patternNames[0]),
     ...(own.items ?? []).map(item => ({ key: `o-${item.id}`, label: item.name || 'My pattern', item })),
+    ...patternNames.slice(1).map(named),
   ];
   const groups: Tile[][] = [];
   for (let i = 0; i < tiles.length; i += PER_PAGE) groups.push(tiles.slice(i, i + PER_PAGE));
   const isOn = (t: Tile) => t.name ? current === t.name : own.isOn(t.item!);
   const swatch = (t: Tile) => t.name ? <PatternSwatch name={t.name} base={design.main} ink={ink} /> : t.item?.src ? <img src={t.item.src} alt="" draggable={false} /> : <span className="pf-empty" />;
   const tap = (t: Tile) => { if (suppressClick.current) { suppressClick.current = false; return; } if (t.name) applyPattern(t.name); else void own.apply(t.item!); };
+  // Remove pattern (client 23 Dec: "once pattern is on its hard to take off"): the whole garment loses every pattern (its
+  // pattern or print, each area's, each part's own); an area loses its own. One undo step.
+  const patterned = (v: unknown) => !!v && v !== 'None';
+  const partPatterns = (Object.entries(design.parts ?? {}) as [PartKey, PartStyle | undefined][]).filter(([, s]) => !!s?.pattern || s?.patternOpacity != null);
+  const removable = area === 'all'
+    ? (!!design.pattern && !['Solid', 'None'].includes(design.pattern)) || !!design.patternImage || Object.values(design.zones ?? {}).some(patterned) || partPatterns.some(([, s]) => !!s?.pattern)
+    : patterned(design.zones?.[area]);
+  function removePattern() {
+    if (area !== 'all') { edit({ zones: { ...design.zones, [area]: 'None' } }); onNotice(`Pattern taken off the ${areaLabel.toLowerCase()}.`); return; }
+    edit({ pattern: 'Solid', patternImage: null, zones: {}, parts: partPatterns.reduce((parts, [key, style]) => withPart(parts, key, { ...style, pattern: null, patternOpacity: null }), design.parts ?? null) });
+    onNotice('Every pattern is off the whole garment. Undo puts them back.');
+  }
 
   // ---------- drag: press and hold (finger, pen) or click and drag (mouse)
   const press = useRef<{ id: number; x: number; y: number; touch: boolean; tile: Tile; timer?: number; started: boolean; moved: boolean; payload?: Promise<PatternDrop>; off: () => void } | null>(null);
@@ -237,12 +257,12 @@ export function PatternsFloat({ design, area, areas, onArea, applyPattern, ink, 
           {(['full', 'kit'] as const).map(m => <button key={m} type="button" className={`pf-mode ${own.mode === m ? 'selected' : ''}`} aria-pressed={own.mode === m} disabled={!own.mode || own.switching} title={own.tip} onClick={() => own.switchMode(m)}>{own.switching && own.mode !== m && <LoaderCircle className="spin" size={11} />}{modeLabel(m)}</button>)}
           <button type="button" className="pf-upload" disabled={own.busy} onClick={() => { if (!signedIn) { requireAuth(); return; } upload.current?.click(); }}>{own.busy ? <LoaderCircle className="spin" size={13} /> : <Plus size={14} />}Upload pattern</button>
           <input ref={upload} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void own.upload(f); }} />
+          <button type="button" className="pf-remove" disabled={!removable} onClick={removePattern}><X size={13} />Remove pattern from the {area === 'all' ? 'whole garment' : areaLabel.toLowerCase()}</button>
         </div>
         {own.error && <p className="error-message pf-error" role="alert">{own.error}</p>}
         {showMore && <div className="pf-more">
           <p className="field-hint">{own.tip}</p>
           <p className="field-hint">{signedIn ? 'Your own patterns: PNG, JPG or WebP up to 5 MB, saved to your account (in the app too).' : 'Sign in to upload your own pattern.'}</p>
-          {own.picture && <button type="button" className="button button-secondary full-width" onClick={own.removePicture}><X size={14} /> Remove my pattern here</button>}
           {more}
         </div>}
       </div>

@@ -6,8 +6,9 @@ import 'package:flutter/services.dart';
 import '../ai_service.dart' show AiService, designPatterns;
 import '../api_client.dart' show ApiException;
 import '../app_controller.dart';
-import '../design_document.dart' show studioPatterns;
+import '../design_document.dart' show copyParts, studioPatterns;
 import '../own_patterns.dart';
+import '../part_editing.dart' show PartStyle;
 import 'drag_tray.dart';
 import 'flow_ui.dart';
 import 'studio_tools.dart' show StudioZoneTool, patternAreas;
@@ -24,7 +25,9 @@ const panelPatterns = ['None', ...studioPatterns];
 /// drag it onto the garment: the panel steps aside, the part under the
 /// finger lights up and the pattern goes on that part (off the garment
 /// nothing changes). The bottom row: the garment area, Full colour / Kit
-/// colours and Upload pattern; the pattern size, AI pattern and each area's
+/// colours and Upload pattern (the picture goes on the front of the kit as
+/// artwork, and into My patterns, right after None); under it Remove
+/// pattern (client 23 Dec); the pattern size, AI pattern and each area's
 /// list under More.
 class PatternsPanel extends StatefulWidget {
   const PatternsPanel(
@@ -41,8 +44,9 @@ class PatternsPanel extends StatefulWidget {
   final bool more;
   final VoidCallback onGenerate;
 
-  /// Upload pattern, for the chosen area (null: the whole garment).
-  final void Function(String? area) onUpload;
+  /// Upload pattern (the picture goes on the front of the kit and into My
+  /// patterns).
+  final VoidCallback onUpload;
 
   /// A thumbnail is held and dragged (the panel shrinks to one line).
   final ValueChanged<bool> onDragging;
@@ -223,17 +227,22 @@ class _PatternsPanelState extends State<PatternsPanel> {
   List<Widget> _tiles(double size) {
     final own = c.ownPatterns ?? const <OwnPattern>[];
     final onArea = _area == null ? c.patternTile : zonePicture(c.zones[_area]);
+    Widget named(String name) => _tile(
+      key: ValueKey('pattern-tile-$name'),
+      label: name,
+      art: PatternSwatch(name, c.patternInk, c.mainColor),
+      selected: _nameOn(name),
+      onTap: () => _applyName(name),
+      drop: KitDrop.panel(pattern: name, label: name),
+      size: size,
+    );
+    // My patterns right after None (client 23 Dec: an uploaded pattern
+    // "should also appear in the pattern section"; after the built-in ones
+    // it was on the second page), as the website.
     return [
-      for (final name in panelPatterns)
-        _tile(
-          key: ValueKey('pattern-tile-$name'),
-          label: name,
-          art: PatternSwatch(name, c.patternInk, c.mainColor),
-          selected: _nameOn(name),
-          onTap: () => _applyName(name),
-          drop: KitDrop.panel(pattern: name, label: name),
-          size: size,
-        ),
+      named(panelPatterns.first),
+      ..._own(own, onArea, size),
+      for (final name in panelPatterns.skip(1)) named(name),
       for (final (i, tile) in c.aiPatterns.reversed.indexed)
         _tile(
           key: ValueKey('ai-pattern-$i'),
@@ -249,27 +258,35 @@ class _PatternsPanelState extends State<PatternsPanel> {
           ),
           size: size,
         ),
-      for (final p in own)
-        _tile(
-          key: ValueKey('own-pattern-${p.id}'),
-          label: p.name,
-          art: artImage(bytes: p.bytes),
-          selected: madeFromOwnPattern(onArea, p.id),
-          onTap: () => _applyOwn(p),
-          drop: KitDrop.panel(own: p, label: p.name, area: _area),
-          size: size,
-          onDelete: () async {
-            try {
-              await c.deleteOwnPattern(p.id);
-              if (mounted)
-                showToast(context, 'Pattern deleted from My patterns.');
-            } on ApiException catch (e) {
-              if (mounted) showToast(context, e.message);
-            }
-          },
-        ),
     ];
   }
+
+  /// My patterns' thumbnails.
+  List<Widget> _own(
+    List<OwnPattern> own,
+    Uint8List? onArea,
+    double size,
+  ) => [
+    for (final p in own)
+      _tile(
+        key: ValueKey('own-pattern-${p.id}'),
+        label: p.name,
+        art: artImage(bytes: p.bytes),
+        selected: madeFromOwnPattern(onArea, p.id),
+        onTap: () => _applyOwn(p),
+        drop: KitDrop.panel(own: p, label: p.name, area: _area),
+        size: size,
+        onDelete: () async {
+          try {
+            await c.deleteOwnPattern(p.id);
+            if (mounted)
+              showToast(context, 'Pattern deleted from My patterns.');
+          } on ApiException catch (e) {
+            if (mounted) showToast(context, e.message);
+          }
+        },
+      ),
+  ];
 
   Widget _grid() => LayoutBuilder(
     builder: (context, box) {
@@ -414,9 +431,79 @@ class _PatternsPanelState extends State<PatternsPanel> {
     );
   }
 
+  // ---------- Remove pattern (client 23 Dec: "once pattern is on its hard to
+  // take off"): the whole garment loses every pattern (its pattern or
+  // picture, each area's, each part's own); an area loses its own. One undo
+  // step; as the website.
+  bool get _removable {
+    bool on(String? v) => v != null && v.isNotEmpty && v != 'None';
+    if (_area != null) return on(c.zones[_area]);
+    return (c.pattern != 'Solid' && c.pattern != 'None') ||
+        c.patternTile != null ||
+        c.zones.values.any(on) ||
+        c.parts.values.any((s) => PartStyle.fromJson(s).pattern != null);
+  }
+
+  void _removePattern() {
+    final area = _area;
+    if (area != null) {
+      c.edit(() => c.zones = {...c.zones, area: 'None'});
+      showToast(context, 'Pattern taken off the $_areaLabel.');
+      return;
+    }
+    c.edit(() {
+      c.pattern = 'Solid';
+      c.patternTile = null;
+      c.zones = {};
+      final parts = copyParts(c.parts);
+      for (final key in [...parts.keys]) {
+        final style = PartStyle.fromJson(parts[key]);
+        if (style.pattern == null && style.patternOpacity == null) continue;
+        final rest = style
+            .copyWith(pattern: null, patternOpacity: null)
+            .cleaned();
+        if (rest.isEmpty) {
+          parts.remove(key);
+        } else {
+          parts[key] = rest.toJson();
+        }
+      }
+      c.parts = parts;
+    });
+    showToast(
+      context,
+      'Every pattern is off the whole garment. Undo puts them back.',
+    );
+  }
+
+  Widget _remove() => OutlinedButton.icon(
+    key: const ValueKey('remove-pattern'),
+    onPressed: _removable ? _removePattern : null,
+    icon: const Icon(Icons.close, size: 16),
+    label: Text(
+      'Remove pattern from the $_areaLabel',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: const Color(0xffffb3ba),
+      side: BorderSide(
+        color: const Color(0xffff8f9a).withValues(alpha: .45),
+      ),
+      minimumSize: const Size(0, 34),
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+  );
+
   Widget _upload() => OutlinedButton.icon(
     key: const ValueKey('upload-pattern'),
-    onPressed: () => widget.onUpload(_area),
+    onPressed: widget.onUpload,
     icon: const Icon(Icons.add, size: 16),
     label: const Text('Upload pattern'),
     style: OutlinedButton.styleFrom(
@@ -536,6 +623,8 @@ class _PatternsPanelState extends State<PatternsPanel> {
       _grid(),
       const SizedBox(height: 6),
       _bottom(),
+      const SizedBox(height: 6),
+      _remove(),
       if (widget.more) _more(),
     ],
   );
