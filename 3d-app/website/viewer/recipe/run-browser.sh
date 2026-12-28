@@ -29,7 +29,13 @@ while true; do
   #  >= 4 GB free RAM and >= 5 GB free commit (was 6 GB; lowered 17:1x with 6 agents: free commit sat just under 6 GB, lane 3 never opened).)
   # (COORD 22 Dec 17:3x: lane 3 OFF again. The processor (6 cores) is the limit: each test browser draws the 3D on the
   #  processor with ~5 cores, so a third browser only slowed all three (100 % CPU, 60 s Studio time-outs). Two lanes.)
-  for NAME in browser.lock browser2.lock; do
+  # (COORD 23 Dec 13:2x, user: "give separate browser to Fixed, being checked": lane 1 (browser.lock) belongs to the
+  #  testers only. Fixer jobs and merges (any AGENT not TESTER*) take lane 2 (browser2.lock) only.)
+  LANES="browser2.lock"; [ "${AGENT#TESTER}" != "${AGENT}" ] && LANES="browser.lock browser2.lock"
+  # (COORD 23 Dec 15:3x: a merge's gate check (gate.cjs while viewer.lock is held) may take lane 1 too: no tester can run
+  #  during a merge, so lane 1 would sit idle while the merge waits for lane 2.)
+  case "$*" in *gate.cjs*) { [ -s $D1/viewer.lock ] || [ -s $D2/viewer.lock ]; } && LANES="browser.lock browser2.lock";; esac
+  for NAME in $LANES; do
     if [ $NAME = browser.lock ]; then { [ "${free:-0}" -lt 2097152 ] || [ "${commit:-0}" -lt 2097152 ]; } && continue
     elif [ $NAME = browser2.lock ]; then { [ "${free:-0}" -lt 3145728 ] || [ "${commit:-0}" -lt 4194304 ]; } && continue
     else { [ "${free:-0}" -lt 4194304 ] || [ "${commit:-0}" -lt 5242880 ]; } && continue; fi

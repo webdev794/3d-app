@@ -12,6 +12,10 @@ const FOLLOWS = {
   hoodie: { hood: 'main', lining: 'secondary', rib: 'main', pocket: 'main', zip: 'secondary', stripe: 'secondary' },
   varsity: { body: 'main', sleeves: 'secondary', rib: 'main', ribStripe: 'secondary', snaps: 'main', pocketTrim: 'secondary', lining: 'secondary' },
   trackjacket: { body: 'main', shoulder: 'secondary', side: 'secondary', stripe: 'accent', collar: 'main', cuffs: 'main', zip: 'secondary' },
+  // (FIXER34 24 Dec, the user's item (c): the Waterproof Jacket, its own 3D model (zoneColors.waterproofJacket): only its body
+  // with the sleeves, its hood, the hood's lining and the rib cuffs and hem band (KitViewer.tsx waterproofAreas); its zips are
+  // its Secondary colour itself.)
+  waterproof: { body: 'main', hood: 'main', lining: 'main', rib: 'main' },
   // The netball dress (netballdress.js; NDF): the body, side panels, yoke and binding (the binding follows the yoke).
   'netball-dress': { body: 'main', panels: 'secondary', yoke: 'secondary', binding: 'secondary' },
 };
@@ -22,7 +26,9 @@ function trackColour(design, key) {
   const body = own(design, 'body') ?? design.main;
   return own(design, key) ?? { body, shoulder: design.secondary, side: design.secondary, stripe: design.accent, collar: body, cuffs: body, zip: design.secondary }[key];
 }
-const areaColour = (family, design, key) => (family === 'varsity' ? varsityColour(design, key) : family === 'trackjacket' ? trackColour(design, key) : family === 'netball-dress' ? dressColours(design)[key] : own(design, key) ?? design[FOLLOWS.hoodie[key]]);
+/** The Waterproof Jacket's area colours: its own, else the body's (its model's hood, lining and rib follow the body), else the Primary. */
+const waterproofColour = (design, key) => own(design, key) ?? own(design, 'body') ?? design.main;
+const areaColour = (family, design, key) => (family === 'varsity' ? varsityColour(design, key) : family === 'trackjacket' ? trackColour(design, key) : family === 'waterproof' ? waterproofColour(design, key) : family === 'netball-dress' ? dressColours(design)[key] : own(design, key) ?? design[FOLLOWS.hoodie[key]]);
 
 /** The zone's usual kit colour (plain garments), used when the print's pixel matches none of them. */
 const ZONE_SLOT = { body: 'main', yoke: 'main', sleeves: 'main', pocket: 'main', hood: 'main', sides: 'secondary', hem: 'secondary' };
@@ -73,8 +79,10 @@ function nearestSlot(design, pixel, prefer, fullPrint, zone) {
  * -> {slot, area}.
  */
 export function colourFor(design, { kind, zone, pixel, area, fixed, fullPrint = false }) {
-  const family = familyOf(kind);
+  // (the Waterproof Jacket: its own areas, FIXER34 24 Dec)
+  const family = familyOf(kind) === 'trackjacket' && HEX.test(design.zoneColors?.waterproofJacket ?? '') ? 'waterproof' : familyOf(kind);
   if (fixed) return { slot: fixed, area: null };
+  if (family === 'waterproof' && area && !FOLLOWS.waterproof[area]) return { slot: area === 'zip' ? 'secondary' : 'main', area: null };
   if (family && area) return { slot: FOLLOWS[family][area], area };
   if (family === 'hoodie') {
     if (zone === 'hood' || zone === 'pocket') return { slot: 'main', area: zone };
@@ -94,6 +102,7 @@ export function colourFor(design, { kind, zone, pixel, area, fixed, fullPrint = 
     // The area whose colour the pixel shows; ties go to the one the zone suggests.
     const guess = family === 'trackjacket'
       ? { sleeves: 'shoulder', yoke: 'shoulder', sides: 'side', hood: 'collar', hem: 'cuffs' }[zone] ?? 'body'
+      : family === 'waterproof' ? (zone === 'hood' ? 'hood' : 'body')
       : family === 'netball-dress' ? { sides: 'panels', yoke: 'yoke' }[zone] ?? 'body'
       : zone === 'sleeves' ? 'sleeves' : 'body';
     let best = { key: guess, d: Infinity };
@@ -104,6 +113,8 @@ export function colourFor(design, { kind, zone, pixel, area, fixed, fullPrint = 
       if (d < best.d) best = { key, d };
     }
     const key = best.d < 70 ? best.key : guess;
+    // (the Waterproof Jacket: a colour none of its areas shows (a sleeve or side painted in the Secondary or Accent): that kit colour)
+    if (family === 'waterproof' && pixel && best.d >= 70) return { slot: nearestSlot(design, pixel, 'main', fullPrint, zone), area: null };
     return { slot: FOLLOWS[family][key], area: key };
   }
   const prefer = ZONE_SLOT[zone] ?? 'main';

@@ -200,14 +200,19 @@ void main() {
         final c = signedIn(server);
         // Upload pattern (client 23 Dec): kept in My patterns and put on the
         // front of the kit as a picture, selected; the kit's pattern stays.
+        final onKit = <String>[];
+        c.selectOnKit = onKit.add;
         final message = await c.uploadOwnPattern('koru.png', await picture());
         expect(message, contains('front'));
+        expect(message, contains('the Patterns list, right after None'));
         expect(c.ownPatterns, hasLength(1));
         expect(c.layers, hasLength(1));
         expect(c.layers.single['type'], 'image');
         expect(c.layers.single['side'], 'front');
         expect(c.layers.single['src'], startsWith('data:image/png;base64,'));
         expect(c.selectedLayerId, c.layers.single['id']);
+        // Selected on the 3D kit too, with its bar (TESTER17).
+        expect(onKit, [c.layers.single['id']]);
         expect(c.patternTile, isNull);
         // One of My patterns on the whole garment.
         expect(

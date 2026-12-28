@@ -97,6 +97,7 @@ class KitViewer3DState extends State<KitViewer3D> {
     c.pickGarment = pickGarment;
     c.hoverGarment = _hoverGarment;
     c.glowPart = _glowPart;
+    c.selectOnKit = _selectOnKit;
     c.neckShot = _neckShot;
     c.viewerPassThrough = _passThrough;
     c.zoomBoard = _zoomBoard;
@@ -162,6 +163,7 @@ class KitViewer3DState extends State<KitViewer3D> {
       if (c.pickGarment == pickGarment) c.pickGarment = null;
       if (c.hoverGarment == _hoverGarment) c.hoverGarment = null;
       if (c.glowPart == _glowPart) c.glowPart = null;
+      if (c.selectOnKit == _selectOnKit) c.selectOnKit = null;
       if (c.neckShot == _neckShot) c.neckShot = null;
       if (c.viewerPassThrough == _passThrough) c.viewerPassThrough = null;
       for (final pending in _captures.values) {
@@ -649,6 +651,12 @@ class KitViewer3DState extends State<KitViewer3D> {
   /// list); null clears the glow.
   void _glowPart(Map<String, dynamic>? part) {
     if (_ready) _send('glowPart', part);
+  }
+
+  /// Upload pattern: the new picture layer [id] selected on the kit, with
+  /// its bar, once the viewer has drawn it.
+  void _selectOnKit(String id) {
+    if (_ready) _send('selectLayer', id);
   }
 
   Offset? _hoverAt;

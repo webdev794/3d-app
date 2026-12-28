@@ -3,7 +3,7 @@
 // loaded from media/vendor only when someone downloads a sheet.
 import { media } from './api';
 import type { Design } from './types';
-import { varsityAreas, varsityColour, trackAreas, trackColour, trackAreaLabel, dressAreas, dressColour, fabricLabel } from './components/KitViewer';
+import { varsityAreas, varsityColour, trackAreasOf, trackColour, trackAreaLabel, dressAreas, dressColour, fabricLabel } from './components/KitViewer';
 import { styleRows } from './garmentStyle';
 import { allParts, partLabels, partSummary } from './parts';
 
@@ -130,8 +130,8 @@ export async function designSheetPdf(info: SheetInfo): Promise<Blob> {
         heading('TRACK JACKET AREAS');
         row('Style', d.trackStyle === 'hood' ? 'Hood' : 'Stand-up collar');
         // Short labels: the sheet's label column is narrow.
-        const short: Partial<Record<string, string>> = { shoulder: 'Shoulder panels', cuffs: 'Cuffs & hem' };
-        for (const a of trackAreas) { const hex = trackColour(d, a.key); row(short[a.key] ?? trackAreaLabel(a.key, d.trackStyle), `${hex.toUpperCase()}   RGB ${rgbOf(hex).join(', ')}${d.zoneColors?.[a.key] ? '' : `   (${a.follows})`}`); }
+        const short: Partial<Record<string, string>> = { shoulder: 'Shoulder panels', cuffs: 'Cuffs & hem', rib: 'Cuffs & hem' };
+        for (const a of trackAreasOf(d)) { const hex = trackColour(d, a.key); row(short[a.key] ?? trackAreaLabel(a.key, d.trackStyle), `${hex.toUpperCase()}   RGB ${rgbOf(hex).join(', ')}${d.zoneColors?.[a.key] && !a.slot ? '' : `   (${a.follows})`}`); }
     } else if (d.garment === 'netball-dress') {
         // The netball dress's NETBALL DRESS AREAS, each as the 3D kit shows it (NDF).
         heading('NETBALL DRESS AREAS');

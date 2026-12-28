@@ -291,15 +291,18 @@ extension OwnPatterns on AppController {
       );
       if (layer == null) {
         edit(() => logoImage = bytes);
-        return 'Your pattern is on the kit as its crest. It is in your patterns '
-            'here too.';
+        return 'Your pattern is on the kit as its crest. It is also in '
+            'the Patterns list, right after None.';
       }
       addLayer(layer);
     } else {
       await placeArtwork(src, item.name);
     }
+    // (TESTER17: selected on the 3D kit too, with the viewer's bar; the
+    // Studio closes the Patterns panel so it does not cover them.)
+    if (selectedLayerId case final id?) selectOnKit?.call(id);
     return 'Your pattern is on the front of the kit: drag it where you want it. '
-        'It is in your patterns here too.';
+        'It is also in the Patterns list, right after None.';
   }
 
   /// The pattern picture on [area] (null: the whole garment), as the kit has

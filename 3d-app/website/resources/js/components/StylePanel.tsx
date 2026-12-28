@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Check, ChevronDown, ChevronRight, Info, Search } from 'lucide-react';
 import type { Design, KitViewerHandle } from './KitViewer';
 import { isTrack } from './KitViewer';
-import { withPart } from '../parts';
+import { partsOf, withPart } from '../parts';
 import { collarOf, collarsFor, fitOf, fitsFor, fixedNeck, hasNeckStyle, hasNoNeck, hasPoloCollar, hasRugbyStyle, isZipPolo, modelCollarsFor, POLO_ZIP_READY, poloCollarMarks, neckLabel, neckName, neckOf, ownNeck, rugbyCollars, rugbyFits, trimOf, trimSwatches, type NeckStyle } from '../garmentStyle';
 import '../../css/garment-style.css';
 
@@ -56,9 +56,10 @@ function NeckArt({ id, design }: { id: string; design: Design }) {
 
 /**
  * The Style tool (client mockups images/299 and 300): the product, the neck style cards (round / V), the neck trim
- * colour; on rugby jerseys the collar library, the collar colour and the fit. Every change keeps the design.
+ * colour; on rugby jerseys the collar library, the collar colour and the fit; on a model with its own arm bands or sleeve
+ * cuffs, the sleeve trim colour (FIXER38 24 Dec, client: "place sleeve trim here"). Every change keeps the design.
  */
-export function StylePanel({ design, sport, product, edit, onGarment, onMoreColours }: { design: Design; sport?: string | null; product: string; edit: (patch: Partial<Design>) => void; onGarment: () => void; onMoreColours: () => void }) {
+export function StylePanel({ design, sport, product, edit, onGarment, onMoreColours, onMoreSleeveColours }: { design: Design; sport?: string | null; product: string; edit: (patch: Partial<Design>) => void; onGarment: () => void; onMoreColours: () => void; onMoreSleeveColours?: () => void }) {
     const neck = neckOf(design), own = ownNeck(design), rugby = hasRugbyStyle(sport, design.garment), collar = collarOf(design);
     const trim = trimOf(design), ownTrim = design.parts?.collar?.colour ?? null;
     // (A V is always kept as chosen: the 3D gives it its own deep, pointed V, also on a garment whose own neck is a V.)
@@ -66,6 +67,10 @@ export function StylePanel({ design, sport, product, edit, onGarment, onMoreColo
     const mcs = modelCollarsFor(design);
     const setNeck = (id: string) => edit({ neck: mcs ? (id === 'warrior' ? null : id) : id === own && id !== 'v' ? null : id });
     const setTrim = (hex: string) => edit({ parts: withPart(design.parts, 'collar', { ...(design.parts?.collar ?? {}), colour: hex.toLowerCase() === design.secondary.toLowerCase() && !ownTrim ? null : hex }) });
+    // (The Sleeve trim, design.parts.cuffs: a model's own arm bands or sleeve cuffs, set as the neck trim; else the Secondary.)
+    const sleeve = partsOf(design.garment, design.zoneColors).includes('cuffs'), ownSleeve = design.parts?.cuffs?.colour ?? null;
+    const sleeveTrim = ownSleeve && /^#[0-9a-f]{6}$/i.test(ownSleeve) ? ownSleeve : design.secondary;
+    const setSleeveTrim = (hex: string) => edit({ parts: withPart(design.parts, 'cuffs', { ...(design.parts?.cuffs ?? {}), colour: hex.toLowerCase() === design.secondary.toLowerCase() && !ownSleeve ? null : hex }) });
     return <div className="garment-style">
         <label className="field">Product<button type="button" className="style-product" onClick={onGarment} aria-label={`Product: ${product}. Change garment`}><span>{product}</span><ChevronDown size={16} /></button></label>
         {hasNeckStyle(design.garment) ? <>
@@ -87,6 +92,12 @@ export function StylePanel({ design, sport, product, edit, onGarment, onMoreColo
             <div className="trim-swatches" role="radiogroup" aria-label={rugby ? 'Collar colour' : 'Neck trim colour'}>{trimSwatches.map(s => { const on = trim.toLowerCase() === s.hex; return <button key={s.hex} type="button" role="radio" aria-checked={on} aria-label={s.label} title={s.label} className={on ? 'selected' : ''} style={{ background: s.hex }} onClick={() => setTrim(s.hex)}>{on && <Check size={18} />}</button>; })}
                 {!trimSwatches.some(s => s.hex === trim.toLowerCase()) && <span className="trim-own" style={{ background: trim }} title={`Now ${trim.toUpperCase()}`} />}</div>
             <button type="button" className="text-button more-colours" onClick={onMoreColours}>More colours <ChevronRight size={15} /></button>
+            {sleeve && <>
+                <h4>SLEEVE TRIM</h4>
+                <div className="trim-swatches" role="radiogroup" aria-label="Sleeve trim colour">{trimSwatches.map(s => { const on = sleeveTrim.toLowerCase() === s.hex; return <button key={s.hex} type="button" role="radio" aria-checked={on} aria-label={s.label} title={s.label} className={on ? 'selected' : ''} style={{ background: s.hex }} onClick={() => setSleeveTrim(s.hex)}>{on && <Check size={18} />}</button>; })}
+                    {!trimSwatches.some(s => s.hex === sleeveTrim.toLowerCase()) && <span className="trim-own" style={{ background: sleeveTrim }} title={`Now ${sleeveTrim.toUpperCase()}`} />}</div>
+                {onMoreSleeveColours && <button type="button" className="text-button more-colours" onClick={onMoreSleeveColours}>More colours <ChevronRight size={15} /></button>}
+            </>}
             {rugby && !fixedNeck(design) && <>
                 <h4>FIT</h4>
                 <div className="fit-options" role="radiogroup" aria-label="Rugby jersey fit">{fitsFor(design).map(f => { const on = fitsFor(design) === rugbyFits ? fitOf(design) === f.id : (f.id === 'tight') === (design.fit === 'tight'); return <button key={f.id} type="button" role="radio" aria-checked={on} className={on ? 'selected' : ''} onClick={() => edit({ fit: f.id === 'pro' ? null : f.id })}><strong>{f.label}</strong><small>{f.note}</small></button>; })}</div>

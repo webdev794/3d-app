@@ -33,23 +33,41 @@ export function varsityColour(design: { main?: string; secondary?: string; zoneC
 }
 /** The track suit jacket's own colour areas (Design.zoneColors): the body, the shoulder and sleeve panels, the side
  * panels, the sleeve stripe, the collar (or hood: Design.trackStyle), the rib cuffs and hem band and the zips. */
-export type TrackArea = 'body' | 'shoulder' | 'side' | 'stripe' | 'collar' | 'cuffs' | 'zip';
+export type TrackArea = 'body' | 'shoulder' | 'side' | 'stripe' | 'collar' | 'cuffs' | 'zip' | 'hood' | 'lining' | 'rib';
+/** A track jacket area as the lists show it, with what it follows while unset; `slot`: the row is that kit colour itself. */
+export type TrackAreaRow = { key: TrackArea; label: string; follows: 'Primary' | 'Secondary' | 'Accent' | 'Body'; slot?: 'secondary' };
 export const isTrack = (garment: string) => garment === 'trackjacket';
 /** TRACK JACKET AREAS in the Studio, the kit page and the Design sheet, with what each follows while unset. */
-export const trackAreas: { key: TrackArea; label: string; follows: 'Primary' | 'Secondary' | 'Accent' | 'Body' }[] = [
+export const trackAreas: TrackAreaRow[] = [
     { key: 'body', label: 'Body', follows: 'Primary' }, { key: 'shoulder', label: 'Shoulder & sleeve panels', follows: 'Secondary' },
     { key: 'side', label: 'Side panels', follows: 'Secondary' }, { key: 'stripe', label: 'Sleeve stripe', follows: 'Accent' },
     { key: 'collar', label: 'Collar', follows: 'Body' }, { key: 'cuffs', label: 'Cuffs & hem band', follows: 'Body' },
     { key: 'zip', label: 'Zips', follows: 'Secondary' },
 ];
+/** (FIXER34 24 Dec, the user's item (c)) The Waterproof Jacket (its own 3D model: zoneColors.waterproofJacket) has only its own
+ * areas: the body with the sleeves, the hood, the hood's lining and the rib cuffs and hem band (they follow the body, as its
+ * model chains them) and the zips, which are its Secondary colour itself (the 3D paints them so); no shoulder or side
+ * panels, no sleeve stripe. */
+export const isWaterproofJacket = (design: { zoneColors?: Record<string, string | undefined> | null }) => /^#[0-9a-f]{6}$/i.test(design.zoneColors?.waterproofJacket ?? '');
+export const waterproofAreas: TrackAreaRow[] = [
+    { key: 'body', label: 'Body', follows: 'Primary' }, { key: 'hood', label: 'Hood', follows: 'Body' },
+    { key: 'lining', label: 'Hood lining', follows: 'Body' }, { key: 'rib', label: 'Cuffs & hem band', follows: 'Body' },
+    { key: 'zip', label: 'Zips', follows: 'Secondary', slot: 'secondary' },
+];
+/** A track jacket's areas as the Studio, the Design sheet and the order page list them: the Waterproof Jacket's own, else
+ * TRACK JACKET AREAS. */
+export const trackAreasOf = (design: { zoneColors?: Record<string, string | undefined> | null }) => (isWaterproofJacket(design) ? waterproofAreas : trackAreas);
 /** The collar area's label: the hood when the jacket has one. */
-export const trackAreaLabel = (key: TrackArea, trackStyle?: string | null) => (key === 'collar' && trackStyle === 'hood' ? 'Hood' : trackAreas.find(a => a.key === key)?.label ?? key);
+export const trackAreaLabel = (key: TrackArea, trackStyle?: string | null) => (key === 'collar' && trackStyle === 'hood' ? 'Hood' : [...trackAreas, ...waterproofAreas].find(a => a.key === key)?.label ?? key);
 /** A track jacket area's colour: its own, else what it follows (as the 3D viewer paints it). */
 export function trackColour(design: { main?: string; secondary?: string; accent?: string; zoneColors?: Record<string, string | undefined> | null }, key: TrackArea): string {
     const hex = (v?: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+    const area = trackAreasOf(design).find(a => a.key === key);
+    // (the Waterproof Jacket's zips: its Secondary colour itself)
+    if (area?.slot) return design[area.slot] ?? '#ffffff';
     const own = hex(design.zoneColors?.[key]);
     if (own) return own;
-    const follows = trackAreas.find(a => a.key === key)?.follows ?? 'Primary';
+    const follows = area?.follows ?? 'Primary';
     if (follows === 'Body') return hex(design.zoneColors?.body) ?? design.main ?? '#ffffff';
     return (follows === 'Secondary' ? design.secondary : follows === 'Accent' ? design.accent : design.main) ?? '#ffffff';
 }
@@ -96,7 +114,7 @@ export function dressColour(design: { main?: string; secondary?: string; zoneCol
     return (key === 'body' ? design.main : design.secondary) ?? '#ffffff';
 }
 /** Bump when public/media/viewer/index.html is rebuilt, so browsers load the new 3D viewer. */
-export const VIEWER_VERSION = '2026-10-20-780';
+export const VIEWER_VERSION = '2026-10-20-800';
 
 /**
  * The browser's own private mode, in its own words and with its own shortcut (LIVEFIX L1 2026-11-12): what works at once
@@ -279,6 +297,8 @@ export interface KitViewerHandle {
     glowPart: (at: { part?: 'top' | 'shorts'; key?: PartKey; keys?: PartKey[]; hold?: boolean } | null) => void;
     processImage: (src: string, options: { removeBg?: boolean; tolerance?: number; tint?: string | null }) => Promise<string>;
     select: (id: string | null) => void;
+    /** Upload pattern (client 23 Dec): that new picture selected on the 3D kit, with its bar, once it is drawn. */
+    selectOnKit: (id: string) => void;
     /** Zooms the 2D panels. */
     zoomBoard: (how: 'in' | 'out' | 'fit') => void;
     /**
@@ -508,6 +528,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
         glowPart: (at) => { if (engineReady.current) send('glowPart', at); },
         processImage: (src, options) => request<string>('processImage', { src, ...options }),
         select: (id) => send('select', id),
+        selectOnKit: (id) => send('selectLayer', id),
         zoomBoard: (how) => send('boardZoom', how),
         // The visitor checks the panels in the viewer first: allow them time.
         checkLayout: (src, name, asset, options = {}) => {

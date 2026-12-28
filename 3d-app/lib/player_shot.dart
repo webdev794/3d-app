@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'ai_service.dart';
 import 'app_controller.dart';
+import 'design_sheet.dart' show sheetParts;
 import 'export_service.dart';
 import 'part_editing.dart';
 import 'project_sync.dart';
@@ -498,7 +499,7 @@ List<String> kitColours(AppController c) {
 /// ("left sleeve: #e92137, a fade of #ffc52f to clear (top to bottom)"): the
 /// same lines as the website's partColourLines (PlayerShot.tsx).
 List<String> partColourLines(AppController c) => [
-  for (final key in c.changedParts)
+  for (final key in sheetParts(c))
     if (_partWords(c.partStyleOf(key)) case final words when words.isNotEmpty)
       '${partLabel(key).toLowerCase()}: $words',
 ];

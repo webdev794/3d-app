@@ -88,7 +88,7 @@ export default function PartsPanel({ design, selected, spot, onSelect, edit, pre
       {style.colour
         ? <ColorWheel key={key} value={style.colour} onChange={hex => set({ colour: hex }, true)} onCommit={commit} onDone={onDone} />
         : <p className="field-hint">Follows the kit's {follows === 'main' ? 'Primary' : 'Secondary'} colour <i className="part-swatch" style={{ background: kitColour }} />. Own colour makes this part plain in a colour of its own.</p>}
-      {ribPart(key) ? <p className="field-hint">{key === 'innerNeck' ? 'The inner neck takes a colour only.' : `The ${partLabels[key].toLowerCase()} is knitted rib: it takes a colour only.`}</p> : <>
+      {ribPart(key) ? <p className="field-hint">{key === 'innerNeck' || key === 'cuffs' ? `The ${partLabels[key].toLowerCase()} takes a colour only.` : `The ${partLabels[key].toLowerCase()} is knitted rib: it takes a colour only.`}</p> : <>
         <h4>FADE</h4>
         {style.fade ? <div className="part-fade">
           <div className="gradient-colours">

@@ -53,6 +53,33 @@ class ModelPainterController extends Controller
         return $model;
     }
 
+    /** The map fields the Model Painter makes itself, and the file's own details: a save writes these as the painter sends them. */
+    private const PAINTER_FIELDS = ['count', 'partKeys', 'areas', 'piece', 'pieceTri', 'triPart', 'flipTri', 'uninner'];
+
+    private const FILE_FIELDS = ['id', 'model', 'tile', 'sport', 'savedAt', 'savedBy', 'copiedFrom'];
+
+    /**
+     * FIXER40 28 Dec (user): the map's other fields, which the painter does not make (keepInside: the Singlet with bib keeps
+     * its own colours inside the neck; slab: the varsity jackets' own panel lines; any later one). A save lost them, so the
+     * jagged line came back. Now kept: each one the painter sends as sent, else as the map saved before for this tile had it
+     * (when that map fits the same model).
+     */
+    private function otherFields(array $old, mixed $sent, int $count): array
+    {
+        $out = [];
+        $from = [($old['count'] ?? null) === $count ? $old : [], is_array($sent) ? $sent : []];
+        foreach ($from as $fields) {
+            foreach ($fields as $key => $value) {
+                if (is_string($key) && preg_match('/^[A-Za-z][A-Za-z0-9_]{0,39}$/', $key) && ! in_array($key, self::PAINTER_FIELDS, true) && ! in_array($key, self::FILE_FIELDS, true)) {
+                    $out[$key] = $value;
+                }
+            }
+        }
+        abort_if(count($out) > 24 || strlen((string) json_encode($out)) > 8000000, 422, 'The map has too many other fields.');
+
+        return $out;
+    }
+
     private function fileFor(string $model, string $tile): string
     {
         return $model.'/'.(Str::slug($tile) ?: 'tile').'-'.substr(md5($tile), 0, 6).'.json';
@@ -79,8 +106,14 @@ class ModelPainterController extends Controller
             'data.triPart' => ['present', 'nullable', 'string', 'max:2000000', $b64],
             'data.areas' => ['nullable', 'array', 'max:8'],
             'data.areas.*' => ['string', 'max:80'],
+            'data.flipTri' => ['nullable', 'string', 'max:6000000', $b64],
+            'data.uninner' => ['nullable', 'string', 'max:2000000', $b64],
         ]);
         abort_unless(strlen(base64_decode($data['data']['piece'])) === $data['data']['count'] * 3, 422, 'The map does not fit this model.');
+        $index = $this->index();
+        $before = $index['maps']["{$model}|{$data['tile']}"] ?? null;
+        $old = $before && is_file($this->dir().'/'.$before) ? json_decode((string) file_get_contents($this->dir().'/'.$before), true) : null;
+        $old = is_array($old) && ($old['model'] ?? null) === $model ? $old : [];
         $map = [
             'id' => base_convert((string) (int) (microtime(true) * 1000), 10, 36),
             'model' => $model,
@@ -95,9 +128,15 @@ class ModelPainterController extends Controller
             'savedAt' => now()->toIso8601String(),
             'savedBy' => $request->user()?->name,
         ];
+        // (the painter's turned triangles and unmarked inside points, as it sends them: they were left out before)
+        foreach (['flipTri', 'uninner'] as $key) {
+            if (($data['data'][$key] ?? '') !== '') {
+                $map[$key] = $data['data'][$key];
+            }
+        }
+        $map += $this->otherFields($old, $request->input('data'), $data['data']['count']);
         $file = $this->fileFor($model, $data['tile']);
         $this->put($this->dir().'/'.$file, json_encode($map, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-        $index = $this->index();
         $index['maps']["{$model}|{$data['tile']}"] = $file;
         $this->writeIndex($index);
 

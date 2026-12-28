@@ -41,9 +41,17 @@ function derived(own, map, D) {
 let index = null, indexLoad = null, tag = '';
 const files = new Map();
 
-const fetchJson = (url) => {
-  const ctl = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => ctl?.abort(), 4000);
+// (FIXER31 23 Dec, the user (TESTER14, -754): on a slow server (one request at a time) the list came after the old 4 s and the
+// Windbreaker's painted map was left off: a read now waits up to 20 s, and one that fails (no answer in time, no connection,
+// not readable) is tried once more, both together never more than 30 s (the Studio gives a design 60 s). A list that comes at
+// once, or says there are no maps, opens the 3D at once, as before.)
+const fetchOnce = (url, ms) => {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => ctl?.abort(), ms);
   return fetch(url, { cache: 'no-cache', signal: ctl?.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null).finally(() => clearTimeout(t));
+};
+const fetchJson = (url) => {
+  const t0 = Date.now();
+  return fetchOnce(url, 20000).then((j) => j ?? fetchOnce(url, Math.max(5000, 30000 - (Date.now() - t0))));
 };
 const base = () => { try { return new URL('../model-maps/', location.href).href; } catch { return null; } };
 
@@ -55,7 +63,7 @@ function loadIndex() {
   return indexLoad;
 }
 
-/** Each loaded model's map for this design put in place (or its own areas put back). Never throws, never waits long. */
+/** Each loaded model's map for this design put in place (or its own areas put back). Never throws; waits only for a slow list. */
 export async function useAreaMaps(design) {
   try {
     const all = window.TRIPO_MESHES ?? {}, tile = design?.productName ?? '';
@@ -78,11 +86,13 @@ export async function useAreaMaps(design) {
         // (AFJ 2026-12-04: the model's own per-pixel area (data `slab`) belongs to its own pieces: not under a painted map.)
         D.__mpOwn.slab ??= D.slab ?? null; D.slab = Object.prototype.hasOwnProperty.call(map, 'slab') ? map.slab : undefined;
         Object.assign(D, derived(D.__mpOwn, map, D));
+        // (FIXER41 28 Dec: a map marked keepInside keeps its own areas on the inside too (tripomesh.js MPIN skipped).)
+        D.__mpKeepIn = map.keepInside === true;
         on.push(`${name}:${map.id ?? ''}`);
       } else if (D.__mpOwn) {
         for (const f of [...FIELDS, ...DERIVED]) D[f] = D.__mpOwn[f];
         if (D.__mpOwn.slab !== undefined) D.slab = D.__mpOwn.slab ?? undefined;
-        delete D.__mpOwn;
+        delete D.__mpOwn; delete D.__mpKeepIn;
       }
     }
     tag = on.length ? `:areamap:${on.join(',')}` : '';

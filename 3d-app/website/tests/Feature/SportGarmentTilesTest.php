@@ -123,19 +123,21 @@ class SportGarmentTilesTest extends TestCase
         // (Plus the model tiles added since: Women's tee, Women's windbreaker, Puffer vest; the Game Pants on their model since 23 Nov.)
         $this->assertSame(['Game Kit', 'Game Jersey', 'Game Pants', 'Practice Jersey', 'Training Tee', "Women's tee", 'Training Shorts', 'Compression Top', 'Compression Shorts',
             'Game Socks', 'Hoodie', 'Varsity Jacket', 'Hooded Tracksuit', 'Waterproof Jacket', 'Windbreaker', "Women's windbreaker", 'Puffer vest', 'Cap', 'Bucket Hat', 'Beanie', 'Helmet'], array_column($nfl['tiles'], 'name'));
-        $this->assertSame(['fullkit', 'nfljersey', 'shorts', 'nfljersey', 'tee', 'tee', 'shorts', 'tee', null, 'socks', 'hoodie', 'varsity', 'trackjacket', 'trackjacket', 'trackjacket', 'trackjacket', 'trackjacket', 'cap', 'bucket-hat', 'beanie', 'cap'],
+        $this->assertSame(['fullkit', 'nfljersey', 'shorts', 'nfljersey', 'tee', 'tee', 'shorts', 'tee', 'shorts', 'socks', 'hoodie', 'varsity', 'trackjacket', 'trackjacket', 'trackjacket', 'trackjacket', 'trackjacket', 'cap', 'bucket-hat', 'beanie', 'cap'],
             array_column($nfl['tiles'], 'garment'));
-        // Coming soon: the compression shorts, naming the garment still to build (the beanie is built, CP1; the pants, 23 Nov).
+        // Every garment of the sport opens, none 'coming soon' (client 1 Dec, tasks.md): the compression shorts open on the
+        // shorts ('nearest'), still naming the garment to build (the beanie is built, CP1; the pants, 23 Nov).
         foreach ([8 => 'compression-shorts'] as $i => $future) {
-            $this->assertSame(['soon', $future], [$nfl['tiles'][$i]['fit'], $nfl['tiles'][$i]['future']], $nfl['tiles'][$i]['name']);
+            $this->assertSame(['nearest', $future], [$nfl['tiles'][$i]['fit'], $nfl['tiles'][$i]['future']], $nfl['tiles'][$i]['name']);
         }
         $this->assertSame('hood', $nfl['tiles'][12]['design']['trackStyle']);
         // The football jersey (task 9.113): Game Jersey on standard fabric, Practice Jersey on mesh.
         $this->assertSame(['exact', 'Standard', 'exact', 'Mesh'], [$nfl['tiles'][1]['fit'], $nfl['tiles'][1]['design']['fabric'], $nfl['tiles'][3]['fit'], $nfl['tiles'][3]['design']['fabric']]);
-        // Each jersey starts as its tile picture (task 9.154): black, the big 86; the game jersey's white with a cyan
-        // outline, cyan shoulder caps and side panels (NF1); the practice jersey's solid cyan (FN3: #00c8ff, sampled on its picture).
+        // Each jersey starts as its tile picture (task 9.154): the big 86; the game jersey's white with a cyan outline on a navy
+        // body with yellow trims coloured by parts, no zones (AFJ 4 Dec item 214; AF Game Jersey colours like the photo, 18 Dec
+        // -714); the practice jersey's solid cyan (FN3: #00c8ff, sampled on its picture).
         $game = $nfl['tiles'][1]['design'];
-        $this->assertSame(['#27282a', 'None', '86', ['yoke' => 'Solid', 'sides' => 'Solid'], '#ffffff', 'outline'], [$game['main'], $game['pattern'], $game['number'], $game['zones'], $game['marks']['top_number']['color'], $game['marks']['top_number']['look']['style']]);
+        $this->assertSame(['#20294f', 'None', '86', [], '#ffffff', 'outline'], [$game['main'], $game['pattern'], $game['number'], $game['zones'], $game['marks']['top_number']['color'], $game['marks']['top_number']['look']['style']]);
         $practice = $nfl['tiles'][3]['design'];
         $this->assertSame(['86', '#00c8ff', []], [$practice['number'], $practice['marks']['top_number']['color'], $practice['zones']]);
         $this->assertSame('Choose your game uniform, practice wear or sideline apparel.', $nfl['subtitle']);

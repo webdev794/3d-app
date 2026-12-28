@@ -445,7 +445,11 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
     try {
       final n = (c.ownPatterns?.length ?? 0) + 1;
       final message = await c.uploadOwnPattern('My pattern $n', bytes);
-      if (mounted) showToast(context, message);
+      if (!mounted) return;
+      // (TESTER17: the panel closed, so the picture, selected with its bar,
+      // is not covered.)
+      _closePanel();
+      showToast(context, message);
     } on ApiException catch (e) {
       if (mounted) showToast(context, e.message);
     } on Object {
@@ -1633,6 +1637,14 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
         });
         _openTool('Part');
         c.glowPart?.call({'part': 'top', 'key': 'collar'});
+      },
+      // (FIXER38 24 Dec) The sleeve trim's: its own Part panel.
+      onMoreSleeveColours: () {
+        setState(() {
+          _partKey = 'cuffs';
+          _partAt = null;
+        });
+        _openTool('Part');
       },
     ),
     _ => _GarmentTool(c),

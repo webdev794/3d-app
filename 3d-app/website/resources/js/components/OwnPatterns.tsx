@@ -178,13 +178,14 @@ export function useOwnPatterns({ design, area, areaLabel, signedIn, edit, onNoti
       const item = { ...saved, src: await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error('Unable to read this picture.')); r.readAsDataURL(file); }) };
       setItems(list => [item, ...(list ?? [])]);
       // (Client 23 Dec: "pattern should appear as a drag and drop object so user can place where he wants, and should
-      //  also appear in the pattern section": on the front of the kit as a picture, selected, and in My patterns.)
-      if (await place(await placeablePicture(item.src), item.name || 'My pattern')) onNotice('Your pattern is on the front of the kit: drag it where you want it. It is in your patterns here too.');
+      //  also appear in the pattern section": on the front of the kit as a picture, selected, and in My patterns. The Studio
+      //  closes the Patterns panel so it does not cover the picture and its bar, TESTER17.)
+      if (await place(await placeablePicture(item.src), item.name || 'My pattern')) onNotice('Your pattern is on the front of the kit: drag it where you want it. It is also in the Patterns list, right after None.');
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function remove(item: LibraryAsset) {
-    if (!window.confirm(`Delete "${item.name}" from My patterns? Kits that already use it keep it.`)) return;
-    try { await api(`/assets/${item.id}`, { method: 'DELETE' }); setItems(list => (list ?? []).filter(a => a.id !== item.id)); onNotice('Pattern deleted from My patterns.'); } catch (e) { setError((e as Error).message); }
+    if (!window.confirm(`Delete "${item.name}" from your patterns? Kits that already use it keep it.`)) return;
+    try { await api(`/assets/${item.id}`, { method: 'DELETE' }); setItems(list => (list ?? []).filter(a => a.id !== item.id)); onNotice('Pattern deleted.'); } catch (e) { setError((e as Error).message); }
   }
   /** Whether the pattern picture on this area was made from this one of My patterns. */
   const isOn = (item: LibraryAsset) => !!picture && madeFrom.get(picture) === item.id;

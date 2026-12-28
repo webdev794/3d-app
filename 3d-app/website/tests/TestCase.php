@@ -25,4 +25,16 @@ abstract class TestCase extends BaseTestCase
     {
         $this->post("/api/v1/order-drafts/{$draft}/files", ['kind' => 'artwork', 'file' => \Illuminate\Http\UploadedFile::fake()->image('logo.png', 40, 40)], ['Accept' => 'application/json'])->assertCreated();
     }
+
+    /**
+     * A controller's own PHP time limit is meant for one web request (AssistController::chat set_time_limit(90), AiController
+     * 90-420 s, ...). In a test run every test shares one PHP process, and on Windows the clock is real time, so the limit
+     * set in AssistTest stopped the whole run 90 s later ("Maximum execution time of 90 seconds exceeded", 22 Dec). After each
+     * test: no limit again, as the run started (PHP CLI default 0).
+     */
+    protected function tearDown(): void
+    {
+        set_time_limit(0);
+        parent::tearDown();
+    }
 }

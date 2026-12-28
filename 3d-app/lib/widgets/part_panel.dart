@@ -178,8 +178,8 @@ class _PartPanelState extends State<PartPanel> {
         else ...[
           if (colourOnly)
             Text(
-              _key == 'innerNeck'
-                  ? 'The inner neck takes a colour only.'
+              _key == 'innerNeck' || _key == 'cuffs'
+                  ? 'The ${partLabel(_key).toLowerCase()} takes a colour only.'
                   : 'The ${partLabel(_key).toLowerCase()} is a rib of its own: it '
                         'takes a colour.',
               style: _note,

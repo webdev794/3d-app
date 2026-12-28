@@ -97,4 +97,38 @@ void main() {
     expect(find.text('Collar'), findsNothing);
     expect(isTrack('Track jacket') && !isTrack('Hoodie'), isTrue);
   });
+
+  // (FIXER34 24 Dec, the user's item (c): the Waterproof Jacket's model has only these parts.)
+  testWidgets('the Waterproof Jacket lists only its own areas; its Zips row is the secondary colour', (tester) async {
+    final c = AppController(store: FakeStore());
+    addTearDown(c.dispose);
+    c.garment = 'Track jacket';
+    c.trackStyle = 'hood';
+    c.zoneColors = {'waterproofJacket': '#ffffff', 'zip': '#16b4f0'};
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: StudioZoneTool(c)))));
+    await tester.pump();
+    expect(find.text('TRACK JACKET AREA COLOURS'), findsOneWidget);
+    for (final key in ['body', 'hood', 'lining', 'rib', 'zip']) {
+      expect(find.byKey(ValueKey('area-$key')), findsOneWidget, reason: key);
+    }
+    for (final key in ['shoulder', 'side', 'stripe', 'collar', 'cuffs']) {
+      expect(find.byKey(ValueKey('area-$key')), findsNothing, reason: key);
+    }
+    expect(find.text('Hood lining'), findsOneWidget);
+    expect(find.text('Cuffs & hem band'), findsOneWidget);
+    final white = ProjectSync.hex(Colors.white);
+    await tester.ensureVisible(find.byTooltip('Hood lining: $white'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Hood lining: $white'));
+    await tester.pump();
+    expect(c.zoneColors['lining'], white);
+    await tester.ensureVisible(find.byTooltip('Zips: $white'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Zips: $white'));
+    await tester.pump();
+    expect(ProjectSync.hex(c.secondaryColor), white);
+    expect(c.zoneColors['zip'], '#16b4f0');
+    expect(trackAreasOf({}, 'hood')['collar'], 'Hood');
+    expect(trackAreasOf({'waterproofJacket': '#ffffff'}, 'collar').keys, ['body', 'hood', 'lining', 'rib', 'zip']);
+  });
 }

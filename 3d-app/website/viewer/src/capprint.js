@@ -101,6 +101,9 @@ export function paintCap(painter, design, back, trim) {
   painter.paintParts(design, back, { skip: own });
   for (const key of own) {
     const style = painter.partStyle(design, key);
+    // (FIXER40 28 Dec, user: the AF Helmet (a model with its own parts) shows only its own stripe: none of the cap's seam
+    // piping, which came out as jagged Secondary lines over the helmet's shell.)
+    if (key === 'capPiping' && painter.model?.keys) continue;
     const fill = key === 'capPiping' ? trim : null;
     if (!style && !fill) continue;
     g.save();

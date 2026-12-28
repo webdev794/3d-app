@@ -280,7 +280,7 @@ class _PatternsPanelState extends State<PatternsPanel> {
           try {
             await c.deleteOwnPattern(p.id);
             if (mounted)
-              showToast(context, 'Pattern deleted from My patterns.');
+              showToast(context, 'Pattern deleted.');
           } on ApiException catch (e) {
             if (mounted) showToast(context, e.message);
           }

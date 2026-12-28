@@ -107,6 +107,9 @@ export function dressColours(design) {
   const yoke = hex(z.yoke) ?? hex(design.secondary) ?? panels;
   return { body, panels, yoke, binding: hex(z.binding) ?? yoke };
 }
+/** (FIXER38 24 Dec, client: "place sleeve trim here") The armhole binding's own colour: the Sleeve trim (design.parts.cuffs,
+ *  Style › Sleeve trim), else null: the binding's colour as before. The neck binding keeps the Neck trim. */
+const sleeveTrimOf = (design) => hex(design.parts?.cuffs?.colour);
 /**
  * A design made for the old netball dress (its tile look before NDF: the sides printed with the body's Blades, a black
  * neck) opens on the new dress with its colours mapped to the new parts: the body keeps the Primary and its print, the
@@ -155,6 +158,7 @@ export function paintDressBleed(t, design, back) {
   g.lineCap = 'round';
   for (const run of [runs.neck, ...runs.armholes]) {
     if (!run?.length) continue;
+    g.strokeStyle = run === runs.neck ? c.binding : sleeveTrimOf(design) ?? c.binding;
     g.beginPath();
     run.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
     g.stroke();
@@ -163,7 +167,7 @@ export function paintDressBleed(t, design, back) {
   // in the Collar part's own colour when it has one.)
   if (MODEL?.band && !back) {
     BAND_SWATCH.forEach(([x, y], which) => {
-      g.fillStyle = which ? c.binding : t.partStyle?.(design, 'collar')?.own ?? c.binding;
+      g.fillStyle = which ? sleeveTrimOf(design) ?? c.binding : t.partStyle?.(design, 'collar')?.own ?? c.binding;
       g.fillRect(x - 0.015, y - 0.015, 0.03, 0.03);
     });
   }
@@ -191,14 +195,14 @@ export function paintDressYoke(t, design, back) {
   fillBoth(g, back ? ND_YOKE_BACK : ND_YOKE_FRONT);
 }
 
-/** The neck and armhole binding in its own colour (the neck in the Collar part's own colour when it has one). */
+/** The neck and armhole binding in its own colour (the neck in the Collar part's own colour when it has one, the armholes in the Sleeve trim). */
 export function paintDressBinding(t, design, back, neckOwn) {
   const g = t.ctx, runs = t.dressEdges(back), yoke = dressColours(design).binding;
   g.lineJoin = 'round';
   g.lineCap = 'butt';
   for (const run of [runs.neck, ...runs.armholes]) {
     if (!run?.length) continue;
-    g.strokeStyle = run === runs.neck ? neckOwn ?? yoke : yoke;
+    g.strokeStyle = run === runs.neck ? neckOwn ?? yoke : sleeveTrimOf(design) ?? yoke;
     // (About 1.1 cm showing at the neck and 1.3 cm round the armholes, as the pictures': half the stroke is off the edge.)
     g.lineWidth = run === runs.neck ? 0.03 : 0.034;   // (wider, as 427 and 441: NDT)
     g.beginPath();

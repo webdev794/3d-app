@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:three_deezi/app_controller.dart';
 import 'package:three_deezi/garment_style.dart';
+import 'package:three_deezi/part_editing.dart';
 import 'package:three_deezi/project_store.dart';
 import 'package:three_deezi/project_sync.dart';
 import 'package:three_deezi/widgets/garment_style_tool.dart';
@@ -154,6 +155,130 @@ void main() {
       c.garment = 'Polo';
       await show();
       expect(find.textContaining('keeps its own collar'), findsOneWidget);
+    },
+  );
+
+  // (FIXER38 24 Dec, client: "place sleeve trim here, then will be easy".)
+  test('a model with its own arm bands or sleeve cuffs has the Sleeve trim', () {
+    expect(partsOf('Singlet', const {'trainingSinglet': '#ffffff'}), [
+      'front',
+      'back',
+      'collar',
+      'cuffs',
+      'sides',
+      'hem',
+    ]);
+    for (final (garment, areas) in const [
+      ('Singlet', {'womenSinglet': '#1e2a44'}),
+      ('Jersey', {'scJersey': '#27282a'}),
+      ('Full Kit', {'scJersey': '#27282a'}),
+      ('Training Tee', <String, Object?>{}),
+      ('Training Tee', {'trainingTee': '#f2e52a'}),
+      ('Singlet', {'bballSinglet': '#42444c'}),
+      ('Netball dress', <String, Object?>{}),
+    ]) {
+      expect(partsOf(garment, areas), contains('cuffs'), reason: '$garment');
+    }
+    for (final (garment, areas) in const [
+      ('Singlet', <String, Object?>{}),
+      ('Singlet', {'netballBib': '#ffffff'}),
+      ('Singlet', {'sportsBra': '#ffffff'}),
+      ('Jersey', <String, Object?>{}),
+      ('Jersey', {'rugbyJersey': '#ffffff'}),
+      ('Training Tee', {'womenTee': '#ffffff'}),
+      ('Training Tee', {'raglanTee': '#ffffff'}),
+      ('Training Tee', {'rashGuard': '#ffffff'}),
+      ('Polo', <String, Object?>{}),
+    ]) {
+      expect(
+        partsOf(garment, areas),
+        isNot(contains('cuffs')),
+        reason: '$garment $areas',
+      );
+    }
+    expect(partLabel('cuffs'), 'Sleeve trim');
+    expect(partColourOnly('cuffs'), isTrue);
+  });
+
+  testWidgets(
+    'the Style tool sets the sleeve trim under the neck trim; it is saved',
+    (tester) async {
+      final c = AppController(store: FakeStore());
+      addTearDown(c.dispose);
+      var more = 0;
+      Future<void> show() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ListenableBuilder(
+                listenable: c,
+                builder: (_, _) => SingleChildScrollView(
+                  child: GarmentStyleTool(
+                    c,
+                    onGarment: () {},
+                    onMoreColours: () {},
+                    onMoreSleeveColours: () => more++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      // The Muscle singlet (Gymwear): its model's own arm bands.
+      c.sport = 'Gymwear';
+      c.garment = 'Singlet';
+      c.zoneColors = {'trainingSinglet': '#ffffff'};
+      await show();
+      expect(find.text('NECK TRIM'), findsOneWidget);
+      expect(find.text('SLEEVE TRIM'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('sleeve-trim-Cyan')),
+      );
+      await tester.tap(find.byKey(const ValueKey('sleeve-trim-Cyan')));
+      await tester.pump();
+      expect((c.parts['cuffs'] as Map)['colour'], '#16b4f0');
+      expect(c.parts['collar'], isNull);
+      // The neck trim's swatches are its own.
+      await tester.ensureVisible(find.byKey(const ValueKey('trim-Black')));
+      await tester.tap(find.byKey(const ValueKey('trim-Black')));
+      await tester.pump();
+      expect((c.parts['collar'] as Map)['colour'], '#111214');
+      expect((c.parts['cuffs'] as Map)['colour'], '#16b4f0');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('sleeve-trim-more')),
+      );
+      await tester.tap(find.byKey(const ValueKey('sleeve-trim-more')));
+      await tester.pump();
+      expect(more, 1);
+      // Saved and sent with the design; undo takes it back.
+      final project = Project(
+        title: 'Gym',
+        sport: 'Gymwear',
+        garment: 'Singlet',
+        mode: 'DYO',
+        kit: c.kit,
+        updated: DateTime.now(),
+      );
+      final sent =
+          jsonDecode(jsonEncode(ProjectSync.toServer(project)))
+              as Map<String, dynamic>;
+      expect(((sent['design'] as Map)['parts'] as Map)['cuffs'], {
+        'colour': '#16b4f0',
+      });
+      c.undo();
+      c.undo();
+      expect(c.parts['cuffs'], isNull);
+
+      // A garment whose model has no arm bands or cuffs of its own: none.
+      c.sport = 'Football';
+      c.garment = 'Jersey';
+      c.zoneColors = {};
+      await show();
+      expect(find.text('NECK TRIM'), findsOneWidget);
+      expect(find.text('SLEEVE TRIM'), findsNothing);
     },
   );
 }

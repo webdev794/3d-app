@@ -157,9 +157,10 @@ Future<Uint8List> designSheetPdf(AppController c) async {
   // Parts with a look of their own (task 9.134, the Part panel) and the
   // objects on one part only, as the website's PARTS.
   final onParts = c.layers.where((l) => partLabels.containsKey(l['clip']));
-  if (c.changedParts.isNotEmpty || onParts.isNotEmpty) {
+  final shownParts = sheetParts(c);
+  if (shownParts.isNotEmpty || onParts.isNotEmpty) {
     heading('PARTS');
-    for (final key in c.changedParts) {
+    for (final key in shownParts) {
       row(partLabel(key), partSummary(c.partStyleOf(key)));
     }
     for (final l in onParts) {
@@ -386,3 +387,16 @@ String _safe(String s) => s
     .replaceAll(RegExp('[“”]'), '"')
     .replaceAll(RegExp('[–—]'), '-')
     .replaceAll(RegExp(r'[^\x20-\x7e\xa0-\xff]'), '?');
+
+/// The parts with a look of their own for the design sheet and the player
+/// picture: [PartEditing.changedParts] plus the American football jersey's
+/// own inner neck (part 'innerNeck'), right after the top's parts, as the
+/// website lists it (parts.ts allParts).
+List<String> sheetParts(AppController c) {
+  final parts = c.changedParts;
+  if (c.parts['innerNeck'] is! Map || parts.contains('innerNeck')) {
+    return parts;
+  }
+  final at = parts.indexWhere((key) => !topParts.contains(key));
+  return [...parts]..insert(at < 0 ? parts.length : at, 'innerNeck');
+}

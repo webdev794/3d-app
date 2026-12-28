@@ -177,6 +177,38 @@ const trackAreas = {
   'zip': 'Zips',
 };
 
+/// (FIXER34 24 Dec, the user's item (c), as the website's waterproofAreas) The
+/// Waterproof Jacket (its own 3D model: zone colour waterproofJacket) has only
+/// its own areas: the body with the sleeves, the hood, the hood's lining and
+/// the rib cuffs and hem band (they follow the body, as its model chains
+/// them) and the zips, which are its secondary colour itself (the 3D paints
+/// them so; the Zips row sets the secondary); no shoulder or side panels, no
+/// sleeve stripe.
+bool isWaterproofJacket(Map<String, String> zoneColors) =>
+    RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(zoneColors['waterproofJacket'] ?? '');
+
+const waterproofAreas = {
+  'body': 'Body',
+  'hood': 'Hood',
+  'lining': 'Hood lining',
+  'rib': 'Cuffs & hem band',
+  'zip': 'Zips',
+};
+
+/// A track jacket's colour areas: the Waterproof Jacket's own, else the
+/// track jacket's (its collar named Hood on a hooded one).
+Map<String, String> trackAreasOf(
+  Map<String, String> zoneColors,
+  String trackStyle,
+) => isWaterproofJacket(zoneColors)
+    ? waterproofAreas
+    : {...trackAreas, if (trackStyle == 'hood') 'collar': 'Hood'};
+
+/// Whether the [key] row of a track jacket's areas is the secondary colour
+/// itself (the Waterproof Jacket's zips), not an area colour of its own.
+bool trackRowIsSecondary(String key, Map<String, String> zoneColors) =>
+    key == 'zip' && isWaterproofJacket(zoneColors);
+
 /// The basketball shorts (the Shorts with the bballBand colour, cut and printed
 /// as basketball shorts by the 3D viewer, as on the website).
 bool isBballShorts(String garment, Map<String, String> zoneColors) =>

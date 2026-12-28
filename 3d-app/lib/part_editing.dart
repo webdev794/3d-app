@@ -67,6 +67,7 @@ const partLabels = {
   'rightSleeve': 'Right sleeve',
   'collar': 'Collar',
   'innerNeck': 'Inner neck',
+  'cuffs': 'Sleeve trim',
   'sides': 'Side panels',
   'hem': 'Hem',
   'shortsFront': 'Shorts front',
@@ -95,12 +96,41 @@ const partLabels = {
 /// "Left sleeve" for 'leftSleeve'.
 String partLabel(String key) => partLabels[key] ?? key;
 
+/// A garment whose ready-made model has its own arm bands or sleeve cuffs
+/// (viewer partKeys 'part:leftCuff' / 'part:rightCuff'), as the website's
+/// sleeveTrimOn (parts.ts): the Training / Muscle singlet's and the Women's
+/// singlet's (flags trainingSinglet, womenSinglet), the Football jersey's
+/// (scJersey, also in its Full Kit) and the training tee's (every Training
+/// Tee but the raglan tee, the rash guard and the women's tee); and the
+/// Basketball singlet's armhole bands (bballSinglet) and the Netball dress's
+/// armhole binding. Not the netball bib: its armholes are one binding with
+/// its sides and hem (its Edge binding colour). Their colour is the Sleeve
+/// trim, part 'cuffs' (Style, Parts). (FIXER38 24 Dec, client: "place
+/// sleeve trim here".)
+bool hasSleeveTrim(String garment, [Map<String, Object?>? areas]) {
+  bool on(String flag) => areas?[flag] is String;
+  return switch (garment) {
+    'Singlet' =>
+      on('trainingSinglet') || on('womenSinglet') || on('bballSinglet'),
+    'Netball dress' => true,
+    'Jersey' || 'Full Kit' => on('scJersey'),
+    'Training Tee' => !on('raglanTee') && !on('rashGuard') && !on('womenTee'),
+    _ => false,
+  };
+}
+
 /// The parts [garment] (the app's garment name) has, in the panel's order.
 /// [areas] (the design's zoneColors) names a ready-made model with a part of
 /// its own: the American football jersey's inner neck, the under-shirt look
-/// inside its collar (item 227).
+/// inside its collar (item 227); the sleeve trim of a model with its own arm
+/// bands or cuffs (hasSleeveTrim).
 List<String> partsOf(String garment, [Map<String, Object?>? areas]) {
   final parts = _garmentParts(garment);
+  if (hasSleeveTrim(garment, areas)) {
+    return [
+      for (final key in parts) ...[key, if (key == 'collar') 'cuffs'],
+    ];
+  }
   if (areas?['afJersey'] is! String ||
       (garment != 'Football jersey' && garment != 'Full Kit')) {
     return parts;
@@ -136,9 +166,13 @@ List<String> _garmentParts(String garment) => switch (garment) {
 String partPiece(String key) => shortsParts.contains(key) ? 'shorts' : 'top';
 
 /// The collar and the waistband are a 3D rib of their own: a colour only (no
-/// fade, pattern or objects). The inner neck too: a plain piece of the model.
+/// fade, pattern or objects). The inner neck too: a plain piece of the model;
+/// and the sleeve trim, a model's own arm bands or cuffs.
 bool partColourOnly(String key) =>
-    key == 'collar' || key == 'waistband' || key == 'innerNeck';
+    key == 'collar' ||
+    key == 'waistband' ||
+    key == 'innerNeck' ||
+    key == 'cuffs';
 
 final _hexColour = RegExp(r'^#[0-9a-fA-F]{6}$');
 String? _colour(Object? value) =>
@@ -361,6 +395,7 @@ extension PartEditing on AppController {
   List<String> get changedParts => [
     for (final key in const [
       ...topParts,
+      'cuffs',
       ...shortsParts,
       ...sockParts,
       ...capParts,

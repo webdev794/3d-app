@@ -12,17 +12,23 @@ import 'ui.dart';
 
 /// The Studio's Style tool (client mockups images/299 and 300), as the
 /// website's: the neck style cards (round / V), the neck trim colour and, on
-/// rugby jerseys, the rugby collar library, the collar colour and the fit; a
-/// NECK DETAIL close-up from the 3D kit. Every change keeps the design.
+/// rugby jerseys, the rugby collar library, the collar colour and the fit; on
+/// a model with its own arm bands or sleeve cuffs, the sleeve trim colour
+/// (FIXER38 24 Dec, client: "place sleeve trim here"); a NECK DETAIL close-up
+/// from the 3D kit. Every change keeps the design.
 class GarmentStyleTool extends StatelessWidget {
   const GarmentStyleTool(
     this.c, {
     super.key,
     required this.onGarment,
     required this.onMoreColours,
+    this.onMoreSleeveColours,
   });
   final AppController c;
   final VoidCallback onGarment, onMoreColours;
+
+  /// The sleeve trim's More colours (its own Part panel).
+  final VoidCallback? onMoreSleeveColours;
 
   String get _product => c.productName.isNotEmpty ? c.productName : c.garment;
 
@@ -54,6 +60,63 @@ class GarmentStyleTool extends StatelessWidget {
       ),
     );
   }
+
+  /// The sleeve trim (part 'cuffs'): its own colour, else the Secondary.
+  String get _sleeveTrim =>
+      c.partStyleOf('cuffs').colour ?? ProjectSync.hex(c.secondaryColor);
+
+  void _setSleeveTrim(String hex) =>
+      c.setPartStyle('cuffs', c.partStyleOf('cuffs').copyWith(colour: hex));
+
+  /// The trim colours (cyan, white, black) and More colours, [now] the colour
+  /// shown; the swatches' keys start with [prefix].
+  Widget _trimRow(
+    String now,
+    String prefix,
+    ValueChanged<String> onPick,
+    VoidCallback? onMore,
+  ) => Row(
+    children: [
+      for (final (hex, label) in trimSwatches)
+        Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Semantics(
+            label: label,
+            selected: now == hex,
+            button: true,
+            child: InkWell(
+              key: ValueKey('$prefix-$label'),
+              customBorder: const CircleBorder(),
+              onTap: () => onPick(hex),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: ProjectSync.color(hex),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: now == hex ? Palette.cyan : Colors.white30,
+                    width: now == hex ? 3 : 1.5,
+                  ),
+                ),
+                child: now == hex
+                    ? Icon(
+                        Icons.check,
+                        color: hex == '#111214' ? Colors.white : Colors.black,
+                      )
+                    : null,
+              ),
+            ),
+          ),
+        ),
+      if (onMore != null)
+        TextButton(
+          key: ValueKey('$prefix-more'),
+          onPressed: onMore,
+          child: const Text('More colours ›'),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -258,49 +321,18 @@ class GarmentStyleTool extends StatelessWidget {
               ),
           ],
           SectionLabel(rugby ? 'Collar colour' : 'Neck trim'),
-          Row(
-            children: [
-              for (final (hex, label) in trimSwatches)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Semantics(
-                    label: label,
-                    selected: trim == hex,
-                    button: true,
-                    child: InkWell(
-                      key: ValueKey('trim-$label'),
-                      customBorder: const CircleBorder(),
-                      onTap: () => _setTrim(hex),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: ProjectSync.color(hex),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: trim == hex ? Palette.cyan : Colors.white30,
-                            width: trim == hex ? 3 : 1.5,
-                          ),
-                        ),
-                        child: trim == hex
-                            ? Icon(
-                                Icons.check,
-                                color: hex == '#111214'
-                                    ? Colors.white
-                                    : Colors.black,
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                ),
-              TextButton(
-                key: const ValueKey('trim-more'),
-                onPressed: onMoreColours,
-                child: const Text('More colours ›'),
-              ),
-            ],
-          ),
+          _trimRow(trim, 'trim', _setTrim, onMoreColours),
+          // (FIXER38 24 Dec, client: "place sleeve trim here") A model with its
+          // own arm bands or sleeve cuffs: their colour, as the neck trim's.
+          if (partsOf(c.garment, c.zoneColors).contains('cuffs')) ...[
+            const SectionLabel('Sleeve trim'),
+            _trimRow(
+              _sleeveTrim.toLowerCase(),
+              'sleeve-trim',
+              _setSleeveTrim,
+              onMoreSleeveColours,
+            ),
+          ],
           if (rugby && fixedNeck(c.garment, c.zoneColors) == null) ...[
             const SectionLabel('Fit'),
             for (final (id, label, note) in fitsFor(c.garment, c.zoneColors))

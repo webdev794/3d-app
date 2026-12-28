@@ -61,28 +61,35 @@ function fitOf(data) {
  * FIXER34 22 Dec: the small pieces marked inside that are really outer cloth: set into a body's, a sleeve's or a leg's cloth, every
  * edge of their outline shared with its triangles (the converter's strays: the Training tee has 55, some on its sleeves). Each such
  * piece (at most 200 triangles): the outer piece it shares most of its outline with, and its own triangles; null without the
- * model's own places.
+ * model's own places. (FIXER34 22 Dec: a bigger one too (panels of the shorts, the hoodie's front, the puffer vest's quilting:
+ * 21 on the fit models), when it faces the same way as the cloth round it along nearly all its outline (85 % of its edges: each
+ * edge's own triangle and the outer one on it turned the same way) and most of it faces out, away from the middle of the
+ * outer cloth, so a real lining (sewn on at its edge and turned the other way, or turned in towards the body) keeps its plain
+ * inside colour.)
  */
 function setInOf(F) {
   if (F.setIn !== undefined) return F.setIn;
   F.setIn = null;
   if (!F.P || !F.DI || !F.VK) return null;
   const T = F.tri.length, OUT = /^(body|sleeve[LR]|leg[LR])$/;
-  const small = F.islands.map((I) => !!I && I.label === 'inside' && I.tris <= 200), outer = F.islands.map((I) => !!I && OUT.test(I.label));
+  const small = F.islands.map((I) => !!I && I.label === 'inside'), outer = F.islands.map((I) => !!I && OUT.test(I.label));
   // (a number for each point of those pieces (all its copies), so for each of their edges)
   const pid = new Map();
   for (let t = 0; t < T; t++) if (small[F.tri[t]]) for (let k = 0; k < 3; k++) { const key = F.VK[F.DI[t * 3 + k]]; if (!pid.has(key)) pid.set(key, pid.size); }
   const n = pid.size, ek = (a, b) => (a < b ? a * n + b : b * n + a), ids = (t) => [0, 1, 2].map((k) => pid.get(F.VK[F.DI[t * 3 + k]]));
   // (each piece's edges, counted (an edge used once is on its outline), and its triangles; then the outer pieces on each outline edge)
-  const own = new Map(), on = new Map();
-  for (let t = 0; t < T; t++) { const j = F.tri[t]; if (!small[j]) continue; let m = own.get(j); if (!m) own.set(j, (m = { edges: new Map(), ts: [] })); m.ts.push(t); const q = ids(t); for (let k = 0; k < 3; k++) { const e = ek(q[k], q[(k + 1) % 3]); m.edges.set(e, (m.edges.get(e) ?? 0) + 1); } }
+  // (and each triangle's facing (its normal, by its corners' order); per outline edge the piece's own triangle's, and the outer ones' summed)
+  const nrm = (t) => { const P = F.P, a = F.DI[t * 3] * 3, b = F.DI[t * 3 + 1] * 3, c = F.DI[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; };
+  const own = new Map(), on = new Map(), face = new Map(), outFace = new Map();
+  for (let t = 0; t < T; t++) { const j = F.tri[t]; if (!small[j]) continue; let m = own.get(j); if (!m) own.set(j, (m = { edges: new Map(), ts: [] })); m.ts.push(t); const q = ids(t), big = F.islands[j].tris > 200, nv = big ? nrm(t) : null; for (let k = 0; k < 3; k++) { const e = ek(q[k], q[(k + 1) % 3]); m.edges.set(e, (m.edges.get(e) ?? 0) + 1); if (big) face.set(e, nv); } }
   for (const m of own.values()) for (const [e, c] of m.edges) if (c === 1) on.set(e, null);
   if (on.size) for (let t = 0; t < T; t++) {
     const j = F.tri[t]; if (!outer[j]) continue;
     const q = ids(t);
-    for (let k = 0; k < 3; k++) { const a = q[k], b = q[(k + 1) % 3]; if (a === undefined || b === undefined) continue; const e = ek(a, b); if (!on.has(e)) continue; let s = on.get(e); if (!s) on.set(e, (s = new Set())); s.add(j); }
+    for (let k = 0; k < 3; k++) { const a = q[k], b = q[(k + 1) % 3]; if (a === undefined || b === undefined) continue; const e = ek(a, b); if (!on.has(e)) continue; let s = on.get(e); if (!s) on.set(e, (s = new Set())); s.add(j); if (face.has(e)) { const nv = nrm(t), o = outFace.get(e); if (o) { o[0] += nv[0]; o[1] += nv[1]; o[2] += nv[2]; } else outFace.set(e, nv); } }
   }
   const res = new Map();
+  let mid = null;
   for (const [j, m] of own) {
     const by = new Map();
     let cnt = 0, set = true;
@@ -94,6 +101,17 @@ function setInOf(F) {
       for (const oj of s) by.set(oj, (by.get(oj) ?? 0) + 1);
     }
     if (!set || !cnt) continue;
+    if (F.islands[j].tris > 200) {
+      let agree = 0;
+      for (const [e, c] of m.edges) { if (c !== 1) continue; const a = face.get(e), b = outFace.get(e); if (a && b && a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 0) agree++; }
+      if (agree < 0.85 * cnt) continue;
+      // (and most of it (70 % of its area) faces away from the middle of the outer cloth, seen from above: a piece turned in
+      // towards the body (a hood's inside seen through its opening, the cloth inside an armhole) stays plain)
+      if (!mid) { let sx = 0, sz = 0, sn = 0; for (let t = 0; t < T; t++) if (outer[F.tri[t]]) { const i = F.DI[t * 3] * 3; sx += F.P[i]; sz += F.P[i + 2]; sn++; } mid = [sx / (sn || 1), sz / (sn || 1)]; }
+      let ao = 0, at = 0;
+      for (const t of m.ts) { const nv = nrm(t), i0 = F.DI[t * 3] * 3, i1 = F.DI[t * 3 + 1] * 3, i2 = F.DI[t * 3 + 2] * 3, ar = Math.hypot(...nv); at += ar; if (nv[0] * ((F.P[i0] + F.P[i1] + F.P[i2]) / 3 - mid[0]) + nv[2] * ((F.P[i0 + 2] + F.P[i1 + 2] + F.P[i2 + 2]) / 3 - mid[1]) > 0) ao += ar; }
+      if (ao < 0.7 * at) continue;
+    }
     let best = -1;
     for (const [oj, c] of by) if (best < 0 || c > by.get(best)) best = oj;
     res.set(j, { o: best, ts: m.ts });
@@ -1666,6 +1684,133 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     }
     return { cells, whole };
   })() : null;
+  // (FIXER34 22 Dec: a top's collar meets its body and sleeves along the model's triangle edges; where the collar piece was cut
+  // coarsely (the RL jersey's collar: a row of big triangles below its fine rib; the American football jersey's V-neck band: both
+  // its edges ragged), its colour edge showed as a saw-tooth under every upload. As at the legs' seams (above): per collar piece a
+  // smooth line through the middle of its teeth where it meets the outer cloth (body, sleeves, a small piece set into them); a
+  // triangle wholly past it takes the other side's picture there (as that side's triangle nearest lays it), one it runs through
+  // its own small copy with both pictures, so the colour edge is that line. Only where the two sides show different pictures (a
+  // collar laid as seen with its body has no edge there).)
+  const neck = !bottoms && F.P && F.VK && F.islands.some((I, j) => I?.label === 'collar' && plan[j]) ? (() => {
+    const T = F.tri.length, P = F.P, DI = F.DI, VK = F.VK, R = 0.015, R2 = R * R, si = setInOf(F);
+    const isCol = (j) => F.islands[j]?.label === 'collar' && !!plan[j];
+    const isOut = (j) => !!plan[j] && (/^(body|sleeve[LR])$/.test(F.islands[j]?.label ?? '') || (F.islands[j]?.label === 'inside' && !!si?.has(j)));
+    const taken = new Set([...(seam?.cells ?? []), ...(seam?.whole ?? [])].map((e) => e.t));
+    // (a corner's place on its piece's picture; none on a hanging sleeve's cuff strip)
+    const stOf = (j, c) => { const p = plan[j]; if (!p.at) return p.pc.at(); const r = p.at(F.uv[c * 2], F.uv[c * 2 + 1], c); return r[0] <= -1e5 ? null : p.pc.at(...r); };
+    const ck = (a, b, e) => ((a + 2048) * 4096 + (b + 2048)) * 4096 + (e + 2048), cell = (x, y, z) => ck(Math.floor(x / R), Math.floor(y / R), Math.floor(z / R));
+    // (only triangles by a collar: a corner in the 3 x 3 x 3 cells round a collar point's cell)
+    const nearSet = new Set(), seenV = new Uint8Array(P.length / 3);
+    for (let t = 0; t < T; t++) if (isCol(F.tri[t])) for (let k = 0; k < 3; k++) {
+      const v = DI[t * 3 + k]; if (seenV[v]) continue; seenV[v] = 1;
+      const a = Math.floor(P[v * 3] / R), b = Math.floor(P[v * 3 + 1] / R), e = Math.floor(P[v * 3 + 2] / R);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) nearSet.add(ck(a + dx, b + dy, e + dz));
+    }
+    const nearV = new Int8Array(P.length / 3), nearCol = (v) => (nearV[v] ? nearV[v] > 0 : (nearV[v] = nearSet.has(cell(P[v * 3], P[v * 3 + 1], P[v * 3 + 2])) ? 1 : -1) > 0);
+    const by = new Map(), grid = new Map(), mine = new Int32Array(T).fill(-1);
+    for (let t = 0; t < T; t++) {
+      const j = F.tri[t];
+      if (!(isCol(j) || isOut(j)) || !(nearCol(DI[t * 3]) || nearCol(DI[t * 3 + 1]) || nearCol(DI[t * 3 + 2])) || taken.has(t)) continue;
+      mine[t] = j;
+      for (let k = 0; k < 3; k++) {
+        const c = t * 3 + k, v = DI[c], key = VK[v], i = v * 3;
+        let m = by.get(key); if (!m) by.set(key, (m = new Map())); if (!m.has(j)) m.set(j, c);
+        const g = cell(P[i], P[i + 1], P[i + 2]); let l = grid.get(g); if (!l) grid.set(g, (l = [])); l.push(i, isCol(j) ? j : -1);
+      }
+    }
+    // (per collar piece its points shared with the outer cloth (one outer piece's corner each) whose picture differs)
+    const pairs = new Map();
+    for (const m of by.values()) {
+      if (m.size < 2) continue;
+      const cs = [...m.keys()].filter(isCol), os = [...m.keys()].filter((j) => !isCol(j));
+      for (const a of cs) {
+        const b = os.find((j) => plan[j].pc !== plan[a].pc);
+        if (b === undefined) continue;
+        let q = pairs.get(a); if (!q) pairs.set(a, (q = { A: a, pts: [] }));
+        const c = m.get(a), i = DI[c] * 3; q.pts.push({ p: [P[i], P[i + 1], P[i + 2]], cA: c, cB: m.get(b), jB: b });
+      }
+    }
+    const around = (x, y, z, f) => { const a = Math.floor(x / R), b = Math.floor(y / R), e = Math.floor(z / R); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) { const l = grid.get(ck(a + dx, b + dy, e + dz)); if (l) for (let n = 0; n < l.length; n += 2) f(l[n], l[n + 1]); } };
+    // (the line: each shared point moved to the mean of the shared points within R; its across: the mean of the collar's points
+    // within R less the outer cloth's)
+    const line = [], lg = new Map();
+    let pi = 0;
+    for (const q of pairs.values()) {
+      if (q.pts.length < 6) continue;
+      const qg = new Map();
+      for (const r of q.pts) { const g = cell(...r.p); let l = qg.get(g); if (!l) qg.set(g, (l = [])); l.push(r); }
+      for (const o of q.pts) {
+        const s = [0, 0, 0]; let n = 0;
+        const a0 = Math.floor(o.p[0] / R), b0 = Math.floor(o.p[1] / R), e0 = Math.floor(o.p[2] / R);
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) for (const r of qg.get(ck(a0 + dx, b0 + dy, e0 + dz)) ?? []) { const d = (r.p[0] - o.p[0]) ** 2 + (r.p[1] - o.p[1]) ** 2 + (r.p[2] - o.p[2]) ** 2; if (d < R2) { s[0] += r.p[0]; s[1] += r.p[1]; s[2] += r.p[2]; n++; } }
+        const c = s.map((v) => v / n), mA = [0, 0, 0], mB = [0, 0, 0]; let nA = 0, nB = 0;
+        around(...c, (i, j) => { const d = (P[i] - c[0]) ** 2 + (P[i + 1] - c[1]) ** 2 + (P[i + 2] - c[2]) ** 2; if (d >= R2) return; if (j === q.A) { mA[0] += P[i]; mA[1] += P[i + 1]; mA[2] += P[i + 2]; nA++; } else if (j < 0) { mB[0] += P[i]; mB[1] += P[i + 1]; mB[2] += P[i + 2]; nB++; } });
+        if (!nA || !nB) continue;
+        const nv = [0, 1, 2].map((k) => mA[k] / nA - mB[k] / nB), nl = Math.hypot(...nv);
+        if (nl < 1e-6) continue;
+        const e = { q, c, n: nv.map((v) => v / nl), o, k: pi }, g = cell(...c); let l = lg.get(g); if (!l) lg.set(g, (l = [])); l.push(e); line.push(e);
+      }
+      pi++;
+    }
+    const cells = [], whole = [];
+    if (!line.length) return { cells, whole };
+    // (then evened out along itself: each point the mean of the line's points within 3 cm on the same edge (facing its way: a
+    // V-neck band's two edges face each other), weighted by nearness (a bell 2 cm wide); its teeth run longer than 1.5 cm)
+    const RS = 0.03, sm = line.map((e) => {
+      let sw = 0; const c = [0, 0, 0], n = [0, 0, 0], a = Math.floor(e.c[0] / R), b = Math.floor(e.c[1] / R), f = Math.floor(e.c[2] / R);
+      for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) for (const L of lg.get(ck(a + dx, b + dy, f + dz)) ?? []) {
+        if (L.q !== e.q || L.n[0] * e.n[0] + L.n[1] * e.n[1] + L.n[2] * e.n[2] < 0.3) continue;
+        const r2 = (L.c[0] - e.c[0]) ** 2 + (L.c[1] - e.c[1]) ** 2 + (L.c[2] - e.c[2]) ** 2; if (r2 >= RS * RS) continue;
+        const w = Math.exp(-r2 / 0.0004); sw += w; for (let m = 0; m < 3; m++) { c[m] += w * L.c[m]; n[m] += w * L.n[m]; }
+      }
+      const nl = Math.hypot(...n) || 1;
+      return { c: c.map((v) => v / sw), n: n.map((v) => v / nl) };
+    });
+    lg.clear();
+    line.forEach((e, i) => { e.c = sm[i].c; e.n = sm[i].n; const g = cell(...e.c); let l = lg.get(g); if (!l) lg.set(g, (l = [])); l.push(e); });
+    // (a collar triangle: its own collar's line; an outer one: any collar's)
+    const nearest = (x, y, z, j) => { let best = null, bd = 4 * R2; const a = Math.floor(x / R), b = Math.floor(y / R), e = Math.floor(z / R); for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) { const l = lg.get(ck(a + dx, b + dy, e + dz)); if (l) for (const L of l) { if (isCol(j) && L.q.A !== j) continue; const d = (L.c[0] - x) ** 2 + (L.c[1] - y) ** 2 + (L.c[2] - z) ** 2; if (d < bd) { bd = d; best = L; } } } return best; };
+    // (how far a point is past the line towards the collar: the line's points within 3 cm, each its own straight line, blended
+    // by nearness (a bell 1.5 cm wide), so the line runs on smoothly between them (by the nearest one alone it stepped where they
+    // changed))
+    const past = (pt, L0) => {
+      let sw = 0, sd = 0; const a = Math.floor(pt[0] / R), b = Math.floor(pt[1] / R), e = Math.floor(pt[2] / R);
+      for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) { const l = lg.get(ck(a + dx, b + dy, e + dz)); if (l) for (const L of l) { if (L.q !== L0.q || L.n[0] * L0.n[0] + L.n[1] * L0.n[1] + L.n[2] * L0.n[2] < 0.3) continue; const r2 = (L.c[0] - pt[0]) ** 2 + (L.c[1] - pt[1]) ** 2 + (L.c[2] - pt[2]) ** 2; if (r2 >= 4 * R2) continue; const w = Math.exp(-r2 / R2); sw += w; sd += w * ((pt[0] - L.c[0]) * L.n[0] + (pt[1] - L.c[1]) * L.n[1] + (pt[2] - L.c[2]) * L.n[2]); } }
+      return sw > 1e-12 ? sd / sw : (pt[0] - L0.c[0]) * L0.n[0] + (pt[1] - L0.c[1]) * L0.n[1] + (pt[2] - L0.c[2]) * L0.n[2];
+    };
+    // (a point of the other side's triangle beside the line: the other side's place of a point by that triangle's own map, the
+    // point set on its plane)
+    const other = (L, j, pts) => {
+      const ob = isCol(j) ? L.o.jB : L.q.A, c0 = isCol(j) ? L.o.cB : L.o.cA, t0 = Math.floor(c0 / 3), Q = [0, 1, 2].map((k) => { const i = DI[t0 * 3 + k] * 3; return [P[i], P[i + 1], P[i + 2]]; }), S = [0, 1, 2].map((k) => stOf(ob, t0 * 3 + k));
+      if (S.some((s) => !s)) return null;
+      const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], e1 = sub(Q[1], Q[0]), e2 = sub(Q[2], Q[0]), d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), den = d11 * d22 - d12 * d12;
+      if (Math.abs(den) < 1e-14) return null;
+      return { pc: plan[ob].pc, S, st: pts.map((pt) => { const w = sub(pt, Q[0]), a = dot(w, e1), b = dot(w, e2), l1 = (d22 * a - d12 * b) / den, l2 = (d11 * b - d12 * a) / den, l0 = 1 - l1 - l2; return [l0 * S[0][0] + l1 * S[1][0] + l2 * S[2][0], l0 * S[0][1] + l1 * S[1][1] + l2 * S[2][1]]; }) };
+    };
+    const span = (st) => Math.max(...[0, 1].map((m) => Math.max(st[0][m], st[1][m], st[2][m]) - Math.min(st[0][m], st[1][m], st[2][m])));
+    for (let t = 0; t < T; t++) {
+      const j = mine[t];
+      if (j < 0) continue;
+      const pts = [0, 1, 2].map((k) => { const i = DI[t * 3 + k] * 3; return [P[i], P[i + 1], P[i + 2]]; }), mid = [0, 1, 2].map((m) => (pts[0][m] + pts[1][m] + pts[2][m]) / 3);
+      const L = nearest(...mid, j);
+      if (!L) continue;
+      // (each corner's distance past the line, towards the other side (> 0: on its side); a triangle well clear of the line by its
+      // nearest point is passed over at once)
+      const sg = isCol(j) ? -1 : 1;
+      if (pts.every((pt) => sg * ((pt[0] - L.c[0]) * L.n[0] + (pt[1] - L.c[1]) * L.n[1] + (pt[2] - L.c[2]) * L.n[2]) < -R)) continue;
+      const d = pts.map((pt) => sg * past(pt, L)), n = d.filter((x) => x > 0).length;
+      if (!n) continue;
+      const two = other(L, j, pts);
+      if (!two) continue;
+      // (a far reach of that triangle's map: the picture spread far wider than on that triangle itself (or on this one): then
+      // it keeps its own)
+      const own = [0, 1, 2].map((k) => stOf(j, t * 3 + k));
+      if (own.some((s) => !s) || span(two.st) > 3 * Math.max(span(two.S), span(own)) + 0.01) continue;
+      if (n === 3) whole.push({ t, pc: two.pc, st: two.st });
+      else cells.push({ t, d, two: { pc: two.pc, st: two.st }, o: 1e3 + L.k + mid[1], nk: 1 });
+    }
+    return { cells, whole };
+  })() : null;
   // Shelf-pack the used pieces on the painter's canvas.
   const W = painter.canvas.width, H = painter.canvas.height;
   const bandPlan = triBand ? { pc: plainOf(bandHex), at: null } : null;
@@ -1676,7 +1821,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   // canvas, with the band colour painted on it above the edge line (below it at a cuff), so the colour edge runs straight through
   // the triangles instead of along their saw-teeth; each copy 10 px wider all round than the triangle, the picture running on there, so it reads cleanly from afar too,
   // where the canvas is read blurred)
-  const PAD = 10, cells = [...(triBand?.edge ?? []), ...(seam?.cells ?? [])].sort((a, b) => a.o - b.o).map(({ t, d, two }) => {
+  const PAD = 10, cells = [...(triBand?.edge ?? []), ...(seam?.cells ?? []), ...(neck?.cells ?? [])].sort((a, b) => a.o - b.o).map(({ t, d, two, nk }) => {
     const p = plan[F.tri[t]], pc = p?.pc ?? fallback;
     // (its corners' places on its piece's picture, held at the picture's edges as the triangle itself shows them)
     const st = [0, 1, 2].map((k) => { const c = t * 3 + k, [s, q] = p?.at ? pc.at(...p.at(F.uv[c * 2], F.uv[c * 2 + 1], c)) : pc.at(); return [clamp01(s), clamp01(q)]; });
@@ -1684,21 +1829,22 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     const i = [0, 1, 2].map((k) => F.DI[t * 3 + k] * 3), len = (a, e) => Math.hypot(F.P[i[a]] - F.P[i[e]], F.P[i[a] + 1] - F.P[i[e] + 1], F.P[i[a] + 2] - F.P[i[e] + 2]);
     const a = len(0, 1), e = len(0, 2), f = len(1, 2), px = a > 0 ? (a * a + e * e - f * f) / (2 * a) : 0, py = Math.sqrt(Math.max(0, e * e - px * px));
     const raw = [[0, 0], [a, 0], [px, py]], mx = Math.min(0, px), ext = Math.max(1e-9, Math.max(a, px) - mx, py);
-    return { t, d, pc, st, two, pad: two ? 5 : PAD, shape: raw.map(([u, v]) => [(u - mx) / ext, v / ext]), lens: [[0, 1, a], [0, 2, e], [1, 2, f]], ext };
+    return { t, d, pc, st, two, nk, pad: two ? 5 : PAD, shape: raw.map(([u, v]) => [(u - mx) / ext, v / ext]), lens: [[0, 1, a], [0, 2, e], [1, 2, f]], ext };
   });
   // (the copy's size: the triangle at the picture's own scale there (its corners' distances on the picture against on the model),
   // 6 to 40 px across)
-  const cellOf = (c, w, h) => {
+  // (FIXER34 22 Dec: a collar's edge copy (nk) at the larger of its two pictures' scales: on a plain collar its own has none)
+  const cellOf = (c, w, h, w2, h2) => {
     const A = c.st.map(([s, q]) => [1 + s * (w - 2), 1 + q * (h - 2)]);
-    const r = c.lens.filter(([, , l]) => l > 1e-9).map(([u, v, l]) => Math.hypot(A[u][0] - A[v][0], A[u][1] - A[v][1]) / l).sort((p, q) => p - q);
-    const n = Math.min(40, Math.max(6, (r.length ? r[r.length >> 1] : 0) * c.ext)), S = c.shape.map(([u, v]) => [c.pad + u * n, c.pad + v * n]);
+    const scale = (A) => { const r = c.lens.filter(([, , l]) => l > 1e-9).map(([u, v, l]) => Math.hypot(A[u][0] - A[v][0], A[u][1] - A[v][1]) / l).sort((p, q) => p - q); return r.length ? r[r.length >> 1] : 0; };
+    const n = Math.min(40, Math.max(6, Math.max(scale(A), c.nk && w2 ? scale(c.two.st.map(([s, q]) => [1 + s * (w2 - 2), 1 + q * (h2 - 2)])) : 0) * c.ext)), S = c.shape.map(([u, v]) => [c.pad + u * n, c.pad + v * n]);
     return { A, S, cw: Math.ceil(Math.max(...S.map((q) => q[0]))) + c.pad, ch: Math.ceil(Math.max(...S.map((q) => q[1]))) + c.pad };
   };
   const pack = (k) => {
     let x = gap, y = gap, row = 0; const at = [];
     const put = (w, h, g) => { if (x + w + g > W) { x = g; y += row + g; row = 0; } at.push([x, y, w, h]); x += w + g; row = Math.max(row, h); };
     for (const p of list) put(...sizeOf(p, k), gap);
-    for (const c of cells) { const b = cellOf(c, ...sizeOf(c.pc, k)); put(b.cw, b.ch, 4); }
+    for (const c of cells) { const b = cellOf(c, ...sizeOf(c.pc, k), ...(c.nk ? sizeOf(c.two.pc, k) : [])); put(b.cw, b.ch, 4); }
     return y + row + gap <= H ? at : null;
   };
   let rects = null;
@@ -1711,7 +1857,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
   const cellAt = new Map(), snap = cells.length ? canvasOf(W, H) : null;   /* (read from a copy: a canvas drawn onto itself is copied whole every time) */
   snap?.getContext('2d').drawImage(out, 0, 0);
   cells.forEach((c, j) => {
-    const [x, y, w, h] = rectOf.get(c.pc), [cx, cy, cw, ch] = rects[list.length + j], b = cellOf(c, w, h);
+    const [x, y, w, h] = rectOf.get(c.pc), [cx, cy, cw, ch] = rects[list.length + j], b = cellOf(c, w, h, ...(c.nk ? rectOf.get(c.two.pc).slice(2) : []));
     const C = b.S.map(([u, v]) => [cx + u, cy + v]), A = b.A.map(([u, v]) => [x + u, y + v]);
     // (first its colour where its corners below the edge (above it at a cuff) lie, all over; then its piece's picture laid on it
     // exactly as the triangle shows it (the picture's place of each corner onto the copy's corner), within the piece)
@@ -1749,7 +1895,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     }
     cellAt.set(c.t, C);
   });
-  for (const f of seam?.whole ?? []) { const [x, y, w, h] = rectOf.get(f.pc); cellAt.set(f.t, f.st.map(([s, q]) => [x + 1 + clamp01(s) * (w - 2), y + 1 + clamp01(q) * (h - 2)])); }
+  for (const f of [...(seam?.whole ?? []), ...(neck?.whole ?? [])]) { const [x, y, w, h] = rectOf.get(f.pc); cellAt.set(f.t, f.st.map(([s, q]) => [x + 1 + clamp01(s) * (w - 2), y + 1 + clamp01(q) * (h - 2)])); }
 
   // Every triangle corner its place; a point used by two islands gets a copy per island (data only).
   const geo = tripo.geometry;

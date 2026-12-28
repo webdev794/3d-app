@@ -567,6 +567,10 @@ class AppController extends ChangeNotifier {
   /// a short flash; null clears it. Set by the 3D viewer.
   void Function(Map<String, dynamic>? part)? glowPart;
 
+  /// Upload pattern (client 23 Dec): the new picture layer [id] selected on
+  /// the 3D kit with the viewer's bar, once it is drawn. Set by the 3D viewer.
+  void Function(String id)? selectOnKit;
+
   /// Garment style's NECK DETAIL: a close-up of the 3D kit's neck (JPEG
   /// bytes) once the design is on it; null without a top. Set by the viewer.
   Future<Uint8List?> Function()? neckShot;

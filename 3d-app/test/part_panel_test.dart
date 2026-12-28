@@ -192,7 +192,15 @@ void main() {
     expect(partsOf('Jersey'), topParts);
     expect(partsOf('Polo with pocket'), topParts);
     expect(partsOf('Singlet'), ['front', 'back', 'collar', 'sides', 'hem']);
-    expect(partsOf('Netball dress'), partsOf('Singlet'));
+    // (the Netball dress's armhole binding takes the Sleeve trim, part 'cuffs')
+    expect(partsOf('Netball dress'), [
+      'front',
+      'back',
+      'collar',
+      'cuffs',
+      'sides',
+      'hem',
+    ]);
     expect(partsOf('Hoodie'), [
       'front',
       'back',

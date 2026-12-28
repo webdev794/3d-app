@@ -78,6 +78,49 @@ function printWarpOf(M, uvAt, both = false) {
 function decode(name) {
   if (decoded.has(name)) return decoded.get(name);
   const D = window.TRIPO_MESHES[name], n = D.count;
+  // (FIXER36-MPIN 24 Dec, -756: a tile's painted map (modelpainter-hook.js) brings its own piece / pieceTri, made for the
+  // outside; on the model's inside points (data inner) they covered the model's own clean inside (the Training singlet's side
+  // panels showed up from the hem). With a map in place and the same part keys the inside triangles (2+ inside corners) show the
+  // model's own pieces, the outside ones the map's, as before.
+  // FIXER36-MPIN2 24 Dec: the first version gave every inside point the model's own piece, so a triangle at the inside rims had
+  // corners from both (own on its inside corners, the map's on the others) with no line between them, and the shader's blend of
+  // the piece numbers across it showed specks of other pieces (the collar's navy inside the Women's singlet's neck, light blue
+  // bits on the Singlet with bib). Now only a point whose every triangle is an inside one takes the model's own piece; a point
+  // on the rim keeps the map's, so every outside triangle is exactly the map's again. An inside triangle keeps the model's own
+  // pieceTri entry; one without, whose corners do not all carry the model's own piece now, gets an entry from the model's own
+  // values of its corners when they share one pair of pieces, else one line between its corners' own pieces.)
+  // (FIXER41 28 Dec, -778 on the Singlet with bib: its map paints the side panel's stripes on round the inside of the neck,
+  // so the model's own dark inside cut them off in a jagged line; that map (keepInside) keeps its own areas inside.)
+  if (D.__mpOwn && !D.__mpKeepIn && D.inner && D.__mpInFix !== D.piece && typeof D.piece === 'string' && typeof D.__mpOwn.piece === 'string' && JSON.stringify(D.partKeys ?? []) === JSON.stringify(D.__mpOwn.partKeys ?? [])) {
+    const inn = new Uint8Array(bytes(D.inner)), mp = new Uint8Array(bytes(D.piece)), op = new Uint8Array(bytes(D.__mpOwn.piece)), I = new Uint16Array(bytes(D.idx));
+    const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+    if (mp.length === n * 3 && op.length === n * 3 && inn.length >= n) {
+      const nT = Math.floor(I.length / 3), rim = new Uint8Array(n);
+      const inTri = (t) => t * 3 + 2 < I.length && (inn[I[t * 3]] ? 1 : 0) + (inn[I[t * 3 + 1]] ? 1 : 0) + (inn[I[t * 3 + 2]] ? 1 : 0) >= 2;
+      for (let t = 0; t < nT; t++) if (!inTri(t)) for (let k = 0; k < 3; k++) rim[I[t * 3 + k]] = 1;
+      for (let i = 0; i < n; i++) if (inn[i] && !rim[i]) { mp[i * 3] = op[i * 3]; mp[i * 3 + 1] = op[i * 3 + 1]; mp[i * 3 + 2] = op[i * 3 + 2]; }
+      const ent = (s) => { const u = s ? new Uint8Array(bytes(s)) : new Uint8Array(0), o = []; for (let e = 0; e + 7 < u.length; e += 8) o.push([u[e] | (u[e + 1] << 8) | (u[e + 2] << 16), u.subarray(e, e + 8)]); return o; };
+      const keep = ent(D.pieceTri).filter(([t]) => !inTri(t)), own = ent(D.__mpOwn.pieceTri).filter(([t]) => inTri(t)), has = new Uint8Array(nT), add = [];
+      for (const [t] of own) has[t] = 1;
+      const isOwn = (v) => mp[v * 3] === op[v * 3] && mp[v * 3 + 1] === op[v * 3 + 1] && mp[v * 3 + 2] === op[v * 3 + 2];
+      const pair = (v, w) => op[v * 3] === op[w * 3] && op[v * 3 + 1] === op[w * 3 + 1], on = (v) => (op[v * 3 + 2] >= 128 ? op[v * 3] : op[v * 3 + 1]);
+      for (let t = 0; t < nT; t++) {
+        if (has[t] || !inTri(t)) continue;
+        const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2];
+        if (isOwn(a) && isOwn(b) && isOwn(c)) continue;
+        add.push(t & 255, (t >> 8) & 255, (t >> 16) & 255);
+        if (pair(a, b) && pair(a, c)) { add.push(op[a * 3], op[a * 3 + 1], op[a * 3 + 2], op[b * 3 + 2], op[c * 3 + 2]); continue; }
+        const x = on(a), pb = on(b), pc = on(c), y = pb !== x ? pb : pc;
+        if (pb === x && pc === x) add.push(x, x, 128, 128, 128);
+        else if ((pb === x || pb === y) && (pc === x || pc === y)) add.push(x, y, 133, pb === x ? 133 : 123, pc === x ? 133 : 123);
+        else add.length -= 3;
+      }
+      const T = new Uint8Array((keep.length + own.length) * 8 + add.length);
+      [...keep, ...own].forEach(([, e], k) => T.set(e, k * 8));
+      T.set(add, (keep.length + own.length) * 8);
+      D.piece = b64(mp); D.pieceTri = b64(T); D.__mpInFix = D.piece;
+    }
+  }
   const q = new Uint16Array(bytes(D.pos)), nn = new Int8Array(bytes(D.nor)), f = new Int16Array(bytes(D.flat));
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), flat = new Float32Array(n * 2);
   for (let i = 0; i < n * 3; i++) {
@@ -503,6 +546,38 @@ function hiddenOf(M) {
   return out;
 }
 
+// (FIXER44 28 Dec, clean inside: a model's own inside triangles (data `innerTri`: triangle ids, base64 Uint32 as `hideTri`), each
+// drawn all in the inside's plain colour: on its own copies of its corners (same place, same values, marked inside), so a corner
+// it shares with the outside cloth keeps the outside's look there and nothing of the outside changes. The Tracksuit jacket: the
+// inside of its hem band met the outside's corners at the band's side edges and took part of the print and edge light there
+// (small light-blue flecks). Only the model's own triangles (its data's count, in the data's order or the drawn order).
+// Returns the index and point count from before the copies ({ index, n }; null: nothing changed): the form under the
+// garment (tripoGarment) is made from those, so the copies change nothing of it.)
+function innerTrisOf(g, M, triOrder) {
+  const I0 = g.index.array, T = I0.length / 3, inn = g.getAttribute('inner')?.array;
+  if (!inn || T !== M.data.tris || Object.values(g.attributes).some((a) => a.isInterleavedBufferAttribute)) return null;
+  const drawn = triOrder?.length === T ? new Map(Array.from(triOrder, (d, k) => [d, k])) : null, n0 = inn.length, copy = new Map(), tris = [];
+  for (const d of new Uint32Array(bytes(M.data.innerTri))) {
+    const t = drawn ? drawn.get(d) : d;
+    if (t === undefined || t >= T) continue;
+    tris.push(t);
+    for (let k = 0; k < 3; k++) { const v = I0[t * 3 + k]; if (inn[v] !== 1 && !copy.has(v)) copy.set(v, n0 + copy.size); }
+  }
+  if (!copy.size) return null;
+  const m = n0 + copy.size, src = [...copy.keys()], base = I0.slice();
+  for (const [key, a] of Object.entries(g.attributes)) {
+    const s = a.itemSize, arr = new a.array.constructor(m * s);
+    arr.set(a.array.subarray(0, n0 * s));
+    src.forEach((v, j) => arr.set(a.array.subarray(v * s, v * s + s), (n0 + j) * s));
+    g.setAttribute(key, new THREE.BufferAttribute(arr, s, a.normalized));
+  }
+  g.getAttribute('inner').array.fill(1, n0);
+  const I = m > 65535 && !(I0 instanceof Uint32Array) ? Uint32Array.from(I0) : I0;
+  for (const t of tris) for (let k = 0; k < 3; k++) { const c = copy.get(I[t * 3 + k]); if (c !== undefined) I[t * 3 + k] = c; }
+  if (I !== I0) g.setIndex(new THREE.BufferAttribute(I, 1)); else g.index.needsUpdate = true;
+  return { index: base, n: n0 };
+}
+
 export function tripoShape(name, frame, neck = null, { dropBand = false, flatKey = null } = {}) {
   // (Only the dress's V is cut (DRESS_V). The basketball singlet keeps its model's own V whatever is chosen: a round
   // neck cannot be cut from it, its binding is a 2-2.5 cm slab filling its straps' tops: BBSINGLET 2026-11-13.)
@@ -883,6 +958,9 @@ export function tripoShape(name, frame, neck = null, { dropBand = false, flatKey
   if (B3 && B3.length === (pos.length / 3) * 2) geometry.setAttribute('band3', new THREE.BufferAttribute(Float32Array.from(B3), 2));
   // (Its cloth wound inward drawn plain, in the inside's colour: innerOf, main.js addRelief.)
   geometry.setAttribute('inner', new THREE.BufferAttribute(innerOf(M, pos, index), 1));
+  // (FIXER44 28 Dec: a model's own inside triangles (data `innerTri`, triangle ids as `hideTri`) drawn all plain: innerTrisOf.
+  // Not in the Model Painter (it paints the model's own points).)
+  const innerBase = M.data.innerTri && M === decoded.get(name) && !(typeof window !== 'undefined' && window.__mpGeoSink) ? innerTrisOf(geometry, M, triOrder) : null;
   if (typeof window !== 'undefined' && window.__mpGeoSink && !insideGroup) window.__mpGeoSink(name, geometry, index.length === M.idx.length); // MODEL-PAINTER
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -900,7 +978,7 @@ export function tripoShape(name, frame, neck = null, { dropBand = false, flatKey
     collar.setAttribute('piece', new THREE.BufferAttribute(Float32Array.from({ length: m * 3 }, (_, k) => (k % 3 === 2 ? 0 : collarKey)), 3));
     if (UB || shUv) collar.setAttribute('uvBody', new THREE.BufferAttribute(collar.getAttribute('uv').array.slice(), 2));
   }
-  return { /* FIXER20-PW */ printWarp: M === decoded.get(name) && M.data.flatP ? printWarpOf(M, uvAt, !!shK && !!M.data.seamHalves) : null, geometry, points, side, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill, /* FIXER17b */ picZone: M.data.picZone?.L?.length ? ((z) => { const uvs = (g) => g.map((c, k) => (k & 1 ? (c - minY) / span : (0.5 * (c - minX)) / span)); return { ...z, L: uvs(z.L), R: uvs(z.R) }; })(M.data.picZone) : null, /* FIXER17d */ hipGap: Array.isArray(M.data.hipGap) && M.data.hipGap.length === 7 ? ((h) => [...uvAt(h[0], h[2], 0), ...uvAt(h[1], h[3], 0), h[4], ...uvAt(h[5], h[6], 0), span])(M.data.hipGap.map(Number)) : null, /* FIXER17c */ sideFold: Array.isArray(M.data.sideFold) && M.data.sideFold.length === 2 ? [uvAt(+M.data.sideFold[0], 0, 0)[0], uvAt(-M.data.sideFold[1], 0, 0)[0], uvAt(+M.data.sideFold[0], 0, 1)[0], uvAt(-M.data.sideFold[1], 0, 1)[0]] : null, /* FIXER17 */ panelSeams: M.data.panelSeams ? ((ps) => ({ y0: +ps.y0, dy: +ps.dy, n: +ps.n, L: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.L[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.L[i * 2 + 1], ps.y0 + ps.dy * i, 1)]), R: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.R[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.R[i * 2 + 1], ps.y0 + ps.dy * i, 1)]) }))(M.data.panelSeams) : null };
+  return { /* FIXER20-PW */ printWarp: M === decoded.get(name) && M.data.flatP ? printWarpOf(M, uvAt, !!shK && !!M.data.seamHalves) : null, geometry, points, side, /* FIXER44 */ base: innerBase, data: M.data, layout: layoutOf(M.data), vEdge: cut?.vEdge ?? R?.vEdge ?? null, neckRim: R?.neckRim ?? null, insideGroup: !!insideGroup, partKeys: partGroups || PC ? ownKeys ?? M.data.partKeys ?? [] : null, pieces: !!PC, collar, bandReach, filled: !!fill, /* FIXER17b */ picZone: M.data.picZone?.L?.length ? ((z) => { const uvs = (g) => g.map((c, k) => (k & 1 ? (c - minY) / span : (0.5 * (c - minX)) / span)); return { ...z, L: uvs(z.L), R: uvs(z.R) }; })(M.data.picZone) : null, /* FIXER17d */ hipGap: Array.isArray(M.data.hipGap) && M.data.hipGap.length === 7 ? ((h) => [...uvAt(h[0], h[2], 0), ...uvAt(h[1], h[3], 0), h[4], ...uvAt(h[5], h[6], 0), span])(M.data.hipGap.map(Number)) : null, /* FIXER17c */ sideFold: Array.isArray(M.data.sideFold) && M.data.sideFold.length === 2 ? [uvAt(+M.data.sideFold[0], 0, 0)[0], uvAt(-M.data.sideFold[1], 0, 0)[0], uvAt(+M.data.sideFold[0], 0, 1)[0], uvAt(-M.data.sideFold[1], 0, 1)[0]] : null, /* FIXER17 */ panelSeams: M.data.panelSeams ? ((ps) => ({ y0: +ps.y0, dy: +ps.dy, n: +ps.n, L: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.L[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.L[i * 2 + 1], ps.y0 + ps.dy * i, 1)]), R: Array.from({ length: ps.n }, (_, i) => [...uvAt(ps.R[i * 2], ps.y0 + ps.dy * i, 0), ...uvAt(ps.R[i * 2 + 1], ps.y0 + ps.dy * i, 1)]) }))(M.data.panelSeams) : null };
 }
 
 /**
@@ -1469,7 +1547,9 @@ export function tripoGarment(name, garment, neckShape = null, opts = {}) {
   // (A neck made all the way round (the basketball singlet's round neck): its own edge.)
   const neck = shape.neckRim ? shape.neckRim.map(([x, y, z]) => new THREE.Vector3(x, y, z)) : shape.vEdge ? vNeckRim(own, shape.vEdge) : own;
   // (A neck filled in with our own cloth (fillNeck): the form under the filled shape, so it stays under the new cloth.)
-  const P = shape.points, uncut = shape.vEdge && !shape.filled ? decode(name) : null, B = uncut?.pos ?? P, n = B.length / 3;
+  // (FIXER44: a model with inside triangles on their own corner copies (innerTrisOf): the form from its points and triangles
+  // before the copies, `shape.base`, as it always was.)
+  const P = shape.points, uncut = shape.vEdge && !shape.filled ? decode(name) : null, B = uncut?.pos ?? P, n = uncut ? B.length / 3 : shape.base?.n ?? B.length / 3;
   // (The form under a V-neck and its neck as under the model's own round neck, from the model before its cut: it shows
   // in the V as the form's chest.)
   let body = null;
@@ -1478,7 +1558,7 @@ export function tripoGarment(name, garment, neckShape = null, opts = {}) {
     // model's points with its triangles' edge middles and centres, so every direction round each slice has fabric to
     // stay inside. Not the trims on the cloth (the file's side bit 2: bib tabs). Front and back as the made garment's
     // (here simply all of them, the last again for an odd count).
-    const I = uncut?.idx ?? shape.geometry.index.array, side = uncut?.side ?? shape.side, out = [], seen = new Set();
+    const I = uncut?.idx ?? shape.base?.index ?? shape.geometry.index.array, side = uncut?.side ?? shape.side, out = [], seen = new Set();
     const add = (a, b, c, wa, wb, wc) => out.push(B[a] * wa + B[b] * wb + B[c] * wc, B[a + 1] * wa + B[b + 1] * wb + B[c + 1] * wc, B[a + 2] * wa + B[b + 2] * wb + B[c + 2] * wc);
     for (let i = 0; i < n; i++) if (!(side[i] & 2)) out.push(B[i * 3], B[i * 3 + 1], B[i * 3 + 2]);
     for (let t = 0; t < I.length; t += 3) {
@@ -1544,7 +1624,7 @@ export function tripoGarment(name, garment, neckShape = null, opts = {}) {
   // The label hangs inside the back: `surface(x, y, true)` gives the model's innermost back there (backField).
   let field = null;
   const surface = (x, y, back = false) => {
-    field ??= backField(P, shape.geometry.index.array, garment.frame.maxY);
+    field ??= backField(P, shape.base?.index ?? shape.geometry.index.array, garment.frame.maxY);
     return { x, y, z: back ? field(x, y) : -Infinity };
   };
   const wearer = { kind: garment.kind, frame: garment.frame, body, neck: own, geometry: shape.geometry, surface };

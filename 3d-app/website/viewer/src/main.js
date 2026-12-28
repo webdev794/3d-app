@@ -354,6 +354,13 @@ function addRelief(target, painter) {
   // the edge light): the edge light only right at the outline, as the Football jersey's; RUGBYJ 2026-11-19, QATEST -365: still
   // pale dots along the openings' folded rims, so none at all on it.)
   const narrowEdge = !!painter.model?.narrowEdge;
+  // (FIXER33-CORDEDGE 24 Dec: a model's drawcords (data `cords` asPiece: the cords' own cloth near their lines and the strips,
+  // attribute cordCloth, cordPiece) take no edge light: on their steep sides and the flat strips seen edge-on it showed as a pale
+  // blue-white rim and line, not one cord colour.)
+  const cordEdge = !!painter.model?.cordCloth && !!Q;
+  // (FIXER43-CORDFLAT 28 Dec: a model's drawcords marked flat (data cords.flat: the Puffer jacket) also take no weave or relief in
+  // their light (normal_fragment_maps below): on its white cords under a design picture the quilted weave showed as grey-blue specks.)
+  const cordFlat = cordEdge && !!painter.model?.cordFlat;
   // (A model's cloth wound inward (tripomesh.js innerOf: facings, the collar's inside, hems and cuffs turned up) drawn in the
   // inside's colour (uniform insidePlain, paintAll), never the print mirrored; a part's own colour kept; no edge light.)
   const innerPlain = !!painter.innerPlain;
@@ -371,7 +378,7 @@ function addRelief(target, painter) {
   /* FIXER17f: under a design picture the fold takes the other half's place (paintAll) */ if (Array.isArray(painter.sideFold)) target.userData.sfCross ??= { value: 0 };
   /* FIXER17c: the side seams' fold per pixel (u of the fold: front +x, front -x, back +x, back -x) */ const sideFold = !halfCut && Array.isArray(painter.sideFold) && painter.sideFold.length === 4 && painter.sideFold.every(Number.isFinite) ? painter.sideFold : null;
   /* FIXER17d: tights' hip gap under the wordmark (uv box u0 v0 u1 v1, stretch, blank uv, span) */ const hipGap = !halfCut && !sideFold && Array.isArray(painter.hipGap) && painter.hipGap.length === 8 && painter.hipGap.every(Number.isFinite) ? painter.hipGap : null; if (hipGap) target.userData.hgOff ??= { value: 0 }; /* FIXER21-FIT */
-  target.customProgramCacheKey = () => (poi ? '-poi30' : '') + (edgeCut ? '-ec28' : '') + (knSides ? '-kn15' : '') + (ibIn ? '-ib15' : '') + (hipGap ? `-hg17-${hipGap.map((v) => (+v).toFixed(5)).join('_')}` : '') + (sideFold ? `-sf17-${sideFold.map((v) => v.toFixed(5)).join('_')}` : '') + (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (ownEdge ? '-ownedge' : '') + (altUv ? '-altuv' : '') + (inkSwap ? '-inkswap' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (nring ? `-nring${JSON.stringify(nring)}` : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '') + (panSeam ? '-ps17' : '') + (picZone ? '-pz17' : '');
+  target.customProgramCacheKey = () => (cordEdge ? '-ce33' : '') + (cordFlat ? '-cf43' : '') + (poi ? '-poi30' : '') + (edgeCut ? '-ec28' : '') + (knSides ? '-kn15' : '') + (ibIn ? '-ib15' : '') + (hipGap ? `-hg17-${hipGap.map((v) => (+v).toFixed(5)).join('_')}` : '') + (sideFold ? `-sf17-${sideFold.map((v) => v.toFixed(5)).join('_')}` : '') + (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (ownEdge ? '-ownedge' : '') + (altUv ? '-altuv' : '') + (inkSwap ? '-inkswap' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (nring ? `-nring${JSON.stringify(nring)}` : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '') + (panSeam ? '-ps17' : '') + (picZone ? '-pz17' : '');
   target.onBeforeCompile = (shader) => {
     if (innerPlain) {
       shader.uniforms.insidePlain = target.userData.insidePlain;
@@ -482,9 +489,10 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
     // (LT2 2026-11-02, the client: "a thin highlight around these garments": on the tiers a thin, soft cyan-white edge
     // light only where the surface turns away at the outline, so the kit stands apart from the dark stage; the front
     // faces the camera and keeps its colours.)
+    /* FIXER33-CORDEDGE */ if (cordEdge) { shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float cordCloth;\nvarying float vCordCloth;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvCordCloth = cordCloth;'); shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCordCloth;'); }
     if (Q) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `{
       float edge = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
-      outgoingLight += vec3(0.62, 0.86, 1.0) * ${dress ? '0.0' : bball || matte ? '0.08' : narrowEdge ? '0.0' : '0.5'}${lipKey ? (insideCloth ? ' * ( pieceLip || ! gl_FrontFacing ? 0.0 : 1.0 )' : ' * ( pieceLip ? 0.0 : 1.0 )') : ''}${innerPlain ? ` * ( vInner > 0.5${poiBody} ? 0.0 : 1.0 )` : ''} * smoothstep(${dress || bball || matte || insideCloth || narrowEdge ? '0.9, 0.995' : '0.62, 0.95'}, edge);
+      outgoingLight += vec3(0.62, 0.86, 1.0) * ${dress ? '0.0' : bball || matte ? '0.08' : narrowEdge ? '0.0' : '0.5'}${cordEdge ? ' * ( 1.0 - step( 0.5, vCordCloth ) )' : ''}${lipKey ? (insideCloth ? ' * ( pieceLip || ! gl_FrontFacing ? 0.0 : 1.0 )' : ' * ( pieceLip ? 0.0 : 1.0 )') : ''}${innerPlain ? ` * ( vInner > 0.5${poiBody} ? 0.0 : 1.0 )` : ''} * smoothstep(${dress || bball || matte || insideCloth || narrowEdge ? '0.9, 0.995' : '0.62, 0.95'}, edge);
     }
 #include <opaque_fragment>`);
     if (dress) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -498,7 +506,7 @@ ${L.slice(0, m).map((q, i) => `		{ vec3 sa = ${v(q)}, sab = ${v(L[i + 1])} - sa;
       .replace('#include <normalmap_pars_fragment>', '#include <normalmap_pars_fragment>\nuniform sampler2D reliefMap;')
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(
         'mapN.xy *= normalScale;',
-        `mapN.xy *= normalScale;\n\tvec3 relief = texture2D( reliefMap, vMapUv ).xyz * 2.0 - 1.0;\n\tmapN = normalize( vec3( mapN.xy + ${slopes}, mapN.z * relief.z ) );`,
+        `mapN.xy *= normalScale;\n\tvec3 relief = texture2D( reliefMap, vMapUv ).xyz * 2.0 - 1.0;\n\tmapN = normalize( vec3( mapN.xy + ${slopes}, mapN.z * relief.z ) );${cordFlat ? '\n\tmapN = mix( mapN, vec3( 0.0, 0.0, 1.0 ), step( 0.5, vCordCloth ) ); /* FIXER43-CORDFLAT */' : ''}`,
       ));
     /* FIXER15-IN: per pixel, from the model's own normal (object space) and place */
     if (ibIn) {
@@ -938,7 +946,10 @@ function paintPlains(part, design) {
     if (layout && key === 'part:sides' && part.tripo.data?.pictureSides) { tint[k].set(1, 1, 1, 0); return; }
     // (HOODIE 2026-11-19: the hoodie's rib bands ('plain:zone:rib...') take the picture's band colour; its hood, lining and cords the
     // picture's own colour.)
-    const c = new THREE.Color(layout && key.startsWith('plain:') && !key.startsWith('plain:zone:rib') && part.layoutInside ? part.layoutInside : layout && (key.startsWith('plain:zone:rib') || key === 'collar' || key === 'waistband' || key === 'part:cuffs' || key === 'part:leftCuff' || key === 'part:rightCuff') && (part.layoutBand ?? part.layoutRim) ? part.layoutBand ?? part.layoutRim : colours[k] ?? (part.garment.cap || part.garment.hat || HEX6.test(design.zoneColors?.varsityHoodie ?? '') ? plainHex(key, design) : null) ?? design.secondary);
+    // (FIXER38 24 Dec, client: "place sleeve trim here": a model's own arm bands or sleeve cuffs take the Sleeve trim colour,
+    // design.parts.cuffs (Style › Sleeve trim), drawn whole in it; under a design picture its band colour, as the neck trim.)
+    const sleeveTrim = (key === 'part:leftCuff' || key === 'part:rightCuff') && HEX6.test(design.parts?.cuffs?.colour ?? '') ? design.parts.cuffs.colour : null;
+    const c = new THREE.Color(layout && key.startsWith('plain:') && !key.startsWith('plain:zone:rib') && part.layoutInside ? part.layoutInside : layout && (key.startsWith('plain:zone:rib') || key === 'collar' || key === 'waistband' || key === 'part:cuffs' || key === 'part:leftCuff' || key === 'part:rightCuff') && (part.layoutBand ?? part.layoutRim) ? part.layoutBand ?? part.layoutRim : sleeveTrim ?? colours[k] ?? (part.garment.cap || part.garment.hat || HEX6.test(design.zoneColors?.varsityHoodie ?? '') ? plainHex(key, design) : null) ?? design.secondary);
     if (key === 'inside') c.multiplyScalar(0.9);
     // (On a model split into pieces (main.js `pieced`): a band (collar, waistband) one plain colour all over (w 2); any
     // other piece takes its colour where the print shows the Main (w 1).)
@@ -948,7 +959,7 @@ function paintPlains(part, design) {
     if (key === 'collar' && part.tripo.data?.bandShade && !layout && c.getHexString() === new THREE.Color(design.main ?? '#ffffff').getHexString()) c.multiplyScalar(0.72);
     tint[k].set(c.r, c.g, c.b, part.tripo.pieces && (key === 'collar' || key === 'waistband' || key.startsWith('part:') || key.startsWith('plain:')) ? 2 : 1);
     // (Its part's own look printed in it: its colour only where the print shows the Main, or the print itself: PATTERNDND-6.)
-    if (!layout) { const w = pieceTintW(part.painter, design, k, '#' + c.getHexString()); if (w !== null) tint[k].w = w; }
+    if (!layout && !sleeveTrim) { const w = pieceTintW(part.painter, design, k, '#' + c.getHexString()); if (w !== null) tint[k].w = w; }
   });
   /* FIXER29-AFC */ if (part.material.userData.nrRest) { const own = design.parts?.innerNeck?.colour, c = new THREE.Color(design.main ?? '#ffffff'); part.material.userData.nrRest.value.set(c.r, c.g, c.b, !layout && HEX6.test(own ?? '') && own.toLowerCase() !== String(design.main ?? '').toLowerCase() ? 1 : 0); }
   /* FIXER12 */ if (part.material.userData.collarPic) part.material.userData.collarPic.value = layout && part.tripo?.data?.pictureSides && !part.varsityLayout?.fit /* FIXER21-FIT */ ? 1 : 0;
@@ -1035,13 +1046,60 @@ function cordPiece(cords, shape, material, keys, lift = 0.0014) {
     if (own(a) && own(b) && own(c) && (box.containsPoint(v3(a)) || box.containsPoint(v3(b)) || box.containsPoint(v3(c)))) tris.push([a, b, c, new THREE.Triangle(v3(a), v3(b), v3(c))]);
   }
   if (!tris.length) return null;
+  // (FIXER33-CORDIN 23 Dec: the cord's own cloth within 1 cm of its line is never the inside: the puffer's cords face the body
+  // with their sides and backs, so the facing rule marked them inside, and under a design picture they showed the inside's
+  // plain colour beside the strip.)
+  const inn = at.inner;
+  if (inn) {
+    const C = cords.lines.flatMap((s) => Array.from({ length: s.c.length / 3 }, (_, i) => new THREE.Vector3(s.c[i * 3], s.c[i * 3 + 1], s.c[i * 3 + 2])));
+    const seen = new Set();
+    let n = 0;
+    for (const t of tris) for (let j = 0; j < 3; j++) {
+      const v = t[j];
+      if (seen.has(v) || inn.getX(v) <= 0.5) continue;
+      seen.add(v);
+      const q = v3(v);
+      if (C.some((c) => c.distanceToSquared(q) < 0.0001)) { inn.setX(v, 0); n++; }
+    }
+    if (n) inn.needsUpdate = true;
+  }
+  // (FIXER33-CORDEDGE 24 Dec: the cord's own cloth within 1 cm of its line marked as cord (attribute cordCloth: no edge light,
+  // addRelief); the strip below takes the mark too.)
+  {
+    const C = cords.lines.flatMap((s) => Array.from({ length: s.c.length / 3 }, (_, i) => new THREE.Vector3(s.c[i * 3], s.c[i * 3 + 1], s.c[i * 3 + 2])));
+    let ce = at.cordCloth;
+    if (!ce) { ce = new THREE.BufferAttribute(new Float32Array(sp.count), 1); shape.setAttribute('cordCloth', ce); }
+    const seen = new Set();
+    for (const t of tris) for (let j = 0; j < 3; j++) { const v = t[j]; if (seen.has(v)) continue; seen.add(v); if (C.some((c) => c.distanceToSquared(v3(v)) < 0.0001)) ce.setX(v, 1); }
+    ce.needsUpdate = true;
+  }
+  // (FIXER33-CORDONE 23 Dec: under an upload's fit (fitlayout.js) the cord's cloth is split into islands of the print, and a strip
+  // corner on another island than its neighbours made a band of other print across the strip (the puffer's right cord, at its
+  // top): there each strip takes its places from one connected piece of its cord's cloth, the one most of the strip lies on.)
+  const one = !!shape.userData?.fitBase, up = new Map(), top = (x) => { let r = x; while (up.has(r) && up.get(r) !== r) r = up.get(r); up.set(x, r); return r; };
+  if (one) {
+    for (const t of tris) { const a = top(t[0]); for (let j = 1; j < 3; j++) { const b = top(t[j]); if (a !== b) up.set(b, a); } }
+    for (const t of tris) t[4] = top(t[0]);
+  }
   const W = [], p = new THREE.Vector3(), q = new THREE.Vector3(), cp = new THREE.Vector3(), bc = new THREE.Vector3();
-  for (let v = 0; v < P.length / 3; v++) {
-    p.fromArray(P, v * 3);
-    let best = Infinity, hit = tris[0];
-    for (const t of tris) { t[3].closestPointToPoint(p, q); const d = q.distanceToSquared(p); if (d < best) { best = d; hit = t; cp.copy(q); } }
-    if (!hit[3].getBarycoord(cp, bc)) bc.set(1, 0, 0);
-    W.push([hit[0], hit[1], hit[2], bc.x, bc.y, bc.z]);
+  const nearest = (list) => { let best = Infinity, hit = list[0]; for (const t of list) { t[3].closestPointToPoint(p, q); const d = q.distanceToSquared(p); if (d < best) { best = d; hit = t; cp.copy(q); } } return hit; };
+  let v0 = 0;
+  for (const s of cords.lines) {
+    const v1 = v0 + (s.c.length / 3) * 2;
+    let mine = tris;
+    if (one) {
+      const votes = new Map();
+      for (let v = v0; v < v1; v++) { p.fromArray(P, v * 3); const r = nearest(tris)[4]; votes.set(r, (votes.get(r) ?? 0) + 1); }
+      const pick = [...votes.entries()].sort((x, y) => y[1] - x[1])[0][0];
+      mine = tris.filter((t) => t[4] === pick);
+    }
+    for (let v = v0; v < v1; v++) {
+      p.fromArray(P, v * 3);
+      const hit = nearest(mine);
+      if (!hit[3].getBarycoord(cp, bc)) bc.set(1, 0, 0);
+      W.push([hit[0], hit[1], hit[2], bc.x, bc.y, bc.z]);
+    }
+    v0 = v1;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -1056,12 +1114,16 @@ function cordPiece(cords, shape, material, keys, lift = 0.0014) {
   if (g.attributes.piece) for (let v = 0; v < W.length; v++) g.attributes.piece.setXYZ(v, k, k, 0);
   if (!pc && g.attributes.partKey) g.attributes.partKey.array.fill(k);
   g.attributes.inner?.array.fill(0);
+  g.attributes.cordCloth?.array.fill(1); /* FIXER33-CORDEDGE */
   g.setIndex(I);
   g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, material);
   mesh.receiveShadow = true;
   mesh.raycast = () => {};
   mesh.userData.asPiece = true;
+  // (FIXER33-CORDFIT: the model geometry and the print places it was made from, for the uploads' fits: see after warpParts(); kept
+  // off userData, which is copied as JSON.)
+  mesh.cordFrom = { shape, uv: at.uv ?? null };
   // (drawn a hair nearer, as the other strips: the shared material's own setting put back after)
   let was = null;
   mesh.onBeforeRender = (r, sc, cam, geo, m) => { was = [m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits]; Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); };
@@ -1339,7 +1401,7 @@ function buildKit(kind) {
     // (A model with its parts per triangle: the painter paints none of the made garment's trims and gives the parts' colours.)
     // (A collar style laid on the model: its own collar (and a V's cloth) not drawn: addRelief.)
     const mcData = partKind === 'jersey' && mCollar && tripo?.data?.neckRing ? tripo.data : null;
-    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), /* FIXER30-POI */ ...(tripo.data?.pieceOverInner ? { pieceOverInner: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), /* FIXER22-MZ */ ...(tripo.data?.marksZone ? { marksZone: String(tripo.data.marksZone) } : {}), ...(tripo.data?.drawn ? { drawn: tripo.data.drawn } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.ownEdge ? { ownEdge: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.nring ? { nring: tripo.data.nring } : {}), ...(tripo.data?.band2 && tripo.geometry?.getAttribute('band2') ? { band2: +tripo.data.band2.key, ...(tripo.data.band2.keyL ? { band2L: +tripo.data.band2.keyL } : {}) } : {}), ...(tripo.data?.band3 && tripo.geometry?.getAttribute('band3') ? { band3: +tripo.data.band3.key } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.inkSwap ? { inkSwap: true } : {}), ...((tripo.data?.seamHalves || (tripo.data?.seamPrint && !tripo.data?.flatB)) && tripo.geometry?.getAttribute('uvBody') ? { seamHalves: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
+    if (tripo?.partKeys) painter.model = { ...(painter.model ?? { swatch: [] }), keys: tripo.partKeys, pieces: !!tripo.pieces, /* FIXER33-CORDEDGE */ ...(tripo.data?.cords?.asPiece ? { cordCloth: true } : {}), /* FIXER43-CORDFLAT */ ...(tripo.data?.cords?.asPiece && tripo.data?.cords?.flat ? { cordFlat: true } : {}), ...(tripo.data?.brandBack ? { brandBack: true } : {}), ...(tripo.data?.insideCloth ? { insideCloth: true } : {}), ...(tripo.data?.backPlain ? { backPlain: true } : {}), /* FIXER30-POI */ ...(tripo.data?.pieceOverInner ? { pieceOverInner: true } : {}), ...(tripo.data?.madeAreas ? { madeAreas: true } : {}), ...(tripo.data?.ownPlacket ? { ownPlacket: true } : {}), ...(tripo.data?.ownPiping ? { ownPiping: true } : {}), ...(tripo.data?.ownSleeves ? { ownSleeves: true } : {}), /* FIXER22-MZ */ ...(tripo.data?.marksZone ? { marksZone: String(tripo.data.marksZone) } : {}), ...(tripo.data?.drawn ? { drawn: tripo.data.drawn } : {}), ...(tripo.data?.ownPocket ? { ownPocket: true } : {}), ...(tripo.data?.narrowEdge ? { narrowEdge: true } : {}), ...(tripo.data?.tintBlend ? { tintBlend: true } : {}), ...(tripo.data?.ownEdge ? { ownEdge: true } : {}), ...(tripo.data?.numberAt ? { numberAt: tripo.data.numberAt } : {}), ...(tripo.data?.slab ? { slab: tripo.data.slab } : {}), ...(tripo.data?.nring ? { nring: tripo.data.nring } : {}), ...(tripo.data?.band2 && tripo.geometry?.getAttribute('band2') ? { band2: +tripo.data.band2.key, ...(tripo.data.band2.keyL ? { band2L: +tripo.data.band2.keyL } : {}) } : {}), ...(tripo.data?.band3 && tripo.geometry?.getAttribute('band3') ? { band3: +tripo.data.band3.key } : {}), ...(tripo.data?.flatB && tripo.data?.flatS ? { altUv: true } : {}), ...(tripo.data?.inkSwap ? { inkSwap: true } : {}), ...((tripo.data?.seamHalves || (tripo.data?.seamPrint && !tripo.data?.flatB)) && tripo.geometry?.getAttribute('uvBody') ? { seamHalves: true } : {}), ...(tripo.data?.matte ? { matte: true } : {}), ...(tripo.data?.insideBehind ? { insideBehind: +tripo.data.insideBehind } : {}), ...(tripo.data?.partForward ? { partForward: tripo.data.partForward } : {}) };
     // (A model split into its pieces: its shape, for each part's own look inside its own pieces, PATTERNDND-5 piecepaint.js.)
     /* FIXER17 */ if (painter.model && tripo?.partKeys && tripo?.panelSeams) painter.model.panelSeams = tripo.panelSeams;
     /* FIXER17b */ if (painter.model && tripo?.partKeys && tripo?.picZone) painter.model.picZone = tripo.picZone;
@@ -1431,14 +1493,22 @@ function buildKit(kind) {
     // 2026-12-02, item 141: the RU jersey's dot on the back of the right sleeve): its inside drawn that far further back along
     // each view ray (depth only, nothing moves on screen), so the outer cloth wins where the two layers touch or cross.)
     const inBehind = +(painter.model?.insideBehind ?? 0);
-    if (insideLip || mcIn || inBehind) {
-      inside.customProgramCacheKey = () => `inside-lips${insideLip}${mcIn ? `-mc${mcIn.keys.join('_')}${mcIn.v ? `v${mcIn.v.apexY.toFixed(4)}_${mcIn.v.slope.toFixed(4)}` : ''}` : ''}${inBehind ? `-behind${inBehind.toFixed(4)}` : ''}`;
+    // (FIXER43-CORDIN2 28 Dec: a model's drawcords marked flat (data cords.flat: the Puffer jacket): the cords' own cloth (attribute
+    // cordCloth, cordPiece) draws no inside: the Puffer's right cord's top end is a flap folded onto itself, one layer a hair in front
+    // of the other, and that layer's inside showed through as a grey-blue tip seen from the side.)
+    const inCord = !!painter.model?.cordFlat;
+    if (insideLip || mcIn || inBehind || inCord) {
+      inside.customProgramCacheKey = () => `inside-lips${insideLip}${mcIn ? `-mc${mcIn.keys.join('_')}${mcIn.v ? `v${mcIn.v.apexY.toFixed(4)}_${mcIn.v.slope.toFixed(4)}` : ''}` : ''}${inBehind ? `-behind${inBehind.toFixed(4)}` : ''}${inCord ? '-cf43' : ''}`;
       inside.onBeforeCompile = (shader) => {
         if (inBehind) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 	gl_Position = projectionMatrix * vec4( mvPosition.xyz + normalize( mvPosition.xyz ) * ${inBehind.toFixed(4)}, 1.0 );`);
         if (insideLip) {
           shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float partKey;\nvarying float vPartKey;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPartKey = partKey;');
           shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPartKey;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n\tif ( abs( vPartKey - ${insideLip}.0 ) < 0.5 ) discard;`);
+        }
+        if (inCord) {
+          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float cordCloth;\nvarying float vCordIn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvCordIn = cordCloth;');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCordIn;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n\tif ( vCordIn > 0.5 ) discard;');
         }
         if (mcIn) {
           shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;\nvarying vec3 vMcPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvPiece = piece;\n\tvMcPos = position;');
@@ -2050,6 +2120,19 @@ async function paintAll() {
   // A new fabric type on the same kit.
   dressParts(false);
   warpParts();
+  // (FIXER33-CORDFIT 23 Dec: a cord drawn as a piece of its own cord (cordPiece) made again when an upload's fit (fitlayout.js)
+  // or its removal changed its model's print places since it was made, so under a picture it shows what its own cord shows.)
+  for (const part of parts) {
+    const s = part.cordStrips, f = s?.cordFrom;
+    if (!s?.userData.asPiece || !f || !part.tripo?.data?.cords || f.uv === (f.shape.attributes.uv ?? null)) continue;
+    const fresh = cordPiece(part.tripo.data.cords, f.shape, s.material, part.tripo.partKeys);
+    if (!fresh || !s.parent) continue;
+    fresh.userData.key = s.userData.key;
+    s.parent.add(fresh);
+    s.parent.remove(s);
+    s.geometry.dispose();
+    part.cordStrips = fresh;
+  }
   step('loading the lettering fonts');
   await document.fonts.load('700 100px Rajdhani').catch(() => {});
   // The football jersey's square block numerals (texture.js NFL_FONT).
@@ -2152,6 +2235,7 @@ async function paintAll() {
   // Not while the user types or slides in the bar (the host's echo would take the focus away).
   // The bar is built once per selection (a repaint only moves the outline), so typing and sliding are never cut off.
   if (selected) { outlineSelected(); if (barPending && !dragObj && !bar.contains(document.activeElement)) { barPending = false; drawBar(); } }
+  selectWanted();
 }
 
 /** A design from the host (website or app). */
@@ -2650,6 +2734,9 @@ function colourAt(nx, ny) {
   let area = areaBy[piece] ?? null, fixed = fixedBy[piece] ?? null;
   if (piece === 'inside') { if (part.varsity) area = 'lining'; else fixed = 'main'; }
   if (piece === 'vrib' && zone !== 'body') area = null;
+  // (FIXER34 24 Dec, the user's yes: the Waterproof Jacket's hood, hood lining and cuffs and hem band are model pieces drawn in
+  // their own colours, not in the print under them: a tap on one is that part's area row, whatever the print there shows.)
+  if (piece === 'fabric' && !area && !fixed && HEX6.test(design.zoneColors?.waterproofJacket ?? '')) area = waterproofPieceArea(painter, hit);
   // (The basketball singlet's model, BBSINGLET: its bindings and inside are printed from plain swatches beside the pattern
   // (texture.js paintModelSwatches): a tap there is the neck trim (the collar part, as a rib), an armhole's binding (the
   // trim colour) or the inside (the body's colour).)
@@ -2663,6 +2750,22 @@ function colourAt(nx, ny) {
   const partKey = piece === 'rim' ? (painter.partName === 'shorts' ? 'waistband' : 'collar') : piece === 'fabric' && at ? (piecePartAt(painter, hit, at) ?? partAt(kind, zone, at.side, at.x, at.y)) : null;
   const where = at ? { side: at.side, x: at.x, y: at.y } : {};
   return { hit: true, ...result, pixel, zone: zone ?? (piece === 'rim' ? 'collar' : 'trim'), part: painter.partName, partKey, ...where, garment: design.garment, point: hit.point, normal: hit.face?.normal ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null, object: hit.object, material: piece === 'fabric' ? null : mat, piece: part };
+}
+/**
+ * (FIXER34 24 Dec) The Waterproof Jacket's own area under a hit: 'hood', 'lining' or 'rib' when the model piece there is one
+ * of them (its key plain:zone:<area>|...), else null. The piece as piecepaint.js piecePartAt finds it (the two pieces each
+ * point lies between, the hit point's side of their line).
+ */
+function waterproofPieceArea(painter, hit) {
+  const keys = painter.model?.pieces ? painter.model.keys : null, geo = hit?.object?.geometry, uv = geo?.getAttribute('uv'), pc = geo?.getAttribute('piece');
+  if (!keys || !hit.face || !hit.uv || !uv || !pc) return null;
+  const vs = [hit.face.a, hit.face.b, hit.face.c], [p0, p1, p2] = vs.map((v) => [uv.getX(v), uv.getY(v)]);
+  const d = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1]), u = hit.uv.x - p0[0], w = hit.uv.y - p0[1];
+  const l1 = Math.abs(d) < 1e-14 ? 1 / 3 : (u * (p2[1] - p0[1]) - (p2[0] - p0[0]) * w) / d, l2 = Math.abs(d) < 1e-14 ? 1 / 3 : ((p1[0] - p0[0]) * w - u * (p1[1] - p0[1])) / d;
+  const l = [1 - l1 - l2, l1, l2], mix = (get) => vs.reduce((s, v, i) => s + l[i] * get(v), 0), ix = (v) => Math.floor(v + 0.5) - 1;
+  const brD = (q) => (q >= 99.5 && q < 199.5 ? q - (q >= 149.5 ? 150 : 100) : q), a = ix(mix((v) => brD(pc.getX(v)))), b = ix(mix((v) => brD(pc.getY(v)))), z = mix((v) => pc.getZ(v));
+  const k = a === b || z >= 0 ? a : b;
+  return /^plain:zone:(hood|lining|rib)\|/.exec(k >= 0 ? keys[k] ?? '' : '')?.[1] ?? null;
 }
 /** Whether the pattern where `zone` is, is a full-colour uploaded print (its own colours, not the kit's). */
 function fullPrintAt(painter, zone) {
@@ -2825,7 +2928,12 @@ function objectAt(found) {
   if (!found?.hit || !Number.isFinite(found.x) || !Number.isFinite(found.y)) return null;
   const piece = pieceFor(found.part);
   if (!piece) return null;
-  const hits = objectsOn(piece.painter).filter((o) => inBox(o, found.side, found.x, found.y));
+  let hits = objectsOn(piece.painter).filter((o) => inBox(o, found.side, found.x, found.y));
+  // (FIXER40 28 Dec, upload follow-up, TESTER20: a picture covers what is drawn under it (objectsOn lists the top one first;
+  //  the marks always lie under the customer's objects): a press inside a picture goes to the picture or to what is drawn
+  //  over it, never to the front number hidden under a new pattern picture. Words cover nothing (the gaps between letters).)
+  const cover = hits.findIndex((o) => o.kind === 'layer' && layerOf(o.id)?.type === 'image' && inBox(o, found.side, found.x, found.y, 0));
+  if (cover >= 0) hits = hits.slice(0, cover + 1);
   // The smallest one under the finger (a logo on top of a big word).
   hits.sort((a, b) => a.w * a.h - b.w * b.h);
   const o = hits[0];
@@ -2929,6 +3037,19 @@ function select(obj) {
   else if (heldGlow?.key === 'object') clearGlow();
   drawBar();
   post({ type: 'objectSelected', on: !!obj, kind: obj?.kind ?? null, key: obj?.key ?? null, id: obj?.id ?? null });
+}
+// Upload pattern (client 23 Dec, TESTER17): the host's command selectLayer {id} asks for its new picture selected on the kit,
+// with its bar, as a tap would. The design with that layer comes after the command: it is chosen once a paint has drawn it
+// (a few seconds at most), only while objects can be edited on the kit.
+let layerWanted = null;
+function selectWanted() {
+  if (!layerWanted) return;
+  if (Date.now() > layerWanted.until) { layerWanted = null; return; }
+  if (!objectEditing || board.visible) return;
+  for (const p of parts) {
+    const o = (p.painter.layerBoxes ?? []).find((b) => b.id === layerWanted.id);
+    if (o) { layerWanted = null; select({ part: p.painter.partName, kind: 'layer', key: o.key, id: o.id, name: o.name }); return; }
+  }
 }
 
 // The small bar over the kit.
@@ -3295,12 +3416,19 @@ controls.addEventListener('change', () => {
 });
 
 // Double-tap resets the camera.
-let lastTap = 0;
-canvas.addEventListener('pointerup', () => {
-  const now = performance.now();
-  // (Not while tapping the kit to pick colours: two quick taps there are two picks.)
-  if (now - lastTap < 300 && !colourPicking) setView('Front');
+let lastTap = 0, lastTapAt = null;
+canvas.addEventListener('pointerup', (e) => {
+  // (FIXER33-DBLTAP (f), user 24 Dec: the taps' own times, so a slow frame drawn between the two taps does not split a
+  // double-tap.)
+  const now = e.timeStamp || performance.now();
+  const r = canvas.getBoundingClientRect(), at = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  // (Not while tapping the kit to pick colours: two quick taps there are two picks. FIXER33-DBLTAP (f): two quick taps
+  // beside the garment (the empty stage, e.g. near the 3D view's edge) go back to Front then too; looked up only for a
+  // second quick tap.)
+  const beside = (p) => !colourAt(p[0], p[1]).hit;
+  if (now - lastTap < 300 && (!colourPicking || (lastTapAt && beside(at) && beside(lastTapAt)))) setView('Front');
   lastTap = now;
+  lastTapAt = at;
 });
 
 const snap = { radius: 0, theta: 0, phi: 0 };
@@ -3319,6 +3447,10 @@ function setView(view) {
   // A chosen view stays: no idle auto-turn left over from an earlier drag.
   clearTimeout(idle);
   if (angles[view] == null) return;
+  // (FIXER33-GLIDE (e), user 24 Dec: what is left of a drag's or the 360° turn's glide (the controls' slow-down) stopped, so
+  // the view ends exactly on its angle: on a slow computer Front after 360° ended 20-30° off the front.)
+  controls._sphericalDelta?.set(0, 0, 0);
+  controls._panOffset?.set(0, 0, 0);
   nudge = null; // (the view's own camera; a shift for the object bar is not taken back)
   let goal = angles[view];
   // Turn the short way round.
@@ -3683,6 +3815,8 @@ window.viewer = {
     post({ type: 'board', on: !!on });
   },
   select: (id) => board.select(id),
+  /** Upload pattern (client 23 Dec): {id} of a new picture layer, selected on the kit with its bar once it is drawn. */
+  selectLayer: (id) => { layerWanted = typeof id === 'string' && id ? { id, until: Date.now() + 15000 } : null; selectWanted(); },
   /** Zooms the design board: 'in', 'out' or 'fit'. */
   boardZoom: (how) => board.zoom(how),
   /** {id, src, name, asset, drawing?, garment?, known?}: a new factory print layout or garment drawing, checked on screen; see checkLayout. */
@@ -3715,7 +3849,7 @@ window.viewer = {
   receive: (msg) => {
     try {
       const m = typeof msg === 'string' ? JSON.parse(msg) : msg;
-      const allowed = ['setDesign', 'setView', 'capture', 'captureHiRes', 'recordVideo', 'reset', 'setBackground', 'pick', 'processImage', 'board', 'select', 'boardZoom', 'captureBoard', 'checkLayout', 'layoutFile', 'features', 'colourPick', 'dragHover', 'partPick', 'glowPart', 'objectEdit', 'imageChosen', 'neckShot', 'insets'];
+      const allowed = ['setDesign', 'setView', 'capture', 'captureHiRes', 'recordVideo', 'reset', 'setBackground', 'pick', 'processImage', 'board', 'select', 'selectLayer', 'boardZoom', 'captureBoard', 'checkLayout', 'layoutFile', 'features', 'colourPick', 'dragHover', 'partPick', 'glowPart', 'objectEdit', 'imageChosen', 'neckShot', 'insets'];
       if (m && allowed.includes(m.cmd)) Promise.resolve(window.viewer[m.cmd](m.arg)).catch((error) => post({ type: 'error', command: m.cmd, message: error.message }));
     } catch (error) { post({ type: 'error', message: error.message }); }
   },

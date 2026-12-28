@@ -38,6 +38,8 @@ import { SKIRT_PARTS, paintSkirt, skirtTailoring, paintSkirtMarks } from './skir
 import { paintTrackPants, paintTrackPantsMarks } from './trackpants.js';
 import { BBALL_PARTS, paintBball, bballTailoring, paintBballMarks, bballZonePath, bballBleed } from './bballprint.js';
 import { CAP_PARTS, paintCap, capTailoring, paintCapMarks } from './capprint.js';
+import { CAP_C, CAP_BAND, BRIM_GAP } from './cap.js'; // FIXER33-CAPWRAP (fullPrint: the cap's crown is one ring)
+import { BEANIE_C } from './beanie.js'; import { HAT_C, HAT_UNDER } from './bucket.js'; // FIXER40-HATWRAP (fullPrint: the hats' rings)
 import { TRIBAL } from './tribal.js';
 import { HAT_PARTS, paintHat, hatTailoring, paintHatMarks } from './hatprint.js';
 // The beanie (CP1 2026-11-02): its own print (beanieprint.js).
@@ -2093,6 +2095,8 @@ export class KitPainter {
     } else {
       this._stencil = null;
       this._print = null;
+      // (FIXER41 28 Dec: forget the picture's key too, so an Undo that brings the same all-over picture back loads it again.)
+      this._stencilKey = null;
       // (The AI pattern's layer canvas freed with it: LIVEFIX L1.)
       if (this._yokeLayer) { this._yokeLayer.width = this._yokeLayer.height = 0; this._yokeLayer = null; }
     }
@@ -2803,7 +2807,9 @@ export class KitPainter {
     (this.model.swatch ?? []).forEach(([x, y], which) => {
       if (this.model.insert) {
         // (The inside one even colour: the Reverse side's, else the Main: the user 2026-11-13, image 540.)
-        g.fillStyle = which === 0 ? this.model.colours[0] : which === 1 ? trim : reverse ?? design.main;
+        // (FIXER38 24 Dec, client: "place sleeve trim here": the armholes' bands in the Sleeve trim colour when one is chosen,
+        // design.parts.cuffs (Style › Sleeve trim), else the trim colour as before.)
+        g.fillStyle = which === 0 ? this.model.colours[0] : which === 1 ? (HEX.test(design.parts?.cuffs?.colour ?? '') ? design.parts.cuffs.colour : trim) : reverse ?? design.main;
       } else {
         // (The netball bib's, NBBIB: its edge binding and its side ties (a 4th swatch) each their own colour area,
         // design.zoneColors.bibEdge / bibTies, else the trim colour.)
@@ -2818,12 +2824,40 @@ export class KitPainter {
   fullPrint(design, back) {
     const g = this.ctx, at = g.getTransform();
     const s = this.side(back), size = this.canvas.height;
-    const pattern = g.createPattern(this._print, 'repeat');
     const k = ((design.patternScale ?? 0.3) * s) / this._print.width;
-    pattern.setTransform(new DOMMatrix([k, 0, 0, k, back ? size : 0, 0]));
+    // (The picture's repeat over a box of the canvas, the repeat starting at canvas x `e`.)
+    const fill = (e, x, y, w, h) => {
+      const pattern = g.createPattern(this._print, 'repeat');
+      pattern.setTransform(new DOMMatrix([k, 0, 0, k, e, 0]));
+      g.fillStyle = pattern;
+      g.fillRect(x, y, w, h);
+    };
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = pattern;
-    g.fillRect(back ? size : 0, 0, size, size);
+    // FIXER33-CAPWRAP (user item d, 24 Dec): the cap's crown is one ring of cloth, printed as two halves that meet on its
+    // sides (print x = +-C/4). Each half of the back's crown carries on the front's picture from its own side, so the
+    // picture runs on round both sides with no jump; the one place where a ring of repeats can't meet is the back's
+    // middle seam (print x 0), under its piping. The brim's underside (below the band on the back) as before. (A model
+    // with its own parts per triangle, the helmet, as before.)
+    if (back && this.kind === 'cap' && !this.model?.keys) {
+      const { minX, maxX, minY } = this.frame;
+      const top = Math.round(size - s * (CAP_BAND - BRIM_GAP / 2 - minY)), mid = Math.round(size + s * maxX);
+      fill(size + s * (minX + maxX - CAP_C / 2), size, 0, mid - size, top);
+      fill(size + s * (minX + maxX + CAP_C / 2), mid, 0, 2 * size - mid, top);
+      fill(size, size, top, size, size - top);
+    } else if (back && (this.kind === 'beanie' || this.kind === 'bucket-hat' || (this.kind === 'cap' && this.model?.keys))) {
+      // FIXER40-HATWRAP (user 28 Dec): the same on the Beanie, the Bucket hat and the AF Helmet: each half of the back
+      // carries on the front's picture from its own side, so it runs on round both sides with no jump; the one break is
+      // the back's middle (print x 0). Where the halves meet, the front's print x plus the back's is W2: on the made hats
+      // half the girth (C / 2); on the ready-made models their own, measured on their data (the points both halves
+      // share: Beanie 0.3425, Bucket hat 0.3013, Helmet 0.303; main.js marks the ready-made beanie noPom). The Bucket
+      // hat's brim underside (its two strips at the top of the back half) as before.
+      const W2 = this.kind === 'beanie' ? (this.noPom ? 0.3425 : BEANIE_C / 2) : this.kind === 'bucket-hat' ? (this.model?.keys ? 0.3013 : HAT_C / 2) : 0.303;
+      const { minX, maxX, minY } = this.frame, mid = Math.round(size + s * maxX);
+      const top = this.kind === 'bucket-hat' ? Math.max(0, Math.round(size - s * (HAT_UNDER[0] - 0.003 - minY))) : 0;
+      fill(size + s * (minX + maxX - W2), size, top, mid - size, size - top);
+      fill(size + s * (minX + maxX + W2), mid, top, 2 * size - mid, size - top);
+      if (top > 0) fill(size, size, 0, size, top);
+    } else fill(back ? size : 0, back ? size : 0, 0, size, size);
     g.setTransform(at);
   }
 

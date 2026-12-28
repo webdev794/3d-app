@@ -17,6 +17,11 @@ import 'flow_ui.dart';
 import 'showroom.dart' show ColorWheel;
 import 'ui.dart';
 
+/// The Waterproof Jacket's Zips row: its secondary colour itself, not an
+/// area colour of its own (design_document.dart trackRowIsSecondary).
+bool _secondaryRow(AppController c, String key) =>
+    isTrack(c.garment) && trackRowIsSecondary(key, c.zoneColors);
+
 // (RUGBYV 2026-11-20: a track jacket on its 3D model has its stand-up collar only: the Style panel offers no hood.)
 bool _trackModelOn(Map<String, String> z) => ['tjModel', 'tsJacket', 'windbreakerJacket', 'pufferVest', 'womenWindbreaker'].any((f) => RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(z[f] ?? ''));
 
@@ -1414,10 +1419,7 @@ class StudioZoneTool extends StatelessWidget {
         ),
         for (final area
             in (isTrack(c.garment)
-                    ? {
-                        ...trackAreas,
-                        if (c.trackStyle == 'hood') 'collar': 'Hood',
-                      }
+                    ? trackAreasOf(c.zoneColors, c.trackStyle)
                     : isVarsity(c.garment)
                     ? varsityAreas
                     : isBballShorts(c.garment, c.zoneColors)
@@ -1430,7 +1432,10 @@ class StudioZoneTool extends StatelessWidget {
                     ? dressAreas
                     : hoodieAreas)
                 .entries)
-          if (area.key != 'zip' || c.garment == 'Zip hoodie')
+          // (the Waterproof Jacket's Zips row: its secondary colour itself, FIXER34 24 Dec)
+          if (area.key != 'zip' ||
+              c.garment == 'Zip hoodie' ||
+              _secondaryRow(c, area.key))
             Row(
               key: ValueKey('area-${area.key}'),
               children: [
@@ -1448,24 +1453,33 @@ class StudioZoneTool extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     tooltip: '${area.value}: ${ProjectSync.hex(color)}',
                     icon: Icon(
-                      c.zoneColors[area.key] == ProjectSync.hex(color)
+                      (_secondaryRow(c, area.key)
+                                  ? ProjectSync.hex(c.secondaryColor)
+                                  : c.zoneColors[area.key]) ==
+                              ProjectSync.hex(color)
                           ? Icons.check_circle
                           : Icons.circle,
                       color: color,
                       size: 20,
                     ),
-                    onPressed: () => c.edit(
-                      () => c.zoneColors = {
-                        ...c.zoneColors,
-                        area.key: ProjectSync.hex(color),
-                      },
-                    ),
+                    onPressed: () => c.edit(() {
+                      if (_secondaryRow(c, area.key)) {
+                        c.secondaryColor = color;
+                      } else {
+                        c.zoneColors = {
+                          ...c.zoneColors,
+                          area.key: ProjectSync.hex(color),
+                        };
+                      }
+                    }),
                   ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: '${area.value}: back to the kit colours',
                   icon: const Icon(Icons.restart_alt, size: 18),
-                  onPressed: c.zoneColors.containsKey(area.key)
+                  onPressed:
+                      !_secondaryRow(c, area.key) &&
+                          c.zoneColors.containsKey(area.key)
                       ? () => c.edit(
                           () =>
                               c.zoneColors = {...c.zoneColors}

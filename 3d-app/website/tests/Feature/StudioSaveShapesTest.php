@@ -107,12 +107,16 @@ class StudioSaveShapesTest extends TestCase
                 $this->assertContains($part, ProjectRequest::PARTS, "viewer part $part");
             }
         }
-        // Every colour area the viewer reads (design.zoneColors.x, zc.x).
+        // Every colour area the viewer reads (design.zoneColors.x, zc.x) is one a save takes: ProjectRequest::zoneColorKeys(),
+        // the list design.zoneColors is checked against (ZONE_COLORS plus every area a catalog tile look sets, CLIENT598
+        // 2026-11-18), so the model flags that come with their tiles (varsityHoodie, afPants, menTights) count. The app's
+        // test/save_shapes_test.dart checks the same rule.
         $all = implode("\n", array_map('file_get_contents', glob(base_path('viewer/src/*.js'))));
         preg_match_all('/(?:zoneColors\??\.|(?<![.\w])zc\.)([A-Za-z][A-Za-z0-9]*)/', $all, $areas);   // (not a property named zc, e.g. main.js v.zc.toFixed)
         $this->assertNotEmpty($areas[1]);
+        $allowed = ProjectRequest::zoneColorKeys();
         foreach (array_unique($areas[1]) as $area) {
-            $this->assertContains($area, ProjectRequest::ZONE_COLORS, "viewer colour area $area");
+            $this->assertContains($area, $allowed, "viewer colour area $area");
         }
     }
 
