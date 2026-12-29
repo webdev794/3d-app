@@ -136,7 +136,10 @@
 
 /* A short change on hover; none at all for people who ask for less motion. */
 /* Studio "All designs / My designs / Favourites": room at both round ends, so an unselected Favourites does not
-   touch the rim; the text shrinks a little on a narrow panel instead (user 21 Dec, pictures 90/91). */
-.dyo.studio-extended .preset-tabs{padding:3px 6px}
-.dyo.studio-extended .preset-tabs button{padding:7px 5px;font-size:clamp(9.5px,calc((100cqi - 50px) / 16),11px)}
+   touch the rim; the text shrinks a little on a narrow panel instead (user 21 Dec, pictures 90/91). (FIXER40 28 Dec,
+   user: "Why this text going out?": in the 220 px presets column (windows up to 1440 px, also zoomed) 9.5 px was still
+   too big, so Favourites stuck out past the right end. The three words (16.06 x the font size wide) now get the bar's
+   width less a fixed room: about 8.8 px there, 11 px in wider columns, always about 11 px clear of both round ends.) */
+.dyo.studio-extended .preset-tabs{padding:3px 5px;gap:0}
+.dyo.studio-extended .preset-tabs button{padding:7px 3px;font-size:clamp(8.5px,calc((100cqi - 26px) / 16.4),11px)}
 @media(prefers-reduced-motion:reduce){.glass-ui,.dyo.studio-extended{--g-t:0s}}

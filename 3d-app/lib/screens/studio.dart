@@ -28,7 +28,7 @@ import '../design_document.dart'
         isTrack,
         isVarsity,
         studioPatterns,
-        trackAreas,
+        trackAreasOf,
         varsityAreas;
 import '../export_service.dart';
 import '../part_editing.dart' show PartEditing, partLabel, partPiece, partsOf;
@@ -2225,8 +2225,10 @@ class _ColoursToolState extends State<_ColoursTool> {
     super.dispose();
   }
 
+  // (FIXER34 24 Dec, item (c): a track jacket's areas as its rows list them;
+  // the Waterproof Jacket's own: body, hood, hood lining, cuffs and hem band.)
   Map<String, String> get _areas => isTrack(c.garment)
-      ? {...trackAreas, if (c.trackStyle == 'hood') 'collar': 'Hood'}
+      ? trackAreasOf(c.zoneColors, c.trackStyle)
       : isVarsity(c.garment)
       ? varsityAreas
       : isBballShorts(c.garment, c.zoneColors)

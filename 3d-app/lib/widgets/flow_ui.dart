@@ -315,43 +315,58 @@ class ActionChipPill extends StatelessWidget {
     required this.onTap,
     this.selected = false,
     this.icon,
+    this.shrink = false,
   });
   final String label;
   final VoidCallback? onTap;
   final bool selected;
   final IconData? icon;
 
+  /// (FIXER40 28 Dec, user: "Why this text going out?") In a fixed-width slot
+  /// (the Preset designs tabs) the label gets smaller when it would not fit, on
+  /// a narrow phone or with a large system text size, so it always stays inside
+  /// the pill. Off (the default): as before.
+  final bool shrink;
+
   @override
-  Widget build(BuildContext context) => Material(
-    color: selected ? Palette.cyan.withValues(alpha: .16) : Palette.surface,
-    shape: StadiumBorder(
-      side: BorderSide(color: selected ? Palette.cyan : Palette.border),
-    ),
-    child: InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 14, color: Palette.cyan),
-              const SizedBox(width: 6),
+  Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      style: TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+        color: selected ? Palette.cyan : Palette.text,
+      ),
+    );
+    return Material(
+      color: selected ? Palette.cyan.withValues(alpha: .16) : Palette.surface,
+      shape: StadiumBorder(
+        side: BorderSide(color: selected ? Palette.cyan : Palette.border),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 14, color: Palette.cyan),
+                const SizedBox(width: 6),
+              ],
+              if (shrink)
+                Flexible(
+                  child: FittedBox(fit: BoxFit.scaleDown, child: text),
+                )
+              else
+                text,
             ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: selected ? Palette.cyan : Palette.text,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Dots for carousels and onboarding.

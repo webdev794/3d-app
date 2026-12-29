@@ -1571,7 +1571,10 @@ class TeamPresets {
   /// With the kit [c], a 3DEEZI preset for every kit shows on the kit's own
   /// 3D model (client 11 Dec: a basketball singlet on the Basketball kit, not
   /// a T-shirt): presets/kits/<model>_<id>.webp (model_flags.dart
-  /// presetPictureKey), else on its plain garment, else the bundled picture.
+  /// presetPictureKey), else on its plain garment. Client 29 Dec: on every
+  /// garment (the Netball dress showed T-shirts): a model without its pictures
+  /// shows the preset's colours, never the T-shirt picture, and so does a
+  /// picture while it loads (viewer/recipe/preset-pictures.cjs makes them).
   Widget image(Map preset, [AppController? c]) {
     final id = '${preset['id']}';
     final thumb = preset['thumbnail'];
@@ -1584,15 +1587,18 @@ class TeamPresets {
       if (c == null || !general(preset)) return bundled();
       final garment = viewerGarmentOf(c.garment);
       final model = presetPictureKey(garment, c.zoneColors);
+      Widget colours() => swatch(preset);
       Widget kit(String name, Widget Function() otherwise) => Image.asset(
         'assets/images/presets/kits/${name}_$id.webp',
         key: ValueKey('preset-picture-${name}_$id'),
         fit: BoxFit.cover,
+        frameBuilder: (_, child, frame, sync) =>
+            frame == null && !sync ? colours() : child,
         errorBuilder: (_, _, _) => otherwise(),
       );
       return kit(
         model,
-        () => model == garment ? bundled() : kit(garment, bundled),
+        () => model == garment ? colours() : kit(garment, colours),
       );
     }
     if (thumb is String && thumb.startsWith('data:')) {
@@ -2057,6 +2063,8 @@ class _StudioPresetsToolState extends State<StudioPresetsTool> {
                   label,
                   selected: _tab == i,
                   onTap: () => setState(() => _tab = i),
+                  // (FIXER40 28 Dec) never past the pill's round ends.
+                  shrink: true,
                 ),
               ),
               if (i < 2) const SizedBox(width: 6),

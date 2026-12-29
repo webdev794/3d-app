@@ -55,13 +55,14 @@ const isHex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
  * singlet's (flags trainingSinglet, womenSinglet), the Football jersey's (scJersey, also in its Full kit) and the training
  * tee's (every tee but the raglan tee, the rash guard and the women's tee: viewer recipemodels.js, its `wide` model); and
  * the Basketball singlet's armhole bands (bballSinglet: texture.js paintModelSwatches) and the netball dress's armhole
- * binding (netballdress.js). Not the netball bib: its armholes are one binding with its sides and hem (its Edge binding
+ * binding (netballdress.js); and the AFL guernsey's arm hole bands (aflGuernsey: its model's own piece 'part:cuffs|collar',
+ * FIXER43 29 Dec). Not the netball bib: its armholes are one binding with its sides and hem (its Edge binding
  * colour). Their colour is the Sleeve trim, part 'cuffs' (Style, Parts). The apps keep the same list (lib/part_editing.dart
  * hasSleeveTrim).
  */
 export function sleeveTrimOn(garment: string, areas?: Record<string, unknown> | null): boolean {
     const on = (flag: string) => isHex(areas?.[flag]);
-    if (garment === 'singlet') return on('trainingSinglet') || on('womenSinglet') || on('bballSinglet');
+    if (garment === 'singlet') return on('trainingSinglet') || on('womenSinglet') || on('bballSinglet') || on('aflGuernsey');
     if (garment === 'netball-dress') return true;
     if (garment === 'jersey' || garment === 'fullkit') return on('scJersey');
     return garment === 'tee' && !on('raglanTee') && !on('rashGuard') && !on('womenTee');

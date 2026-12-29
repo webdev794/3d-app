@@ -175,6 +175,7 @@ void main() {
       ('Training Tee', <String, Object?>{}),
       ('Training Tee', {'trainingTee': '#f2e52a'}),
       ('Singlet', {'bballSinglet': '#42444c'}),
+      ('Singlet', {'aflGuernsey': '#3e71aa'}),
       ('Netball dress', <String, Object?>{}),
     ]) {
       expect(partsOf(garment, areas), contains('cuffs'), reason: '$garment');

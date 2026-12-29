@@ -103,7 +103,8 @@ String partLabel(String key) => partLabels[key] ?? key;
 /// (scJersey, also in its Full Kit) and the training tee's (every Training
 /// Tee but the raglan tee, the rash guard and the women's tee); and the
 /// Basketball singlet's armhole bands (bballSinglet) and the Netball dress's
-/// armhole binding. Not the netball bib: its armholes are one binding with
+/// armhole binding; and the AFL guernsey's arm hole bands (aflGuernsey,
+/// FIXER43 29 Dec). Not the netball bib: its armholes are one binding with
 /// its sides and hem (its Edge binding colour). Their colour is the Sleeve
 /// trim, part 'cuffs' (Style, Parts). (FIXER38 24 Dec, client: "place
 /// sleeve trim here".)
@@ -111,7 +112,10 @@ bool hasSleeveTrim(String garment, [Map<String, Object?>? areas]) {
   bool on(String flag) => areas?[flag] is String;
   return switch (garment) {
     'Singlet' =>
-      on('trainingSinglet') || on('womenSinglet') || on('bballSinglet'),
+      on('trainingSinglet') ||
+          on('womenSinglet') ||
+          on('bballSinglet') ||
+          on('aflGuernsey'),
     'Netball dress' => true,
     'Jersey' || 'Full Kit' => on('scJersey'),
     'Training Tee' => !on('raglanTee') && !on('rashGuard') && !on('womenTee'),

@@ -82,6 +82,37 @@ void main() {
     await closeApp(tester, c);
   });
 
+  // (FIXER34 24 Dec, item (c)) The Waterproof Jacket: a tap on its hood, hood
+  // lining or cuffs names that part, from the jacket's own areas.
+  testWidgets('a tap on the Waterproof Jacket names its own part', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = await openStudio(tester, 390, 844);
+    c.update(() {
+      c.garment = 'Track jacket';
+      c.trackStyle = 'hood';
+      c.zoneColors = {'waterproofJacket': '#ffffff'};
+    });
+    await tapText(tester, 'Colours');
+    await tester.pumpAndSettle();
+    for (final (area, label) in [
+      ('hood', 'Hood'),
+      ('lining', 'Hood lining'),
+      ('rib', 'Cuffs & hem band'),
+    ]) {
+      c.colourPick!({
+        'type': 'colourPick',
+        'hit': true,
+        'slot': 'main',
+        'area': area,
+      });
+      await tester.pumpAndSettle();
+      expect(find.textContaining('$label: #'), findsOneWidget, reason: area);
+    }
+    await closeApp(tester, c);
+  });
+
   testWidgets('a tap on the pattern: the Pattern tab; a picture pattern '
       'shows the Kit colours tip', (tester) async {
     SharedPreferences.setMockInitialValues({});

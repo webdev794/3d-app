@@ -30,6 +30,8 @@ export function pieceKeyPart(kind, key, x = 0) {
   if (!key) return null;
   if (key === 'collar') return kind === 'socks' ? 'sockBand' : 'collar';
   if (key === 'waistband') return 'waistband';
+  // (FIXER43 29 Dec, Sleeve trim part 3: the AFL guernsey's arm hole bands, 'part:cuffs|collar': the Sleeve trim, part 'cuffs'.)
+  if (key === 'part:cuffs|collar') return 'cuffs';
   const m = /^(?:part|area):([A-Za-z]+)/.exec(key);
   if (!m) return null;
   const name = m[1];
@@ -88,6 +90,8 @@ function setSide(painter, g, back, k = 1, dx = 0) {
 /** The made garment's sleeve outlines on one side (garment metres). */
 const sleeveOutlines = (painter, back) => ['leftSleeve', 'rightSleeve'].flatMap((k) => partRegion(painter.kind, k, back)?.keep ?? []);
 const tracePolys = (g, polys) => { for (const poly of polys) { poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); } };
+// (FIXER43 29 Dec, m-tsl: sleeves as pieces of their own AND own cuff keys = the Training tee; the raglans, AF and RU jerseys keep the old rules.)
+const sleevePieces = (painter) => { const k = painter.model?.ownSleeves && painter.model.keys; return !!k && k.includes('area:leftSleeve') && k.includes('part:leftCuff'); };
 /**
  * The clips of a part on one side, each a function that clips `g` (scale `k`, moved `dx` pixels): its own pieces, and
  * the body's piece (less the sleeve areas for the front or back; only its sleeve area for a sleeve).
@@ -98,6 +102,9 @@ function partClips(painter, fp, e, side, k = 1, dx = 0) {
   if (mode && bp) out.push((g) => {
     g.setTransform(k, 0, 0, k, dx, 0);
     g.clip(bp);
+    // (FIXER31 24 Dec, m-tsl: on a model whose sleeves are pieces of their own (ownSleeves) the body's piece is all body: the
+    // front or back takes all of it (the made garment's sleeve areas cut from it left the Main showing on the shoulders).)
+    if (mode === 'cut' && sleevePieces(painter)) return;
     const polys = mode === 'cut' ? sleeveOutlines(painter, side === 1) : partRegion(painter.kind, mode, side === 1)?.keep ?? [];
     if (mode === 'cut' && !polys.length) return;
     setSide(painter, g, side === 1, k, dx);
@@ -294,7 +301,21 @@ export function paintPieceParts(painter, design, back) {
     // (A sleeve of its own colour only on a model whose sleeves are pieces of their own (ownSleeves, FIXER6 2026-11-27, item 200):
     // its piece's plain colour (main.js partTint) colours it; painted into the print as well it spilled onto the body beside the
     // raglan edge, where the two share print places, in jagged teeth.)
-    if (painter.model?.ownSleeves && /Sleeve$/.test(part) && style.own && !style.pattern && !style.fade && style.opacity >= 1) continue;
+    if (painter.model?.ownSleeves && /Sleeve$/.test(part) && style.own && !style.pattern && !style.fade && style.opacity >= 1) {
+      if (!sleevePieces(painter)) continue;   // (FIXER43 29 Dec: only the Training tee; the raglans / AF / RU keep the old rule)
+      // (FIXER31 24 Dec, m-tsl: its other pieces (the Training tee's cuffs, 'part:leftCuff') still take the sleeve's look in the
+      // print as before its sleeves were pieces of their own: only the sleeve's own pieces are left out.)
+      for (const [ix, ke] of fp.keyed) {
+        const path = ke.paths[side], b = ke.boxes[side];
+        if (!path || !b || !ke.parts.has(part) || /^(?:part|area):(?:left|right)Sleeve/.test(painter.model.keys[ix])) continue;
+        g.save();
+        clipTo(path);
+        painter.side(back);
+        painter.paintPartLook(design, style, boxOf(painter, b), painter.baseFill(design));
+        g.restore();
+      }
+      continue;
+    }
     if (whole(part)) continue;
     for (const clip of partClips(painter, fp, e, side)) {
       g.save();
