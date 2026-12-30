@@ -1,0 +1,9 @@
+# FIXER44 30 Dec: the 3DEEZI apps read the painted colour-area maps (*.json) in this folder from this site. On a phone the
+# app's 3D view is a page inside the app, so the browser needs this permission to read them. Reading only (GET), these .json
+# files only; nothing else on the site changes. Without mod_headers this does nothing (the apps then use the models' own areas).
+<IfModule mod_headers.c>
+  <FilesMatch "\.json$">
+    Header always set Access-Control-Allow-Origin "*"
+    Header always set Access-Control-Allow-Methods "GET"
+  </FilesMatch>
+</IfModule>

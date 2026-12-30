@@ -23,7 +23,13 @@ bool _secondaryRow(AppController c, String key) =>
     isTrack(c.garment) && trackRowIsSecondary(key, c.zoneColors);
 
 // (RUGBYV 2026-11-20: a track jacket on its 3D model has its stand-up collar only: the Style panel offers no hood.)
-bool _trackModelOn(Map<String, String> z) => ['tjModel', 'tsJacket', 'windbreakerJacket', 'pufferVest', 'womenWindbreaker'].any((f) => RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(z[f] ?? ''));
+bool _trackModelOn(Map<String, String> z) => [
+  'tjModel',
+  'tsJacket',
+  'windbreakerJacket',
+  'pufferVest',
+  'womenWindbreaker',
+].any((f) => RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(z[f] ?? ''));
 
 /// "1 panel", "6 panels": a print layout's panels on the kit.
 String _panels(int n) => '$n panel${n == 1 ? '' : 's'}';
@@ -41,7 +47,12 @@ List<String>? viewerPieceAreas;
 List<(String, String)> patternAreas(String garment, {String? trackStyle}) {
   final all = _patternAreas(garment, trackStyle: trackStyle);
   final shown = viewerPieceAreas;
-  return shown == null ? all : [for (final a in all) if (shown.contains(a.$1)) a];
+  return shown == null
+      ? all
+      : [
+          for (final a in all)
+            if (shown.contains(a.$1)) a,
+        ];
 }
 
 List<(String, String)> _patternAreas(String garment, {String? trackStyle}) {
@@ -245,10 +256,15 @@ class _StudioArtworkToolState extends State<StudioArtworkTool> {
         !(ending == '.jpg' && lower.endsWith('.jpeg'))) {
       name += ending;
     }
-    await _putOn(name, () async {
-      final url = await c.api.assetDataUrl(id);
-      return base64Decode(url.substring(url.indexOf(',') + 1));
-    }, picture: picture, kept: id);
+    await _putOn(
+      name,
+      () async {
+        final url = await c.api.assetDataUrl(id);
+        return base64Decode(url.substring(url.indexOf(',') + 1));
+      },
+      picture: picture,
+      kept: id,
+    );
   }
 
   void _add(Map<String, dynamic> layer) {
@@ -1385,7 +1401,10 @@ class StudioZoneTool extends StatelessWidget {
             key: const ValueKey('track-style'),
             // (RUGBYV 2026-11-20: on a track jacket model (flags tjModel, tsJacket) only the stand-up collar: no hood.)
             segments: [
-              const ButtonSegment(value: 'collar', label: Text('Stand-up collar')),
+              const ButtonSegment(
+                value: 'collar',
+                label: Text('Stand-up collar'),
+              ),
               if (!_trackModelOn(c.zoneColors))
                 const ButtonSegment(value: 'hood', label: Text('Hood')),
             ],
@@ -1575,9 +1594,17 @@ class TeamPresets {
   /// garment (the Netball dress showed T-shirts): a model without its pictures
   /// shows the preset's colours, never the T-shirt picture, and so does a
   /// picture while it loads (viewer/recipe/preset-pictures.cjs makes them).
+  /// A preset saved by hand (user 30 Dec: "Correct model should show in 'All
+  /// designs'"): see [handSaved].
   Widget image(Map preset, [AppController? c]) {
     final id = '${preset['id']}';
     final thumb = preset['thumbnail'];
+    if (c != null && !bundledIds.contains(id) && handSaved(preset)) {
+      return handSavedImage(
+        preset,
+        presetPictureKey(viewerGarmentOf(c.garment), c.zoneColors),
+      );
+    }
     if (bundledIds.contains(id)) {
       Widget bundled() => Image.asset(
         'assets/images/presets/$id.webp',
@@ -1616,6 +1643,70 @@ class TeamPresets {
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => swatch(preset),
       );
+    }
+    return swatch(preset);
+  }
+
+  /// A preset saved by hand (a customer's own, or a 3DEEZI one saved in the
+  /// website's Studio): it carries its still or its pictures for everyone.
+  static bool handSaved(Map preset) {
+    final thumb = preset['thumbnail'];
+    return preset['mine'] == true ||
+        preset.containsKey('pictures') ||
+        (thumb is String && thumb.startsWith('data:'));
+  }
+
+  /// The 3D model a preset was saved on (its garment and model flags).
+  static String savedOn(Map preset) {
+    final d = (preset['design'] as Map?) ?? const {};
+    final zc = d['zoneColors'];
+    return presetPictureKey(
+      '${d['garment'] ?? preset['garment'] ?? 'jersey'}',
+      {
+        if (zc is Map)
+          for (final e in zc.entries)
+            if (e.value is String) '${e.key}': e.value as String,
+      },
+    );
+  }
+
+  /// A preset saved by hand on the open 3D model [model]: its picture for
+  /// everyone there (a 3DEEZI one, drawn in a staff member's computer browser:
+  /// website PresetController::picture), else its own still when it was saved
+  /// on this model, else its colours: never the still of another garment.
+  static Widget handSavedImage(Map preset, String model) {
+    final pictures = preset['pictures'];
+    final shared = pictures is Map ? pictures[model] : null;
+    if (shared is String && shared.startsWith('http')) {
+      return Image.network(
+        shared,
+        key: ValueKey('preset-shared-${preset['id']}-$model'),
+        fit: BoxFit.cover,
+        frameBuilder: (_, child, frame, sync) =>
+            frame == null && !sync ? swatch(preset) : child,
+        errorBuilder: (_, _, _) => swatch(preset),
+      );
+    }
+    final thumb = preset['thumbnail'];
+    if (savedOn(preset) == model && thumb is String) {
+      try {
+        if (thumb.startsWith('data:')) {
+          return Image.memory(
+            base64Decode(thumb.substring(thumb.indexOf(',') + 1)),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => swatch(preset),
+          );
+        }
+        if (thumb.startsWith('http')) {
+          return Image.network(
+            thumb,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => swatch(preset),
+          );
+        }
+      } on Object {
+        // The colours below.
+      }
     }
     return swatch(preset);
   }
@@ -1839,9 +1930,11 @@ class _StudioPresetsToolState extends State<StudioPresetsTool> {
     );
     if (!mine) return card;
     final p = preset.cast<String, dynamic>();
+    // (expand: the card fills its place as before, and _grid can measure it.)
     return Stack(
+      fit: StackFit.expand,
       children: [
-        Positioned.fill(child: card),
+        card,
         Positioned(
           right: 2,
           top: 2,
@@ -1913,11 +2006,8 @@ class _StudioPresetsToolState extends State<StudioPresetsTool> {
         .catchError((Object _) => false);
   }
 
-  Future<void> _apply(
-    String name,
-    Map<String, dynamic> design, {
-    String? id,
-  }) => applyStudioPreset(context, c, name, design, id: id);
+  Future<void> _apply(String name, Map<String, dynamic> design, {String? id}) =>
+      applyStudioPreset(context, c, name, design, id: id);
 
   /// YOUR DESIGN, first in All designs and My designs.
   List<Widget> _own() {
@@ -2033,14 +2123,37 @@ class _StudioPresetsToolState extends State<StudioPresetsTool> {
     ),
   );
 
-  Widget _grid(List<Widget> children) => GridView.count(
-    crossAxisCount: 2,
-    shrinkWrap: true,
-    physics: const NeverScrollableScrollPhysics(),
-    mainAxisSpacing: 10,
-    crossAxisSpacing: 10,
-    childAspectRatio: .74,
-    children: children,
+  /// Two cards a row, each as tall as before (width / .74); a row grows only
+  /// when a card's words need more room (a 320 px phone, large text), so no
+  /// card runs past its place (user 30 Dec, APP-SMALL-PHONE-PRESETS).
+  Widget _grid(List<Widget> children) => LayoutBuilder(
+    builder: (context, box) {
+      final width = (box.maxWidth - 10) / 2;
+      Widget cell(int i) => i < children.length
+          ? ConstrainedBox(
+              constraints: BoxConstraints(minHeight: width / .74),
+              child: children[i],
+            )
+          : const SizedBox();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 10),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cell(i)),
+                  const SizedBox(width: 10),
+                  Expanded(child: cell(i + 1)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    },
   );
 
   @override

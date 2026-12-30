@@ -504,6 +504,15 @@ Map<String, dynamic> tileLook(String name, {String? picture}) {
     'sides': {
       'zones': solid(['sides']),
     },
+    // (FIXER45 30 Dec, the user: the American Football Compression Top opens
+    // the same long-sleeve top as on the website, the rash guard's model. The
+    // website's tile gets that model's flag from its picture's extras
+    // (config/catalog.php $sleeveThree); applyTileModel reads a tile's look
+    // without its picture, so the flag is in this look too.)
+    'sidesRashGuardModel': {
+      'zones': solid(['sides']),
+      'zoneColors': <String, String>{'rashGuard': '#ffffff'},
+    },
     'sleeves': {
       'zones': solid(['sleeves', 'sides']),
     },
@@ -2382,7 +2391,9 @@ const _sportTiles = <String, List<GarmentTile>>{
       'Long-sleeve base layer under the pads.',
       'Training Tee',
       image: 'nfl-compression-top',
-      look: 'sides',
+      // (the 'sides' look on the rash guard's long-sleeve model, as the
+      // website's tile: FIXER45 30 Dec)
+      look: 'sidesRashGuardModel',
     ),
     // (Client 1201: every garment of the sport opens, none 'coming soon'.)
     GarmentTile.nearest(

@@ -113,6 +113,29 @@ void main() {
     await closeApp(tester, c);
   });
 
+  testWidgets('a part tap on the Waterproof Jacket cuffs and hem band opens '
+      'their own colour', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = await openStudio(tester, 390, 844);
+    c.update(() {
+      c.garment = 'Track jacket';
+      c.trackStyle = 'hood';
+      c.zoneColors = {'waterproofJacket': '#ffffff'};
+    });
+    await tester.pumpAndSettle();
+    expect(c.partPick, isNotNull);
+    c.partPick!({
+      'type': 'partPick',
+      'hit': true,
+      'partKey': 'front',
+      'side': 'front',
+      'area': 'rib',
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cuffs & hem band: #'), findsOneWidget);
+    await closeApp(tester, c);
+  });
+
   testWidgets('a tap on the pattern: the Pattern tab; a picture pattern '
       'shows the Kit colours tip', (tester) async {
     SharedPreferences.setMockInitialValues({});

@@ -27,7 +27,7 @@ import GradientFlyout, { gradientOf, gradientPatch, makeGradient, stopsOf, cssGr
 import type { Gradient } from '../components/KitViewer';
 import { WordLook } from '../components/WordLook';
 import { StylePanel, NeckDetail, StyleIcon } from '../components/StylePanel';
-import { tileOfDesign, withPrimaryBody, withTileModel } from '../modelFlags';
+import { presetPictureKey, tileOfDesign, withPrimaryBody, withTileModel } from '../modelFlags';
 import '../../css/studio-tools.css';
 
 type Tool = 'ai' | 'garment' | 'style' | 'colours' | 'parts' | 'patterns' | 'logos' | 'text' | 'numbers' | 'presets';
@@ -396,9 +396,13 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
   useEffect(() => {
     const now = designSignature(draft.design), own = ownState.own;
     if (own && designSignature(own.design) === now) { if (ownState.preset) setOwnState(s => ({ ...s, preset: false })); return; }
-    if (ownState.preset) return;
+    // (User 28 Dec: "why it show different model in my design?" Another garment or 3D model opened (a tile, the rail):
+    // YOUR DESIGN starts again on it, without the other garment's still, also after a preset.)
+    const modelOf = (d: Design) => presetPictureKey(d.garment ?? 'jersey', d.zoneColors as Record<string, string> | null);
+    const otherModel = !!own && modelOf(own.design) !== modelOf(draft.design);
+    if (ownState.preset && !otherModel) return;
     if (!own && now === designSignature({ ...defaultDesign, garment: draft.design.garment })) return;
-    setOwnState(s => ({ own: { design: draft.design, thumb: s.own?.thumb }, preset: false }));
+    setOwnState(s => ({ own: { design: draft.design, thumb: otherModel ? undefined : s.own?.thumb }, preset: false }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.design]);
   // YOUR DESIGN's still follows the user's own kit (THUMB 2026-11-12): a moment after the changes stop, the 3D view
@@ -849,7 +853,7 @@ export default function Studio({ draft, onChange, catalog, requireAuth, onNotice
       </section>}
 
       <div className={`dyo-stage ${viewerModal ? 'viewer-modal' : ''}`} ref={stage}>
-        <KitViewer ref={viewer} onAreas={setViewerAreas} colourPick={tool === 'colours' && !board} onColourPick={onColourPick} partPick={(tool === 'parts' || tool === null) && !board} onPartPick={onPartPick} objectEdit={!board} onMarkText={typeWord} design={draft.design} view={view} rotating={rotating} board={board} onLayers={layers => edit({ layers })} onMarks={marks => edit({ marks })} onModal={setViewerModal} onShown={shown => setSettling(was => (was != null && new RegExp(`"asset":${was}\\b`).test(shown) ? null : was))} onLayoutError={message => { setSettling(null); onNotice(`Print layout: ${message} The kit is shown without it (Artwork › Factory print layout).`); }} onSelection={setSelectedLayer} onReady={() => setReady(true)} className="studio-viewer" />
+        <KitViewer ref={viewer} onAreas={setViewerAreas} colourPick={tool === 'colours' && !board} onColourPick={onColourPick} partPick={(tool === 'parts' || tool === null) && !board} onPartPick={onPartPick} objectEdit={!board} onMarkText={typeWord} design={draft.design} view={view} rotating={rotating} board={board} onLayers={layers => edit({ layers })} onMarks={marks => edit({ marks })} onModal={setViewerModal} onShown={shown => setSettling(was => (was != null && new RegExp(`"asset":${was}\\b`).test(shown) ? null : was))} onLayoutError={message => { setSettling(null); onNotice(`Print layout: ${message} The kit is shown without it (Artwork › Factory print layout).`); }} onSelection={setSelectedLayer} onView={v => { setView(v); setRotating(false); }} onReady={() => setReady(true)} className="studio-viewer" />
         {((draft.pendingDrawing && !viewerModal) || settling != null) && <div className="stage-placing" role="status"><LoaderCircle className="spin" size={34} /><strong>Putting your design on the 3D model…</strong><span>Your garment and your picture are loading. This takes a moment.</span></div>}
         {tool === 'style' && !board && !viewerModal && <NeckDetail design={draft.design} viewer={viewer} ready={ready} />}
         {tool === 'patterns' && !viewerModal && <PatternsFloat design={draft.design} area={area} areas={areas} onArea={setZone} applyPattern={applyPattern} ink={patternInkOf(draft.design)} signedIn={!!user} requireAuth={requireAuth} edit={edit} onNotice={onNotice} onClose={() => setTool(keptPanel.current)} onDragging={setPatternDrag}

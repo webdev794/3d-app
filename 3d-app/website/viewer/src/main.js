@@ -350,6 +350,15 @@ function addRelief(target, painter) {
   const tintBlend = pieced && !!painter.model?.tintBlend;
   // (AFJ 2026-12-07, data `ownEdge`, the rash guard: on a line between two pieces each side mixes in its own colour by its own weight.)
   const ownEdge = pieced && !!painter.model?.ownEdge;
+  // (FIXER43 30 Dec, m-tsu2, TESTER17 485: a model whose sleeves are pieces of their own with cuff pieces (piecepaint.js
+  // sleevePieces, the Training tee): its sleeve triangles sharing print places with the body (piecepaint.js markSleeveOverlap,
+  // per point `pieceO`, made here all 0) drawn wholly in their sleeve's own plain colour, so the body there keeps its own look.)
+  const sleeveO = pieced && !!painter.model?.ownSleeves && painter.model.keys.includes('area:leftSleeve') && painter.model.keys.includes('part:leftCuff') && !!painter.pieceGeometry?.getAttribute('position') ? ['area:leftSleeve', 'area:rightSleeve'].map((k) => painter.model.keys.indexOf(k)).map((k) => (k < 0 ? 999 : k)) : null;
+  if (sleeveO && !painter.pieceGeometry.getAttribute('pieceO')) painter.pieceGeometry.setAttribute('pieceO', new THREE.BufferAttribute(new Float32Array(painter.pieceGeometry.getAttribute('position').count), 1));
+  // (FIXER43 30 Dec, m-tsu5: its cuffs' triangles there too: a cuff that prints its sleeve's look (partTint weight 0) drawn in
+  // that sleeve's own plain colour, a cuff with a colour of its own (weight 1) wholly in it; else the body's colour showed there
+  // as streaks along the sleeve hems under the arms.)
+  const cuffO = sleeveO ? ['part:leftCuff', 'part:rightCuff'].map((k) => painter.model.keys.indexOf(k)).map((k) => (k < 0 ? 999 : k)) : null;
   // (A model whose data asks for it (`narrowEdge`, RUGBYJ 2026-11-18: the rugby jersey's folded sleeve openings showed specks of
   // the edge light): the edge light only right at the outline, as the Football jersey's; RUGBYJ 2026-11-19, QATEST -365: still
   // pale dots along the openings' folded rims, so none at all on it.)
@@ -378,7 +387,7 @@ function addRelief(target, painter) {
   /* FIXER17f: under a design picture the fold takes the other half's place (paintAll) */ if (Array.isArray(painter.sideFold)) target.userData.sfCross ??= { value: 0 };
   /* FIXER17c: the side seams' fold per pixel (u of the fold: front +x, front -x, back +x, back -x) */ const sideFold = !halfCut && Array.isArray(painter.sideFold) && painter.sideFold.length === 4 && painter.sideFold.every(Number.isFinite) ? painter.sideFold : null;
   /* FIXER17d: tights' hip gap under the wordmark (uv box u0 v0 u1 v1, stretch, blank uv, span) */ const hipGap = !halfCut && !sideFold && Array.isArray(painter.hipGap) && painter.hipGap.length === 8 && painter.hipGap.every(Number.isFinite) ? painter.hipGap : null; if (hipGap) target.userData.hgOff ??= { value: 0 }; /* FIXER21-FIT */
-  target.customProgramCacheKey = () => (cordEdge ? '-ce33' : '') + (cordFlat ? '-cf43' : '') + (poi ? '-poi30' : '') + (edgeCut ? '-ec28' : '') + (knSides ? '-kn15' : '') + (ibIn ? '-ib15' : '') + (hipGap ? `-hg17-${hipGap.map((v) => (+v).toFixed(5)).join('_')}` : '') + (sideFold ? `-sf17-${sideFold.map((v) => v.toFixed(5)).join('_')}` : '') + (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (ownEdge ? '-ownedge' : '') + (altUv ? '-altuv' : '') + (inkSwap ? '-inkswap' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (nring ? `-nring${JSON.stringify(nring)}` : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '') + (panSeam ? '-ps17' : '') + (picZone ? '-pz17' : '');
+  target.customProgramCacheKey = () => (sleeveO ? '-po43c' : '') + (cordEdge ? '-ce33' : '') + (cordFlat ? '-cf43' : '') + (poi ? '-poi30' : '') + (edgeCut ? '-ec28' : '') + (knSides ? '-kn15' : '') + (ibIn ? '-ib15' : '') + (hipGap ? `-hg17-${hipGap.map((v) => (+v).toFixed(5)).join('_')}` : '') + (sideFold ? `-sf17-${sideFold.map((v) => v.toFixed(5)).join('_')}` : '') + (LOOK2 ? 'sewing-relief-2' : 'sewing-relief') + (skirtLight ? '-skirt' : '') + (Q ? '-edge' : '') + (dress ? '-dress' : '') + (bball ? '-bball' : '') + (matte ? '-matte' : '') + (keyed ? '-parts' : '') + (pieced ? `-pieces${lipKey}` : '') + (insideCloth ? '-insidecloth' : '') + (partFwd ? `-pf${partFwd.key}_${partFwd.m.toFixed(4)}` : '') + (narrowEdge ? '-narrowedge' : '') + (tintBlend ? '-tintblend' : '') + (ownEdge ? '-ownedge' : '') + (altUv ? '-altuv' : '') + (inkSwap ? '-inkswap' : '') + (backPlain ? '-backplain' : '') + (innerPlain ? '-inner' : '') + (nring ? `-nring${JSON.stringify(nring)}` : '') + (slab ? `-slab${JSON.stringify(slab).replace(/[^0-9a-z.,-]/gi, '')}` : '') + (mcHide ? `-mc${mcHide.keys.join('_')}${mcV ? `v${mcV.apexY.toFixed(4)}_${mcV.slope.toFixed(4)}` : ''}` : '') + (halfCut != null ? `-hc${halfCut.toFixed(4)}` : '') + (band2 ? `-b2${band2}` : '') + (band3 ? `-b3${band3}` : '') + (panSeam ? '-ps17' : '') + (picZone ? '-pz17' : '');
   target.onBeforeCompile = (shader) => {
     if (innerPlain) {
       shader.uniforms.insidePlain = target.userData.insidePlain;
@@ -403,10 +412,10 @@ function addRelief(target, painter) {
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n\tif ( pieceLip && dot( normal, vViewPosition ) < 0.0 ) normal = - normal;');
       shader.uniforms.pieceMain = target.userData.pieceMain; /* FIXER29-AFC */ if (nring?.rest) { shader.uniforms.nrRest = target.userData.nrRest; shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 nrRest;'); } /* FIXER22-NB */ if (band2L) { shader.uniforms.b2Box = target.userData.b2Box; shader.uniforms.b2Ink = target.userData.b2Ink; } if (inkSwap) shader.uniforms.pieceInk = target.userData.pieceInk; if (colPic) shader.uniforms.collarPic = target.userData.collarPic; if (panSeam) shader.uniforms.panelFill = target.userData.panelFill;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;${band2 ? '\nattribute float band2;\nvarying float vBand2;' + (band2L ? '\nvarying float vB2X;' : '') : ''}${band3 ? '\nattribute vec2 band3;\nvarying vec2 vBand3;' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nattribute vec2 uvBody;\nvarying vec2 vUvBody;' : ''}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvPiece = piece;${band2 ? '\n\tvBand2 = band2;' + (band2L ? '\n\tvB2X = position.x;' : '') : ''}${band3 ? '\n\tvBand3 = band3;' : ''}${mcHide ? '\n\tvMcPos = position;' : ''}${slab ? '\n\tvSlabPos = position;' : ''}${nring ? '\n\tvNrPos = position;' : ''}${altUv ? '\n\t#ifdef USE_MAP\n\tvUvBody = ( mapTransform * vec3( uvBody, 1 ) ).xy;\n\t#endif' : ''}`);
+        .replace('#include <common>', `#include <common>\nattribute vec3 piece;\nvarying vec3 vPiece;${sleeveO ? '\nattribute float pieceO;\nvarying float vPieceO;' : ''}${band2 ? '\nattribute float band2;\nvarying float vBand2;' + (band2L ? '\nvarying float vB2X;' : '') : ''}${band3 ? '\nattribute vec2 band3;\nvarying vec2 vBand3;' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nattribute vec2 uvBody;\nvarying vec2 vUvBody;' : ''}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n\tvPiece = piece;${sleeveO ? '\n\tvPieceO = pieceO;' : ''}${band2 ? '\n\tvBand2 = band2;' + (band2L ? '\n\tvB2X = position.x;' : '') : ''}${band3 ? '\n\tvBand3 = band3;' : ''}${mcHide ? '\n\tvMcPos = position;' : ''}${slab ? '\n\tvSlabPos = position;' : ''}${nring ? '\n\tvNrPos = position;' : ''}${altUv ? '\n\t#ifdef USE_MAP\n\tvUvBody = ( mapTransform * vec3( uvBody, 1 ) ).xy;\n\t#endif' : ''}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${colPic ? '\nuniform float collarPic;' : ''}${picZone ? ['L', 'R'].map((k) => `\nconst vec2 pz${k}[ ${picZone.nx * picZone.ny} ] = vec2[ ${picZone.nx * picZone.ny} ]( ${Array.from({ length: picZone.nx * picZone.ny }, (_, i) => `vec2( ${(+picZone[k][i * 2]).toFixed(5)}, ${(+picZone[k][i * 2 + 1]).toFixed(5)} )`).join(', ')} );`).join('') : ''}${panSeam ? `\nuniform vec3 panelFill;\nconst vec4 psL[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.L.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );\nconst vec4 psR[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.R.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );` : ''}${inkSwap ? '\nuniform float pieceInk;' : ''}${band2 ? '\nvarying float vBand2;' + (band2L ? '\nvarying float vB2X;\nuniform vec4 b2Box;\nuniform vec3 b2Ink;' : '') : ''}${band3 ? '\nvarying vec2 vBand3;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vPiece;\nuniform vec3 pieceMain;${sleeveO ? '\nvarying float vPieceO;' : ''}${colPic ? '\nuniform float collarPic;' : ''}${picZone ? ['L', 'R'].map((k) => `\nconst vec2 pz${k}[ ${picZone.nx * picZone.ny} ] = vec2[ ${picZone.nx * picZone.ny} ]( ${Array.from({ length: picZone.nx * picZone.ny }, (_, i) => `vec2( ${(+picZone[k][i * 2]).toFixed(5)}, ${(+picZone[k][i * 2 + 1]).toFixed(5)} )`).join(', ')} );`).join('') : ''}${panSeam ? `\nuniform vec3 panelFill;\nconst vec4 psL[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.L.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );\nconst vec4 psR[ ${panSeam.n} ] = vec4[ ${panSeam.n} ]( ${panSeam.R.map((q) => `vec4( ${q.map((v) => (+v).toFixed(5)).join(', ')} )`).join(', ')} );` : ''}${inkSwap ? '\nuniform float pieceInk;' : ''}${band2 ? '\nvarying float vBand2;' + (band2L ? '\nvarying float vB2X;\nuniform vec4 b2Box;\nuniform vec3 b2Ink;' : '') : ''}${band3 ? '\nvarying vec2 vBand3;' : ''}${tintBlend ? '\nfloat pieceSegD( vec3 c, vec3 a, vec3 b ) { vec3 ab = b - a; float t = clamp( dot( c - a, ab ) / max( dot( ab, ab ), 1e-5 ), 0.0, 1.0 ); return distance( c, a + ab * t ); }' : ''}${mcHide ? '\nvarying vec3 vMcPos;' : ''}${slab ? '\nvarying vec3 vSlabPos;' : ''}${nring ? '\nvarying vec3 vNrPos;' : ''}${altUv ? '\nvarying vec2 vUvBody;' : ''}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 	int pieceA = int( vPiece.x + 0.5 ) - 1, pieceB = int( vPiece.y + 0.5 ) - 1;${altUv ? '\n\tif ( pieceA > 200 ) pieceA = -2;\n\tif ( pieceB > 200 ) pieceB = -2;\n\tbool pbA = pieceA >= 99 && pieceA < 149, pbB = pieceB >= 99 && pieceB < 149;\n\tif ( pieceA >= 99 && pieceA < 200 ) pieceA -= pieceA >= 149 ? 150 : 100;\n\tif ( pieceB >= 99 && pieceB < 200 ) pieceB -= pieceB >= 149 ? 150 : 100;' : ''}
 	float pieceSide = pieceA == pieceB ? 1.0 : clamp( 0.5 + vPiece.z / max( fwidth( vPiece.z ), 1e-4 ), 0.0, 1.0 );${altUv ? '\n#ifdef USE_MAP\n\tif ( ( pieceSide >= 0.5 ? ( pbA ? -1 : pieceA ) : ( pbB ? -1 : pieceB ) ) == -1 ) diffuseColor = vec4( diffuse, opacity ) * texture2D( map, vUvBody );\n#endif' : ''}${mcHide ? `
@@ -425,7 +434,7 @@ ${picZone ? `#ifdef USE_MAP
 ` : ''}	vec4 pieceTA = pieceA >= 0 ? partTint[ min( pieceA, ${PART_TINTS - 1} ) ] : vec4( 0.0 ), pieceTB = pieceB >= 0 ? partTint[ min( pieceB, ${PART_TINTS - 1} ) ] : vec4( 0.0 );${colPic ? '\n\tif ( collarPic > 0.5 && vSlabPos.z > 0.0 && abs( vSlabPos.x ) > 0.05 && vSlabPos.y < 0.67 ) { if ( pieceA == 0 ) pieceTA = vec4( 0.0 ); if ( pieceB == 0 ) pieceTB = vec4( 0.0 ); }' : ''}
 	float pieceFA = step( 0.5, pieceTA.w ), pieceFB = step( 0.5, pieceTB.w ), pieceF = mix( pieceFB, pieceFA, pieceSide );
 	vec3 pieceRep = ( pieceTA.rgb * pieceFA * pieceSide + pieceTB.rgb * pieceFB * ( 1.0 - pieceSide ) ) / max( pieceF, 1e-3 );
-	float pieceFull = mix( step( 1.5, pieceTB.w ), step( 1.5, pieceTA.w ), pieceSide );
+	float pieceFull = mix( step( 1.5, pieceTB.w ), step( 1.5, pieceTA.w ), pieceSide );${sleeveO ? `\n\tpieceFull = max( pieceFull, vPieceO * mix( ( pieceB == ${sleeveO[0]} || pieceB == ${sleeveO[1]} ) ? 1.0 : 0.0, ( pieceA == ${sleeveO[0]} || pieceA == ${sleeveO[1]} ) ? 1.0 : 0.0, pieceSide ) );` : ''}${cuffO ? `\n\t{ int cuK = pieceSide >= 0.5 ? pieceA : pieceB; if ( vPieceO > 0.0 && ( cuK == ${cuffO[0]} || cuK == ${cuffO[1]} ) ) { vec4 cuT = partTint[ min( cuK, ${PART_TINTS - 1} ) ], cuS = partTint[ min( cuK == ${cuffO[0]} ? ${sleeveO[0]} : ${sleeveO[1]}, ${PART_TINTS - 1} ) ]; if ( cuT.w >= 0.5 ) pieceFull = max( pieceFull, vPieceO ); else if ( cuS.w >= 0.5 ) { pieceRep = cuS.rgb; pieceF = vPieceO; pieceFull = 1.0; } } }` : ''}
 ${inkSwap ? '\tvec3 isC0 = diffuseColor.rgb;\n' : ''}	float pieceW = pieceF * max( pieceFull, 1.0 - smoothstep( 0.05, 0.16, ${tintBlend ? '( pieceA != pieceB && pieceFA * pieceFB > 0.5 && abs( vPiece.z ) < 20.0 ? pieceSegD( diffuseColor.rgb, pieceMain, pieceRep ) : distance( diffuseColor.rgb, pieceMain ) )' : 'distance( diffuseColor.rgb, pieceMain )'} ) );
 ${ownEdge ? ' { float oeM = 1.0 - smoothstep( 0.05, 0.16, distance( diffuseColor.rgb, pieceMain ) ); float oeA = pieceFA * max( step( 1.5, pieceTA.w ), oeM ), oeB = pieceFB * max( step( 1.5, pieceTB.w ), oeM ); pieceW = mix( oeB, oeA, pieceSide ); pieceRep = ( pieceTA.rgb * oeA * pieceSide + pieceTB.rgb * oeB * ( 1.0 - pieceSide ) ) / max( pieceW, 1e-3 ); }' : ''}
 	${band2L ? 'vec3 b2Print = diffuseColor.rgb; ' : ''}diffuseColor.rgb = mix( diffuseColor.rgb, pieceRep, pieceW );${inkSwap ? '\n\tvec3 isM = pow( max( pieceMain, 0.0 ), vec3( 0.4545 ) ), isR = pow( max( pieceRep, 0.0 ), vec3( 0.4545 ) ), isAB = isR - isM, isC = pow( max( isC0, 0.0 ), vec3( 0.4545 ) );\n\tfloat isT = clamp( dot( isC - isM, isAB ) / max( dot( isAB, isAB ), 1e-5 ), 0.0, 1.0 );\n\tfloat isW = pieceInk * pieceF * ( 1.0 - pieceFull ) * step( -1.0, pieceMain.x ) * step( 0.02, dot( isAB, isAB ) ) * ( 1.0 - smoothstep( 0.06, 0.14, distance( isC, isM + isAB * isT ) ) );\n\tvec3 isOut = pow( mix( isR, isM, isT ), vec3( 2.2 ) );' + '\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, isOut, isW );' : ''}${band3 ? `
@@ -2597,7 +2606,9 @@ async function checkLayout({ id, src, name = 'Print layout', asset = null, drawi
     if (drawing) {
       // Only garment shapes are named front and back (a mock-up's detail panels, a photo's shapes are not); with no
       // clean pair the person is told, and chooses (the check screen will not put a non-garment shape on the kit).
-      let usable = file.found.map(garmentShape);
+      // (FIXER41 30 Dec, the user: a flat drawing's pieces drawn apart (its front and back plain boxes, its two sleeves beside them:
+      // layout.js `piece`) are the garment's too; one of them read as a garment shape no longer greyed out the others)
+      let usable = file.found.map((p) => garmentShape(p) || !!p.piece);
       // (Client 1201: no shape read as a garment: the check screen still opens with the drawn shapes, so the person marks
       // the front and the back, instead of nothing going on the kit.)
       if (!usable.some(Boolean)) usable = file.found.map((p) => !p.frame && (p.x1 - p.x0) * (p.y1 - p.y0) > 0.02 * (file.image?.width ?? 1) * (file.image?.height ?? 1));
@@ -2614,13 +2625,13 @@ async function checkLayout({ id, src, name = 'Print layout', asset = null, drawi
       // The garment it is: the one asked for when the host knows it (`known`: a 3DEEZI TEAM request names it), else from
       // its shape: sleeves make it a jersey, tee or polo (the one asked for, else a jersey). The person can still change it.
       const main = file.found.find((p) => p.role === 'front') ?? file.found.find((p) => p.role === 'back');
-      const sleeved = main ? sleevedShape(main.outline) : false;
+      const sleeved = main ? sleevedShape(main.outline) || file.found.some((p) => p.piece && /^sleeve[LR]$/.test(p.role)) : false;   /* FIXER41: or its sleeves drawn apart */
       const guess = /* FIXER20-KT */ kitTop() ?? (known && Object.hasOwn(DRAWN, garment) ? garment : sleeved ? (['jersey', 'nfljersey', 'shooting-shirt', 'tee', 'polo', 'pocketpolo'].includes(garment) ? garment : ['jersey', 'nfljersey', 'shooting-shirt', 'tee', 'polo', 'pocketpolo'].includes(design.garment) ? design.garment : 'jersey') : [garment, design.garment].includes('netball-dress') ? 'netball-dress' : 'singlet');
       options = {
         drawing: true,
         garments: Object.fromEntries(Object.keys(DRAWN).map((g) => [g, DRAWN_NAMES[g] ?? g])),
         garment: guess,
-        dots: file.found.map((p, i) => (usable[i] ? Object.values(drawingSides(p.outline, sleevedShape(p.outline)).corners).map((k) => p.outline[k]) : [])),
+        dots: file.found.map((p, i) => (usable[i] && !p.piece ? Object.values(drawingSides(p.outline, sleevedShape(p.outline)).corners).map((k) => p.outline[k]) : [])),
         usable,
         warning: !named || many ? 'This looks like a photo or presentation mockup. Use your flat design (front and back drawn side by side), or choose the front and back below.' : '',
         remark: file.found.plain === false ? 'This picture is a photo mockup: its lighting and folds are printed onto the 3D kit as they are (a flat drawing gives the cleanest kit).' : '',
@@ -2677,7 +2688,10 @@ function pickAt(nx, ny) {
   const painter = parts[hit.object.userData.part].painter;
   const at = painter.fromCanvas(hit.uv.x * painter.canvas.width, (1 - hit.uv.y) * painter.canvas.height);
   const zone = zoneAt(painter.kind, at.x, at.y, at.side);
-  return { hit: true, part: painter.partName, kind: painter.kind, ...at, zone, partKey: piecePartAt(painter, hit, at) ?? partAt(painter.kind, zone, at.side, at.x, at.y) };
+  // (FIXER43 30 Dec, m-wpb2: and the Waterproof Jacket's own area there (hood, lining, rib), so a tap on its cuffs or hem band
+  // opens their own colour in the app, not the front's.)
+  const area = waterproofPieceArea(painter, hit);
+  return { hit: true, part: painter.partName, kind: painter.kind, ...at, zone, partKey: piecePartAt(painter, hit, at) ?? partAt(painter.kind, zone, at.side, at.x, at.y), ...(area ? { area } : {}) };
 }
 
 // ---------- tap the kit to pick a colour (the Colours panel: host command colourPick on / off)
@@ -2774,6 +2788,21 @@ function fullPrintAt(painter, zone) {
   return tile ? !!tile.fullColour : !!painter._print;
 }
 /**
+ * (FIXER43 30 Dec, user: "when I click on number, why do sleeve change color?") The glow layer shows `picture`: a part's
+ * mask or a tapped pattern's pixels (a quarter of the print's size) or a chosen object's outline (half of it). A texture
+ * keeps the size it was first shown at (three.js), and a picture of another size went into it only in part or not at all:
+ * after a sleeve tap a tap on the number lit the sleeve, after Parts > Front the whole front, and a sleeve tap after the
+ * number lit shrunken shapes on the chest. A picture of another size gets a texture of its own.
+ */
+function glowShows(mat, picture) {
+  const map = mat.map, size = map?.userData.size;
+  if (map && size?.[0] === picture.width && size?.[1] === picture.height) { map.image = picture; map.needsUpdate = true; return; }
+  map?.dispose();
+  mat.map = new THREE.CanvasTexture(picture);
+  mat.map.userData.size = [picture.width, picture.height];
+  mat.needsUpdate = true;
+}
+/**
  * A whole part lights up (task 9.134): a flash, or held (the part chosen in the host's panel, a drag over it) until
  * cleared; the collar and the waistband (3D rib) glow on their own. False when the part is not on this piece.
  */
@@ -2793,8 +2822,7 @@ function partGlow(piece, key, { hold = false } = {}) {
   const mask = piece.painter.partMask(key);
   if (!mask) return false;
   const mat = piece.glow.material;
-  if (!mat.map) { mat.map = new THREE.CanvasTexture(mask); mat.needsUpdate = true; } else mat.map.image = mask;
-  mat.map.needsUpdate = true;
+  glowShows(mat, mask);
   piece.glow.visible = true;
   gsap.killTweensOf(mat);
   if (hold) { heldGlow = { piece, key }; gsap.to(mat, { opacity: 0.42, duration: 0.2 }); }
@@ -2818,8 +2846,7 @@ function patternGlow(piece, ink) {
   if (!n) return false;
   g.putImageData(img, 0, 0);
   const mat = piece.glow.material;
-  if (!mat.map) { mat.map = new THREE.CanvasTexture(m); mat.needsUpdate = true; } else mat.map.image = m;
-  mat.map.needsUpdate = true;
+  glowShows(mat, m);
   piece.glow.visible = true;
   gsap.killTweensOf(mat);
   mat.opacity = 0.75;
@@ -3022,8 +3049,7 @@ function outlineSelected() {
   if (heldGlow && heldGlow.key !== 'object') clearGlow();
   for (const p of parts) if (p !== piece && p.glow) p.glow.visible = false;
   const mat = piece.glow.material;
-  if (!mat.map) { mat.map = new THREE.CanvasTexture(m); mat.needsUpdate = true; } else mat.map.image = m;
-  mat.map.needsUpdate = true;
+  glowShows(mat, m);
   piece.glow.visible = true;
   gsap.killTweensOf(mat);
   mat.opacity = 0.95;
@@ -3426,7 +3452,11 @@ canvas.addEventListener('pointerup', (e) => {
   // beside the garment (the empty stage, e.g. near the 3D view's edge) go back to Front then too; looked up only for a
   // second quick tap.)
   const beside = (p) => !colourAt(p[0], p[1]).hit;
-  if (now - lastTap < 300 && (!colourPicking || (lastTapAt && beside(at) && beside(lastTapAt)))) setView('Front');
+  if (now - lastTap < 300 && (!colourPicking || (lastTapAt && beside(at) && beside(lastTapAt)))) {
+    setView('Front');
+    // (FIXER43-VB, TESTER20 334: the page's view bar lights Front too, not the view chosen before.)
+    post({ type: 'view', view: 'Front' });
+  }
   lastTap = now;
   lastTapAt = at;
 });

@@ -56,7 +56,10 @@ export const PANTS_PARTS = ['shortsFront', 'shortsBack'];
 function zoneParts(painter, zone) {
   const shorts = painter.partName === 'shorts';
   if (zone === 'body') return shorts ? ['shortsFront', 'shortsBack'] : ['front', 'back'];
-  if (zone === 'sleeves') return ['leftSleeve', 'rightSleeve'];
+  // (FIXER40 30 Dec, user + TESTER18 477: a singlet has no sleeves. Its arm bands ('part:leftCuff' / 'part:rightCuff', the
+  // Training and Women's singlet models) took a preset's Sleeves pattern, and the bands' print places are shared with the
+  // shoulders and the chest: ragged streaks and bits there (Royal Diagonal, Black Gold). The bands keep their Sleeve trim colour.)
+  if (zone === 'sleeves') return painter.kind === 'singlet' ? [] : ['leftSleeve', 'rightSleeve'];
   if (zone === 'hem') return [shorts ? 'shortsHem' : 'hem'];
   return [];
 }
@@ -92,6 +95,51 @@ const sleeveOutlines = (painter, back) => ['leftSleeve', 'rightSleeve'].flatMap(
 const tracePolys = (g, polys) => { for (const poly of polys) { poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); } };
 // (FIXER43 29 Dec, m-tsl: sleeves as pieces of their own AND own cuff keys = the Training tee; the raglans, AF and RU jerseys keep the old rules.)
 const sleevePieces = (painter) => { const k = painter.model?.ownSleeves && painter.model.keys; return !!k && k.includes('area:leftSleeve') && k.includes('part:leftCuff'); };
+/**
+ * (FIXER43 30 Dec, m-tsu2, TESTER17 485: the Training tee (sleevePieces): under the arms its sleeves' pieces and the body's
+ * share print places. Its sleeve (and cuff: m-tsu5) triangles whose print places touch the body's (grown 4 pixels, as the print is read
+ * smoothed) are marked per point in the geometry's `pieceO` (made by main.js addRelief, all 0): there the shader draws a
+ * sleeve of one plain colour wholly in it, so the print there keeps the body's look (put back to the Main there, it showed
+ * as pale light-blue bits on the body's seam line under the arms). Made once per model shape and print; false without it.)
+ */
+function markSleeveOverlap(painter, fp) {
+  const geo = painter.pieceGeometry, at = geo?.getAttribute('pieceO'), uv = geo?.getAttribute('uv'), pc = geo?.getAttribute('piece');
+  if (!at || !uv || !pc || at.count !== uv.count) return false;
+  if (geo.userData.pieceOSig === fp.sig) return true;
+  const W = painter.canvas.width, H = painter.canvas.height, R = Math.max(1, Math.round(W / 2048)), gw = Math.ceil(W / R), gh = Math.ceil(H / R), d = Math.max(1, Math.round(4 / R));
+  const c = document.createElement('canvas');
+  c.width = gw; c.height = gh;
+  const cg = c.getContext('2d', { willReadFrequently: true });
+  cg.setTransform(1 / R, 0, 0, 1 / R, 0, 0);
+  for (const p of fp.body.paths) if (p) cg.fill(p);
+  const px = cg.getImageData(0, 0, gw, gh).data, m = new Uint8Array(gw * gh), on2 = new Uint8Array(gw * gh);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (px[(y * gw + x) * 4 + 3] > 32) for (let k = Math.max(0, x - d); k <= Math.min(gw - 1, x + d); k++) m[y * gw + k] = 1;
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (m[y * gw + x]) for (let k = Math.max(0, y - d); k <= Math.min(gh - 1, y + d); k++) on2[k * gw + x] = 1;
+  const keys = painter.model.keys, sl = [keys.indexOf('area:leftSleeve'), keys.indexOf('area:rightSleeve'), /* FIXER43 m-tsu5: and the cuffs */ keys.indexOf('part:leftCuff'), keys.indexOf('part:rightCuff')].filter((k) => k >= 0), index = geo.index, flag = at.array;
+  const isSl = (q) => sl.includes(pieceIx(q >= 99.5 && q < 199.5 ? q - (q >= 149.5 ? 150 : 100) : q));
+  const on = (x, y) => { const X = Math.floor(x), Y = Math.floor(y); return X >= 0 && Y >= 0 && X < gw && Y < gh && on2[Y * gw + X] === 1; };
+  flag.fill(0);
+  const n = index ? index.count : uv.count;
+  for (let t = 0; t + 2 < n; t += 3) {
+    const vs = index ? [index.getX(t), index.getX(t + 1), index.getX(t + 2)] : [t, t + 1, t + 2];
+    if (!vs.some((v) => isSl(pc.getX(v)) || isSl(pc.getY(v)))) continue;
+    const P = vs.map((v) => [(uv.getX(v) * W) / R, ((1 - uv.getY(v)) * H) / R]), [[ax, ay], [bx, by], [cx, cy]] = P;
+    let hit = P.some(([x, y]) => on(x, y)) || on((ax + bx + cx) / 3, (ay + by + cy) / 3);
+    const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (!hit && Math.abs(den) > 1e-9) {
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(gw - 1, Math.ceil(Math.max(ax, bx, cx))), y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), y1 = Math.min(gh - 1, Math.ceil(Math.max(ay, by, cy)));
+      for (let y = y0; y <= y1 && !hit; y++) for (let x = x0; x <= x1; x++) {
+        if (!on2[y * gw + x]) continue;
+        const qx = x + 0.5, qy = y + 0.5, l1 = ((by - cy) * (qx - cx) + (cx - bx) * (qy - cy)) / den, l2 = ((cy - ay) * (qx - cx) + (ax - cx) * (qy - cy)) / den;
+        if (l1 >= -0.01 && l2 >= -0.01 && 1 - l1 - l2 >= -0.01) { hit = true; break; }
+      }
+    }
+    if (hit) for (const v of vs) flag[v] = 1;
+  }
+  geo.userData.pieceOSig = fp.sig;
+  at.needsUpdate = true;
+  return true;
+}
 /**
  * The clips of a part on one side, each a function that clips `g` (scale `k`, moved `dx` pixels): its own pieces, and
  * the body's piece (less the sleeve areas for the front or back; only its sleeve area for a sleeve).
@@ -213,6 +261,27 @@ export function pieceFootprints(painter) {
   return out;
 }
 
+/** (FIXER43 30 Dec, m-wpb2) The print places of a model's sleeve triangles on one side (geometry userData.fitSleeve), or none. */
+function fitSleevePaths(painter, side) {
+  const geo = painter.pieceGeometry, fs = geo?.userData.fitSleeve, uv = geo?.getAttribute('uv'), index = geo?.index;
+  if (!fs || !uv || !index || fs.length * 3 !== index.count) return [];
+  const W = painter.canvas.width, H = painter.canvas.height, key = W + '|' + H;
+  if (geo.userData.fitSleevePaths?.key !== key || geo.userData.fitSleevePaths.uv !== uv) {
+    const paths = [new Path2D(), new Path2D()], any = [false, false];
+    for (let k = 0; k < fs.length; k++) {
+      if (!fs[k]) continue;
+      const p = [0, 1, 2].map((j) => { const v = index.getX(k * 3 + j); return [uv.getX(v) * W, (1 - uv.getY(v)) * H]; });
+      const sd = (p[0][0] + p[1][0] + p[2][0]) / 3 >= H ? 1 : 0;
+      let a = 0; for (let i = 0, j = 2; i < 3; j = i++) a += (p[j][0] - p[i][0]) * (p[j][1] + p[i][1]);
+      const q = a < 0 ? [p[2], p[1], p[0]] : p;
+      paths[sd].moveTo(q[0][0], q[0][1]); paths[sd].lineTo(q[1][0], q[1][1]); paths[sd].lineTo(q[2][0], q[2][1]); paths[sd].closePath(); any[sd] = true;
+    }
+    geo.userData.fitSleevePaths = { key, uv, paths: paths.map((p, i) => (any[i] ? p : null)) };
+  }
+  const p = geo.userData.fitSleevePaths.paths[side];
+  return p ? [p] : [];
+}
+
 /** A box in canvas pixels as the part's box in garment metres (its fade's extent). */
 function boxOf(painter, b) {
   const p = painter.fromCanvas(b[0], b[3]), q = painter.fromCanvas(b[2], b[1]);
@@ -317,6 +386,19 @@ export function paintPieceParts(painter, design, back) {
       continue;
     }
     if (whole(part)) continue;
+    // (FIXER43 30 Dec, m-tsu: the Training tee's front or back fills the body's whole piece (partClips), but under the arms the
+    // sleeves' own pieces share some of those print places: the Back colour ran into the sleeves there in jagged streaks. The
+    // print under the sleeves' pieces is put back as it was before this part's look.)
+    // (FIXER43 30 Dec, m-wpb2: and on a model whose fit names its sleeves (fitSleeve, tripomesh.js: the Waterproof Jacket) the
+    // print under its sleeve triangles: the made garment's sleeve areas missed its lower sleeves, which took the front's colour.)
+    // (FIXER43 30 Dec, m-tsu2, TESTER17 485: not under a sleeve of one plain colour of its own once its triangles that share
+    // the body's print places are marked (markSleeveOverlap): the shader draws those wholly in the sleeve's colour, and the
+    // body's cloth there keeps the front's or back's look (the Main put back showed as pale bits on its seam line).)
+    const po = e.body[side] === 'cut' && sleevePieces(painter) && markSleeveOverlap(painter, fp);
+    const plainSleeve = (ix) => { const s = po ? painter.partStyle(design, pieceKeyPart(painter.kind, painter.model.keys[ix])) : null; return !!s?.own && !s.pattern && !s.fade && s.opacity >= 1; };
+    const slv = e.body[side] !== 'cut' ? [] : sleevePieces(painter) ? [...fp.keyed].filter(([ix, ke]) => /^area:(?:left|right)Sleeve/.test(painter.model.keys[ix]) && ke.paths[side] && !plainSleeve(ix)).map(([, ke]) => ke.paths[side]) : fitSleevePaths(painter, side);
+    let snap = null;
+    if (slv.length) { snap = document.createElement('canvas'); snap.width = g.canvas.width; snap.height = g.canvas.height; snap.getContext('2d').drawImage(g.canvas, 0, 0); }
     for (const clip of partClips(painter, fp, e, side)) {
       g.save();
       clip(g);
@@ -324,6 +406,7 @@ export function paintPieceParts(painter, design, back) {
       painter.paintPartLook(design, style, boxOf(painter, box), painter.baseFill(design));
       g.restore();
     }
+    for (const p of snap ? slv : []) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clip(p); g.drawImage(snap, 0, 0); g.restore(); }
   }
   for (const [part, name] of zones) {
     for (const clip of partClips(painter, fp, fp.parts.get(part), side)) {

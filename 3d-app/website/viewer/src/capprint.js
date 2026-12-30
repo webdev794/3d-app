@@ -114,8 +114,10 @@ export function paintCap(painter, design, back, trim) {
     g.restore();
   }
   // The eyelets (cap.js CAP_EYELETS: a metal grommet on each): the fabric shaded round each grommet, and the hole.
+  // (FIXER44 30 Dec, user: none on the AF Helmet (a model with its own parts per triangle): on its smooth print map they
+  // came out as grey rings on the shell.)
   painter.side(back);
-  for (const { x, v } of CAP_EYELETS.filter((e) => e.back === back)) {
+  if (!painter.model?.keys) for (const { x, v } of CAP_EYELETS.filter((e) => e.back === back)) {
     // (FN2 2026-10-30: flat paint, as the pictures: a grey metal ring round a black hole, under the grommet.)
     const y = BAND + LM * v;
     g.beginPath(); g.arc(x, y, 0.0068, 0, 2 * Math.PI);

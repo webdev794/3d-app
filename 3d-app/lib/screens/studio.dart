@@ -1566,6 +1566,15 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
       return;
     }
     if (onPattern) _partTab = (_partTab ?? 0) + 1;
+    // The Waterproof Jacket's own areas (hood, hood lining, cuffs and hem
+    // band; the viewer names them): their own colour in Colours.
+    final area = pick['area'];
+    if (c.zoneColors.containsKey('waterproofJacket') &&
+        (area == 'hood' || area == 'lining' || area == 'rib')) {
+      setState(() => _colourPick = {'hit': true, 'slot': 'main', 'area': area});
+      _openTool('Colours');
+      return;
+    }
     if (key is! String || !partsOf(c.garment, c.zoneColors).contains(key)) {
       showToast(
         context,
@@ -1890,12 +1899,18 @@ class _StudioBar extends StatelessWidget {
 
   // A fixed width per action, its label scaled down to fit: six actions and
   // Back (48 + 6 x 48 + padding) always fit a 360 px phone, even with larger iPhone text sizes (the
-  // bar overflowed by 48 px at 375 and 390).
-  Widget _action(String label, IconData icon, VoidCallback? onTap) => InkWell(
+  // bar overflowed by 48 px at 375 and 390). On a narrower phone (320 px) the
+  // six actions share the room left beside Back, so Save stays in full.
+  Widget _action(
+    String label,
+    IconData icon,
+    VoidCallback? onTap, [
+    double width = 48,
+  ]) => InkWell(
     borderRadius: BorderRadius.circular(10),
     onTap: onTap,
     child: SizedBox(
-      width: 48,
+      width: width,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
         child: Column(
@@ -1926,26 +1941,32 @@ class _StudioBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 6, 8, 8),
-    child: Row(
-      children: [
-        IconButton(
-          tooltip: 'Back',
-          onPressed: onBack,
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
-        ),
-        const Spacer(),
-        _action('Undo', Icons.undo_rounded, c.canUndo ? c.undo : null),
-        _action('Redo', Icons.redo_rounded, c.canRedo ? c.redo : null),
-        const Spacer(),
-        _action(
-          preview ? 'Done' : 'Preview',
-          preview ? Icons.fullscreen_exit : Icons.fullscreen,
-          onPreview,
-        ),
-        _action('Showcase', Icons.auto_awesome, onShowcase),
-        _action('Mockup', Icons.photo_camera_outlined, onMockup),
-        _action('Save', Icons.bookmark_add_outlined, onSave),
-      ],
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final w = ((box.maxWidth - 48) / 6).clamp(24.0, 48.0).toDouble();
+        return Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
+            ),
+            const Spacer(),
+            _action('Undo', Icons.undo_rounded, c.canUndo ? c.undo : null, w),
+            _action('Redo', Icons.redo_rounded, c.canRedo ? c.redo : null, w),
+            const Spacer(),
+            _action(
+              preview ? 'Done' : 'Preview',
+              preview ? Icons.fullscreen_exit : Icons.fullscreen,
+              onPreview,
+              w,
+            ),
+            _action('Showcase', Icons.auto_awesome, onShowcase, w),
+            _action('Mockup', Icons.photo_camera_outlined, onMockup, w),
+            _action('Save', Icons.bookmark_add_outlined, onSave, w),
+          ],
+        );
+      },
     ),
   );
 }
@@ -2197,6 +2218,10 @@ class _ColoursToolState extends State<_ColoursTool> {
       final slot = pick['slot'];
       _slot = slot == 'pattern' || slot == 'pattern-image' ? 3 : _slot;
       _pictureTip = slot == 'pattern-image';
+      // (A tap's own area, the Waterproof Jacket's: named at once.)
+      if (pick['area'] case final String area when _areas.containsKey(area)) {
+        _area = area;
+      }
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && c.colourPick == _onPick) c.setColourPick(_onPick);

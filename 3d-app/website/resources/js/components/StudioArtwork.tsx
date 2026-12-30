@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Check, Copy, FileUp, ImagePlus, Layers, LoaderCircle, PenTool, Plus, RotateCcw, Search, Trash2, Type, Upload, WandSparkles, Star } from 'lucide-react';
 import { api, fetchFile, getToken, media, type Project } from '../api';
 import type { ArtworkLayer, Design } from '../types';
 import type { DesignLayout, KitViewerHandle } from './KitViewer';
-import { keepModelFlags, presetPictureKey } from '../modelFlags';
+import { presetPictureKey } from '../modelFlags';
+import { dropMaker, handSavedPicture, holdMaker, jobWanted, onPictures, pictureBases, pictureJob, presetPatch, queueShared, sharedJobs, sharedPicture, sharedProgress, shownPicture, type PictureJob } from '../presetPictures';
+import PresetPictureMaker, { roomForPictures } from './PresetPictureMaker';
 
 export type LibraryAsset = { id: number; name: string; type: string; src?: string; mime_type?: string; reused?: boolean };
 /** A name whose ending is doubled ("LEOPARDS NEW.pdf.pdf": a hidden ending typed again) keeps it once (user 9 Dec). */
@@ -271,7 +273,7 @@ function KeptList({ list, busy, onPick, onClose }: { list: LibraryAsset[]; busy:
 }
 
 /** A preset (task 9.148): a 3DEEZI preset (team) or the signed-in user's own (mine, key = its row for rename and delete). */
-type Preset = { id: string; key?: number; name: string; description: string; design: Partial<Design>; thumbnail?: string | null; team?: boolean; mine?: boolean; sport?: string | null; garment?: string | null };
+type Preset = { id: string; key?: number; name: string; description: string; design: Partial<Design>; thumbnail?: string | null; team?: boolean; mine?: boolean; sport?: string | null; garment?: string | null; /** A 3DEEZI preset saved by hand: its picture for everyone per 3D model (model key => address). */ pictures?: Record<string, string> | null };
 /** Area patterns as an object ({} for none, also for the [] an empty one becomes in PHP). */
 const areas = (value: unknown): NonNullable<Design['zones']> => value && typeof value === 'object' && !Array.isArray(value) ? value as NonNullable<Design['zones']> : {};
 type Tab = 'all' | 'mine' | 'favourites';
@@ -326,8 +328,17 @@ export function PresetPanel({ design, edit, onNotice, own, onOwn, beforePreset, 
             try { thumbnail = await snapshot?.(); } catch { /* saved without a still */ }
             const saved = await api<Preset>('/presets', { method: 'POST', body: JSON.stringify({ name, design, thumbnail: thumbnail || null, team }) });
             if (team) setPresets(list => [...list, saved]); else setMyPresets(list => [saved, ...(list ?? [])]);
-            onNotice(team ? `${name} saved as a 3DEEZI preset: everyone sees it now.` : `${name} saved in My presets.`);
+            const everywhere = team && saved.pictures !== undefined && roomForPictures();
+            onNotice(team ? `${name} saved as a 3DEEZI preset: everyone sees it now.${everywhere ? ' Its pictures for every garment are made now, in the background: keep Preset designs open.' : ''}` : `${name} saved in My presets.`);
+            if (everywhere) void pictureEverywhere(saved);
         } catch (e) { onNotice((e as Error).message); } finally { setSaving(false); }
+    }
+    /** (Step 2, user 30 Dec) A 3DEEZI preset saved by hand: drawn here on every 3D model, each picture sent for everyone (phones and the app too). */
+    async function pictureEverywhere(saved: Preset) {
+        try {
+            const [catalog, models] = await Promise.all([api<Parameters<typeof pictureBases>[0]>('/catalog'), api<string[]>('/presets/models')]);
+            queueShared(sharedJobs(saved, pictureBases(catalog, models), (model, picture) => api(`/presets/${saved.key}/pictures`, { method: 'POST', body: JSON.stringify({ model, picture }) })));
+        } catch { /* Admin › Presets › Make pictures for every garment makes them */ }
     }
     async function renamePreset(preset: Preset) {
         const name = window.prompt('New name for this preset', preset.name)?.trim();
@@ -349,13 +360,12 @@ export function PresetPanel({ design, edit, onNotice, own, onOwn, beforePreset, 
     function matches(preset: Preset) { if (preset.design.layout) return !!design.layout && design.layout.asset === preset.design.layout.asset; return (['main', 'secondary', 'accent', 'pattern', 'patternColor', 'patternBody', 'gradient', 'zones'] as const).every(key => preset.design[key] === undefined || same(key, preset.design[key])) && !design.patternImage && !design.gradients && !design.layout; }
     async function apply(name: string, source: Partial<Design>) {
         await beforePreset?.().catch(() => undefined);
-        const { layers: _layers, garment: _garment, logoText: _wordmark, number: _number, backName: _name, logoImage: _logo, sponsorImage: _sponsor, marks: _marks, ...style } = source;
         // The whole look: it replaces an AI print, the Secondary and Pattern gradients and a design picture or print
         // layout on the kit (these hide the colours and pattern); keys older saves lack are cleared so the look matches.
+        // (presetPictures.ts presetPatch: the kit's garment, its 3D model, marks, words and logos stay; a preset saved by
+        // hand on another model never brings that model along, user 30 Dec.)
         const replaced = design.layout ? (design.layout.kind === 'drawing' ? 'design picture' : 'print layout') : null;
-        // A hoodie's own area colours go too: its lining, rib and zip then follow the preset's colours.
-        // (The kit's ready-made 3D model stays: its zoneColors flag is kept, modelFlags.ts.)
-        edit({ gradient: null, gradients: null, patternColorOwn: null, parts: null, ...style, zoneColors: keepModelFlags(design.zoneColors as Record<string, string> | null, style.zoneColors as Record<string, string> | null), zones: areas(style.zones), patternImage: style.patternImage ?? null, layout: style.layout ?? null });
+        edit(presetPatch(design, source));
         onNotice(replaced ? `${name} applied in place of your ${replaced}: Undo, or Artwork › ${replaced === 'design picture' ? 'My design picture' : 'Factory print layout'}, puts it back.` : `${name} applied. Your logos and player details are preserved.`);
     }
     function toggleFavourite(id: string) {
@@ -386,31 +396,77 @@ export function PresetPanel({ design, edit, onNotice, own, onOwn, beforePreset, 
         if (!onModel(preset)) return own ? [own] : [];
         return [...new Set([model, garment])].map(name => media(`presets/kits/${name}_${preset.id}.webp`));
     };
+    // (User 30 Dec: "Correct model should show in 'All designs', just fix it.") A preset saved by hand (Save as my preset,
+    // Save as 3DEEZI preset) shows the open garment wearing it: its own still only when it was saved on this model, else
+    // a picture drawn here (presetPictures.ts, PresetPictureMaker.tsx); the preset's colours while it is drawn, or when it
+    // cannot be (a phone, a design picture); never the other garment's still. The same for a saved design in My designs
+    // (choosing it puts its look on the open garment).
+    const handSaved = (preset: Preset) => !!preset.mine || (!onModel(preset) && !preset.sport && !ownGarment(preset));
+    const shownMine = (mine ?? []).filter(p => p.name.toLowerCase().includes(q));
+    const [pictureTick, setPictureTick] = useState(0);
+    useEffect(() => onPictures(() => setPictureTick(n => n + 1)), []);
+    const jobs = useMemo(() => {
+        const out = new Map<string, PictureJob>();
+        const cards = tab === 'mine' ? shownMine.map(p => ({ id: `project-${p.id}`, design: p.design, garment: p.garment, thumbnail: p.thumbnail, pictures: null }))
+            : [...(myPresets ?? []), ...presets].filter(p => shows(p) && handSaved(p));
+        for (const card of cards) if (handSavedPicture(card, model) === 'made' && !sharedPicture(card, model)) out.set(card.id, pictureJob(design, card.id, card.design));
+        return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tab, mine, myPresets, presets, q, favourites, model, design]);
+    const madeFor = (id: string) => { const job = jobs.get(id), src = job && shownPicture(job.key); return src ? [src] : []; };
+    // (A 3DEEZI preset's picture for everyone on this model first: step 2.)
+    const handThumb = (id: string, card: { design: Partial<Design>; garment?: string | null; thumbnail?: string | null; pictures?: Record<string, string> | null }) => {
+        if (handSavedPicture(card, model) === 'saved') return <PresetThumb srcs={[card.thumbnail!]} fallback={card.design} />;
+        const everyone = sharedPicture(card, model);
+        return <PresetThumb srcs={everyone ? [everyone, ...madeFor(id)] : madeFor(id)} fallback={card.design} />;
+    };
+    // (One hidden 3D view for the page while this list is on screen and pictures are missing.)
+    const root = useRef<HTMLDivElement>(null);
+    const [seen, setSeen] = useState(false);
+    useEffect(() => {
+        const el = root.current;
+        if (!el || typeof IntersectionObserver === 'undefined') return;
+        const watch = new IntersectionObserver(entries => setSeen(entries.some(e => e.isIntersecting)));
+        watch.observe(el);
+        return () => watch.disconnect();
+    }, []);
+    const me = useRef({}).current;
+    // (The pictures for everyone a 3DEEZI preset saved here still needs, then this list's own.)
+    const shared = sharedProgress();
+    const pending = [...shared.left, ...[...jobs.values()].filter(jobWanted)];
+    const want = seen && pending.length > 0 && roomForPictures();
+    const [drawing, setDrawing] = useState(false);
+    useEffect(() => { if (want && holdMaker(me)) setDrawing(true); else { dropMaker(me); setDrawing(false); } }, [want, me, pictureTick]);
+    useEffect(() => () => dropMaker(me), [me]);
+    // (All sent: the list again, with the new pictures.)
+    const sharedDone = shared.jobs.length > 0 && shared.left.length === 0;
+    useEffect(() => { if (sharedDone) setAttempt(value => value + 1); }, [sharedDone]);
     const presetCard = (preset: Preset) => <div key={preset.id} className={`preset-card ${matches(preset) ? 'selected' : ''}`}>
-        <button className="preset-apply" onClick={() => apply(preset.name, preset.design)} title={preset.description || `Apply ${preset.name}`} aria-pressed={matches(preset)}>{thumbOf(preset) ? <PresetThumb srcs={thumbsOf(preset)} fallback={onModel(preset) ? preset.design : undefined} /> : <span className="preset-thumb preset-thumb-empty" style={{ background: `linear-gradient(135deg,${preset.design.main},${preset.design.secondary})` }} />}<strong>{preset.name}</strong><small>{preset.mine ? 'My preset' : preset.design.layout ? 'Design picture' : preset.design.pattern}</small></button>
+        <button className="preset-apply" onClick={() => apply(preset.name, preset.design)} title={preset.description || `Apply ${preset.name}`} aria-pressed={matches(preset)}>{handSaved(preset) ? handThumb(preset.id, preset) : thumbOf(preset) ? <PresetThumb srcs={thumbsOf(preset)} fallback={onModel(preset) ? preset.design : undefined} /> : <span className="preset-thumb preset-thumb-empty" style={{ background: `linear-gradient(135deg,${preset.design.main},${preset.design.secondary})` }} />}<strong>{preset.name}</strong><small>{preset.mine ? 'My preset' : preset.design.layout ? 'Design picture' : preset.design.pattern}</small></button>
         <button className={`preset-star ${favourites.includes(preset.id) ? 'on' : ''}`} onClick={() => toggleFavourite(preset.id)} aria-label={favourites.includes(preset.id) ? `Remove ${preset.name} from favourites` : `Add ${preset.name} to favourites`}><Star size={14} /></button>
         {preset.mine && <span className="preset-own-actions"><button onClick={() => void renamePreset(preset)} aria-label={`Rename ${preset.name}`} title="Rename"><PenTool size={12} /></button><button onClick={() => void deletePreset(preset)} aria-label={`Delete ${preset.name}`} title="Delete"><Trash2 size={12} /></button></span>}
         {matches(preset) && <Check className="preset-check" size={15} />}
     </div>;
-    const shownMine = (mine ?? []).filter(p => p.name.toLowerCase().includes(q));
     const ownOn = !!own && designSignature(own.design) === designSignature(design);
     const ownCard = own && tab !== 'favourites' && (!q || 'your design'.includes(q)) ? <div className={`preset-card own-design ${ownOn ? 'selected' : ''}`}>
         <button className="preset-apply" onClick={onOwn} title="Back to your own design: its picture or layout, colours, patterns, gradients, artwork and garment" aria-pressed={ownOn}>{own!.thumb ? <img className="preset-thumb" src={own!.thumb} alt="" /> : <span className="preset-thumb preset-thumb-empty" style={{ background: `linear-gradient(135deg,${own!.design.main},${own!.design.secondary})` }} />}<strong>YOUR DESIGN</strong><small>{own!.design.layout ? (own!.design.layout.kind === 'drawing' ? 'Design picture' : 'Print layout') : 'Your own kit'}</small></button>
         {ownOn && <Check className="preset-check" size={15} />}
     </div> : null;
-    return <div className="studio-presets">
+    return <div className="studio-presets" ref={root}>
+        {drawing && want && <PresetPictureMaker jobs={pending} />}
         <div className="preset-heading"><div><span className="eyebrow">READY TO USE</span><h2>Preset designs</h2></div><span>{presets.filter(p => (!p.sport && !ownGarment(p)) || ownPreset(p)).length}</span></div>
         <div className="preset-tabs" role="tablist">{([['all', 'All designs'], ['mine', 'My designs'], ['favourites', 'Favourites']] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
         <div className="preset-save">
             {signedIn ? <button className="button button-secondary" disabled={saving} onClick={() => void savePreset(false)}>{saving ? <LoaderCircle size={14} className="spin" /> : <Plus size={14} />} Save as my preset</button> : <p className="muted">Sign in to save your own presets.</p>}
             {signedIn && staff && <button className="button button-secondary" disabled={saving} onClick={() => void savePreset(true)}><Plus size={14} /> Save as 3DEEZI preset</button>}
         </div>
+        {shared.jobs.length > 0 && <p className="field-hint" role="status">Pictures for every garment: {shared.sent} of {shared.jobs.length} made{shared.failed ? `, ${shared.failed} could not be made (Admin › Presets makes them)` : ''}{shared.left.length ? '. Keep Preset designs open.' : '.'}</p>}
         <label className="artwork-search"><Search size={14} /><input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Search designs" aria-label="Search designs" /></label>
         {tab === 'mine' ? (
             !getToken() ? <>{ownCard && <div className="studio-preset-grid">{ownCard}</div>}<p className="muted">Sign in to see your saved designs here.</p></>
             : !mine ? <>{ownCard && <div className="studio-preset-grid">{ownCard}</div>}<p className="muted"><LoaderCircle size={14} className="spin" /> Loading your designs…</p></>
             : !shownMine.length ? <>{ownCard && <div className="studio-preset-grid">{ownCard}</div>}<p className="muted">No saved designs yet. Save a kit and it appears here.</p></>
-            : <div className="studio-preset-grid">{ownCard}{shownMine.map(p => <button key={p.id} onClick={() => apply(p.name, p.design)} title={`Apply the look of ${p.name}`}>{p.thumbnail ? <img className="preset-thumb" src={p.thumbnail} alt="" loading="lazy" /> : <span className="preset-thumb preset-thumb-empty" style={{ background: `linear-gradient(135deg,${p.design.main},${p.design.secondary})` }} />}<strong>{p.name}</strong><small>Version {p.version}</small></button>)}</div>
+            : <div className="studio-preset-grid">{ownCard}{shownMine.map(p => <button key={p.id} onClick={() => apply(p.name, p.design)} title={`Apply the look of ${p.name}`}>{handThumb(`project-${p.id}`, p)}<strong>{p.name}</strong><small>Version {p.version}</small></button>)}</div>
         ) : error ? <div><p className="error-message" role="alert">{error}</p><button className="button button-secondary" onClick={() => setAttempt(value => value + 1)}>Retry presets</button></div>
         : !presets.length ? <p className="muted"><LoaderCircle size={14} className="spin" /> Loading designs…</p>
         : !shownPresets.length && !shownMyPresets.length && !sportPresets.length ? <>{ownCard && <div className="studio-preset-grid">{ownCard}</div>}<p className="muted">{tab === 'favourites' ? 'Tap the star on any design to keep it here.' : 'No designs match your search.'}</p></>

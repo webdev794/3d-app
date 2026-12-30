@@ -53,12 +53,17 @@ const fetchJson = (url) => {
   const t0 = Date.now();
   return fetchOnce(url, 20000).then((j) => j ?? fetchOnce(url, Math.max(5000, 30000 - (Date.now() - t0))));
 };
-const base = () => { try { return new URL('../model-maps/', location.href).href; } catch { return null; } };
+// (FIXER44 30 Dec, the app: its viewer page is the app's own copy (assets/viewer, no model-maps folder next to it; on a phone a
+// file:// page), so the app gives its website's maps folder in the page address (maps=<site>/media/model-maps/): its tiles
+// take the same painted maps as the website's, also a map painted later. Only an http(s) folder is taken. The website's own
+// page gives none: the folder next to the page, as before. A list or map that can't be read: the model's own areas.)
+const given = (() => { try { const m = new URLSearchParams(location.search).get('maps'); return m && /^https?:\/\//i.test(m) ? new URL(m.endsWith('/') ? m : `${m}/`).href : null; } catch { return null; } })();
+const base = () => { if (given) return given; try { return new URL('../model-maps/', location.href).href; } catch { return null; } };
 
 /** The saved maps' list ({ "<model>|<tile name>": "<file>" }), read once per page; {} when there is none or it can't be read. */
 function loadIndex() {
   if (index) return Promise.resolve(index);
-  if (!base() || !/^https?:$/.test(location.protocol)) { index = {}; return Promise.resolve(index); }
+  if (!base() || !/^https?:$/.test(new URL(base()).protocol)) { index = {}; return Promise.resolve(index); }
   indexLoad ??= fetchJson(base() + 'index.json').then((j) => (index = j && typeof j === 'object' && j.maps ? j.maps : {}));
   return indexLoad;
 }

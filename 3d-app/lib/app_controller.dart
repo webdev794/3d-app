@@ -1170,9 +1170,24 @@ class AppController extends ChangeNotifier {
       _onPreset = false;
       return;
     }
+    // (User 28 Dec: "why it show different model in my design?" Another
+    // garment or 3D model opened: YOUR DESIGN starts again on it, without the
+    // other garment's still, also after a preset.)
+    final own = ownKit;
+    if (own != null && _modelOf(own) != _modelOf(kit)) {
+      ownKit = kit;
+      ownThumb = null;
+      _ownShot = null;
+      _onPreset = false;
+      return;
+    }
     if (_onPreset || (ownKit == null && now == _freshLook)) return;
     ownKit = kit;
   }
+
+  /// The 3D model a kit shows (its garment and model flags).
+  static String _modelOf(KitState k) =>
+      presetPictureKey(viewerGarmentOf(k.garment), k.zoneColors);
 
   void _keepOwn() {
     if (_onPreset) return;
@@ -1302,8 +1317,14 @@ class AppController extends ChangeNotifier {
     gradient = copyGradient(design['gradient']);
     gradients = copyGradient(design['gradients']);
     zones = copyZones(design['zones']);
-    // (The kit's ready-made 3D model stays: its flag is kept, model_flags.dart.)
-    zoneColors = keepModelFlags(zoneColors, copyZones(design['zoneColors']));
+    // (The kit's ready-made 3D model stays: its flag is kept, model_flags.dart;
+    // a preset saved by hand on another model never brings that model along,
+    // user 30 Dec.)
+    zoneColors = keepModelFlags(
+      zoneColors,
+      copyZones(design['zoneColors'])
+        ..removeWhere((key, _) => modelFlags.contains(key)),
+    );
     patternColor = design['patternColor'] is String
         ? design['patternColor'] as String
         : null;

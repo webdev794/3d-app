@@ -949,6 +949,12 @@ export function tripoShape(name, frame, neck = null, { dropBand = false, flatKey
   geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geometry.setIndex(new THREE.BufferAttribute(index === M.idx ? M.idx.slice() : index, 1));
   if (triOrder && triOrder.length * 3 === geometry.index.count) geometry.userData.triOrder = triOrder; /* FIXER25-FIT */
+  // (FIXER43 30 Dec, m-wpb2: a model whose sleeves are no pieces of their own but whose fit names them (data sleeveCut: the
+  // Waterproof Jacket): per triangle whether it is a sleeve's, for piecepaint.js (a front / back colour kept off the sleeves).)
+  if (M.data.sleeveCut && M.data.fit?.tri && M.data.fit.islands) {
+    const ft = new Uint16Array(bytes(M.data.fit.tri)), T = geometry.index.count / 3, ord = geometry.userData.triOrder;
+    if (ord || T === ft.length) { const s = new Uint8Array(T); for (let k = 0; k < T; k++) { const d = ord ? ord[k] : k; s[k] = d < ft.length && /^sleeve[LR]$/.test(M.data.fit.islands[ft[d]]?.label ?? '') ? 1 : 0; } geometry.userData.fitSleeve = s; }
+  }
   if (insideGroup) { geometry.addGroup(0, insideGroup[0], 0); geometry.addGroup(insideGroup[0], insideGroup[1], 1); }
   if (partKey) geometry.setAttribute('partKey', new THREE.BufferAttribute(partKey, 1));
   if (uvCut && uvCut.length === uvs.length && cutD.length === uvs.length) { geometry.setAttribute('uvCut', new THREE.BufferAttribute(uvCut, 2)); geometry.setAttribute('cutD', new THREE.BufferAttribute(cutD, 2)); } /* FIXER28-EC */
@@ -962,6 +968,15 @@ export function tripoShape(name, frame, neck = null, { dropBand = false, flatKey
   // Not in the Model Painter (it paints the model's own points).)
   const innerBase = M.data.innerTri && M === decoded.get(name) && !(typeof window !== 'undefined' && window.__mpGeoSink) ? innerTrisOf(geometry, M, triOrder) : null;
   if (typeof window !== 'undefined' && window.__mpGeoSink && !insideGroup) window.__mpGeoSink(name, geometry, index.length === M.idx.length); // MODEL-PAINTER
+  // (FIXER43 30 Dec, m-tsu4, TESTER17 485: a model whose sleeves are pieces of their own with their cuffs (the Training tee):
+  // the inside's plain colour (innerOf: cloth on the front half facing back, on the back half facing front) also took the
+  // cloth by the sleeves' seams under the arms, where the front and back turn round the sides: small pale bits on the seam
+  // lines there and at the bottom of the arm holes. A point of the body or a sleeve whose nearest line is a sleeve's seam
+  // with the body is never inside cloth. Not in the Model Painter.)
+  if (PC && M.data.ownSleeves && !(typeof window !== 'undefined' && window.__mpGeoSink)) {
+    const keys = M.data.partKeys ?? [], sl = ['area:leftSleeve', 'area:rightSleeve'].map((k) => keys.indexOf(k) + 1).filter((k) => k > 0), inn = geometry.getAttribute('inner')?.array;
+    if (inn && sl.length === 2 && keys.includes('part:leftCuff') && PC.length === inn.length * 3) for (let i = 0; i < inn.length; i++) { const a = PC[i * 3], b = PC[i * 3 + 1]; if ((a === 0 && sl.includes(b)) || (b === 0 && sl.includes(a))) inn[i] = 0; }
+  }
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   const points = geometry.getAttribute('position').array, side = new Uint8Array(points.length / 3);

@@ -18,6 +18,22 @@ import 'viewer_host_stub.dart'
     if (dart.library.js_interop) 'viewer_host_web.dart'
     if (dart.library.io) 'viewer_host_io.dart';
 
+/// The page address part that gives the 3D viewer the website's folder of
+/// colour areas painted with the Model Painter (media/model-maps/), so the
+/// app's tiles take the same painted areas as the website's, also a map
+/// painted later (user 30 Dec). '' without an http(s) website. A folder that
+/// can't be read (no internet, an older site): each model's own areas, as
+/// before.
+@visibleForTesting
+String viewerMapsQuery(String baseUrl) {
+  if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
+    return '';
+  }
+  final folder = Uri.encodeComponent('$baseUrl/media/model-maps/');
+  // (iOS opens the page again with its query inside a script string.)
+  return '&maps=${folder.replaceAll("'", '%27')}';
+}
+
 /// The real-time 3D kit (Three.js, bundled in assets/viewer). Mirrors the
 /// controller's design into the viewer and exposes view snaps and captures.
 /// Runs in a WebView on phones and an iframe on the web; falls back to
@@ -109,8 +125,10 @@ class KitViewer3DState extends State<KitViewer3D> {
   // (`tight`: the kit as big as the view allows, client 2026-11-19 606.png
   // "Big images": the viewer frames it to the view, not to a jersey's
   // distance.)
-  ViewerHost _openHost() =>
-      ViewerHost(_onMessage, query: _hq ? 'hq=1&tight' : 'tight');
+  ViewerHost _openHost() => ViewerHost(
+    _onMessage,
+    query: '${_hq ? 'hq=1&tight' : 'tight'}${viewerMapsQuery(c.api.baseUrl)}',
+  );
 
   /// The HQ jersey is chosen when the viewer starts: a new viewer, sent
   /// everything again once it is ready.
@@ -285,6 +303,14 @@ class KitViewer3DState extends State<KitViewer3D> {
         if (msg['hit'] == true) c.partPick?.call(msg);
       case 'modal':
         c.update(() => c.viewerModal = msg['open'] == true);
+      case 'view':
+        // The viewer turned the kit itself (a double-tap goes back to Front):
+        // light that view's button. The viewer is there already, so the
+        // view is marked as sent and not sent again.
+        if (msg['view'] case final String v when v != c.view) {
+          _sentView = v;
+          c.update(() => c.view = v);
+        }
       case 'objectSelected':
         final on = msg['on'] == true;
         if (c.objectOnKit != on) c.update(() => c.objectOnKit = on);
@@ -343,6 +369,9 @@ class KitViewer3DState extends State<KitViewer3D> {
         'Full Kit' => 'fullkit',
         _ => 'jersey',
       },
+      // The tile's name: the viewer puts on that tile's colour areas painted
+      // with the Model Painter (read from the website), as the website does.
+      'productName': c.productName,
       'main': _hex(c.mainColor),
       'secondary': _hex(c.secondaryColor),
       'accent': _hex(c.accentColor),

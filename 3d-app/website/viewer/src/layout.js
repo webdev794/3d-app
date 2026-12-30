@@ -455,9 +455,25 @@ export function findPanels(image, labels = [], { drawing = false } = {}) {
         if (first >= 0) filled += last - first + 1;
       }
       p.fill = filled / ((p.x1 - p.x0 + 1) * (p.y1 - p.y0 + 1));
+      // (FIXER41 30 Dec, the user: a flat drawing's front and back drawn as plain boxes (their sleeves drawn apart beside them)
+      // fill their box as well, and were taken for frames: greyed out on the check screen, its sleeves named the front and the
+      // back. On a plain page (a drawing, not a photo mock-up, whose detail panels can show a neck), a garment's neckline dips in
+      // from its top edge's middle (the shape starts lower there, open to the page above), where a frame's top edge runs straight
+      // across: the share of its middle 30 % of columns that start 2 % of its height or more below its top.)
+      if (!model || model.plain) {
+        const deep = Math.max(2, 0.02 * (p.y1 - p.y0 + 1)), mx = (p.x0 + p.x1) / 2, half = 0.15 * (p.x1 - p.x0 + 1);
+        let cols = 0, dip = 0;
+        for (let x = Math.max(p.x0, Math.round(mx - half)); x <= Math.min(p.x1, Math.round(mx + half)); x++) {
+          let y = p.y0;
+          while (y <= p.y1 && !ids.has(comp[y * w + x])) y++;
+          cols++;
+          if (y - p.y0 >= deep) dip++;
+        }
+        p.neckDip = cols ? dip / cols : 0;
+      }
       // (0.96, not 0.92: a singlet drawn with straight sides and armholes fills about 93% of its box and is a garment,
       // QATEST 2026-11-19 qa-flat-singlet; a detail panel or photo in a frame fills nearly all of it.)
-      p.frame = p.fill > 0.96;
+      p.frame = p.fill > 0.96 && !(p.neckDip >= 0.5);
     }
     // The front and the back: named by their labels, else the two biggest garment-like shapes in reading order.
     for (const p of parts) if (p.role !== 'front' && p.role !== 'back') { p.role = null; p.label = ''; }
@@ -468,6 +484,33 @@ export function findPanels(image, labels = [], { drawing = false } = {}) {
       if (parts.some((p) => p.role === role)) continue;
       const free = order.find((p) => !p.role);
       if (free) free.role = role;
+    }
+    // (FIXER41 30 Dec: a flat drawing whose sleeves are drawn apart (its front and back plain boxes with a neckline, filling
+    // their box but for it): the two other shapes, alike in size, each a tenth to three quarters of the smaller body's, are
+    // its left and right sleeves in reading order (as a print layout's, task 9.153; they go on the model's sleeves). A shape
+    // with a notch up from the middle of its foot (a pair of shorts drawn beside the top) is not a sleeve.)
+    const bodies = parts.filter((p) => p.role === 'front' || p.role === 'back');
+    const boxy = (!model || model.plain) && bodies.length === 2 && bodies.every((p) => p.fill > 0.9 && p.neckDip >= 0.5);
+    const rest = parts.filter((p) => !p.role && !p.frame);
+    if (boxy && rest.length === 2) {
+      const least = Math.min(...bodies.map((p) => p.area)), [u, v] = rest;
+      const foot = (p) => {
+        const ids = new Set(p.ids), deep = Math.max(2, 0.04 * (p.y1 - p.y0 + 1)), mx = (p.x0 + p.x1) / 2, half = 0.05 * (p.x1 - p.x0 + 1);
+        let cols = 0, cut = 0;
+        for (let x = Math.max(p.x0, Math.round(mx - half)); x <= Math.min(p.x1, Math.round(mx + half)); x++) {
+          let y = p.y1;
+          while (y >= p.y0 && !ids.has(comp[y * w + x])) y--;
+          cols++;
+          if (p.y1 - y >= deep) cut++;
+        }
+        return cols && cut / cols >= 0.5;
+      };
+      const alike = Math.min(u.area, v.area) >= 0.7 * Math.max(u.area, v.area);
+      if (alike && rest.every((p) => p.area >= 0.1 * least && p.area <= 0.75 * least && !foot(p))) {
+        const inRows = [u, v].sort((m, n) => (Math.abs(m.y0 - n.y0) < 0.25 * h ? m.x0 - n.x0 : m.y0 - n.y0));
+        inRows[0].role = 'sleeveL'; inRows[1].role = 'sleeveR';
+        for (const p of [...bodies, u, v]) p.piece = true;
+      }
     }
   }
   // A layout with no labels at all (an SVG or a picture, whose text cannot be read; task 9.153): a first guess for the
@@ -531,7 +574,8 @@ export function findPanels(image, labels = [], { drawing = false } = {}) {
     if (area2(outline) < 0) outline = outline.reverse();
     if (drawing) outline = withTopMiddle(outline);
     // A drawing's shape that fills its box (`frame`: a detail panel or a photo, not a garment).
-    return { id: `p${n}`, role: p.role ?? 'none', label: p.label, x0: p.x0 / k, y0: p.y0 / k, x1: (p.x1 + 1) / k, y1: (p.y1 + 1) / k, outline, ...(drawing ? { frame: !!p.frame } : {}) };
+    // (`piece`: a flat drawing's body or sleeve drawn apart (FIXER41 30 Dec): laid on the model as a print layout's piece.)
+    return { id: `p${n}`, role: p.role ?? 'none', label: p.label, x0: p.x0 / k, y0: p.y0 / k, x1: (p.x1 + 1) / k, y1: (p.y1 + 1) / k, outline, ...(drawing ? { frame: !!p.frame, ...(p.piece ? { piece: true } : {}) } : {}) };
   });
   // A drawing on a plain white page, or a photo mock-up (its lighting and folds are part of the print it gives).
   if (model) panels.plain = model.plain;
@@ -865,6 +909,9 @@ function thumbnail(image, panel, size = 220, dots = []) {
 
 /** The parts of a garment drawing (layout.js findPanels `drawing`). */
 export const DRAWING_ROLES = { front: 'Front', back: 'Back', none: 'Not used' };
+/** (FIXER41 30 Dec) A flat drawing whose sleeves are drawn apart: its sleeves named too. */
+export const DRAWING_PIECE_ROLES = { front: 'Front', back: 'Back', sleeveL: 'Left sleeve', sleeveR: 'Right sleeve', none: 'Not used' };
+const DRAWING_WORDS = { front: 'The front of the garment', back: 'The back of the garment', sleeveL: 'The left sleeve', sleeveR: 'The right sleeve' };
 
 /**
  * The check screen over the 3D view: each panel found, named from its label; any name can be changed. Resolves with
@@ -880,7 +927,7 @@ export function confirmPanels(image, panels, fileName = 'Print layout', { drawin
   // it applies to has one).
   const folds = panels.map((p) => !drawing && hemFold(image, p) != null);
   const lines = panels.map((p) => !drawing && whiteLines(image, p).length > 0);
-  const names = drawing ? DRAWING_ROLES : ROLE_NAMES, safe = (s) => String(s).replace(/[<>&"]/g, '');
+  const names = drawing ? (panels.some((p) => p.piece) ? DRAWING_PIECE_ROLES : DRAWING_ROLES) : ROLE_NAMES, safe = (s) => String(s).replace(/[<>&"]/g, '');
   const intro = drawing
     ? `<b>DESIGN PICTURE · ${safe(fileName)}</b>${warning ? `<p class="lay-warn">${safe(warning)}</p>` : ''}<p>Your design goes onto the 3D kit exactly as drawn: the front onto the front, the back onto the back, edge to edge. Check which is which and the garment, then put it on. The same picture always gives the same kit.${remark ? ` ${safe(remark)}` : ''}</p>`
     : `<b>PRINT LAYOUT · ${safe(fileName)}</b><p>${panels.length} panel${panels.length === 1 ? '' : 's'} found. Check what each one is, then put the layout on the 3D kit. The same file always gives the same kit.</p>`;
@@ -898,9 +945,10 @@ export function confirmPanels(image, panels, fileName = 'Print layout', { drawin
     const selects = panels.map((p, i) => {
       const card = document.createElement('div');
       card.className = 'lay-card';
-      card.append(thumbnail(image, p, drawing ? bigPicture() : 220, dots[i] ?? []));
+      // (a flat drawing's pieces drawn apart: no corner dots, which are a garment outline's (FIXER41 30 Dec))
+      card.append(thumbnail(image, p, drawing ? bigPicture() : 220, p.piece ? [] : dots[i] ?? []));
       const small = document.createElement('small');
-      small.textContent = drawing ? (usable[i] === false ? 'Not a garment shape' : p.role === 'none' ? 'Not part of the garment?' : `The ${p.role} of the garment`) : p.label ? `Label: ${p.label}` : 'No label found';
+      small.textContent = drawing ? (p.piece && DRAWING_WORDS[p.role] ? DRAWING_WORDS[p.role] : usable[i] === false ? 'Not a garment shape' : p.role === 'none' ? 'Not part of the garment?' : DRAWING_WORDS[p.role] ?? `The ${p.role} of the garment`) : p.label ? `Label: ${p.label}` : 'No label found';
       const sel = document.createElement('select');
       sel.innerHTML = Object.entries(names).map(([v, n]) => `<option value="${v}"${v === p.role ? ' selected' : ''}>${n}</option>`).join('');
       card.append(small, sel);

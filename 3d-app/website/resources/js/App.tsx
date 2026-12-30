@@ -3,6 +3,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-ro
 import { ArrowRight, Box, Check, ChevronRight, Cpu, FolderOpen, House, LoaderCircle, LogOut, Menu, PenTool, Shirt, ShieldCheck, Sparkles, Users, X } from 'lucide-react';
 import { api, draftKey, getToken, keepDraft, media, setToken, type Catalog, type Project, type User } from './api';
 import { defaultDesign, type Design } from './types';
+import { tileOfDesign } from './modelFlags';
 import { AiDesigner, ConvertPage, GarmentSelection, SportSelection, backForSport, tileMarks } from './pages/Create';
 import PricingPage from './pages/Pricing';
 import AdminPage from './pages/Admin';
@@ -54,6 +55,13 @@ function loadDraft(): Draft {
   } catch { return newDraft(); }
 }
 
+/** (FIXER40 29 Dec, user: a hard refresh of the Studio opened an old Rugby jersey; "maybe url should add in parameter") The
+ * Studio's address names the open garment: /studio?sport=<catalog sport id>&tile=<the tile's name as a key>, e.g.
+ * ?sport=headwear&tile=beanie. A load or refresh opens that tile on its current model; the saved design comes back on top only
+ * when it is on that same tile. No keys: as before. An unknown tile opens the sport's first tile; an unknown sport changes nothing. */
+export const tileKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const onStudio = (path: string) => /\/studio\/?$/.test(path);
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(!!getToken());
@@ -79,6 +87,29 @@ export default function App() {
     return () => window.removeEventListener('session-expired', expire);
   }, []);
   useEffect(() => { keepDraft(draft); /* Large image edits that the browser refuses remain in memory. */ }, [draft]);
+  // (FIXER40 29 Dec) The Studio's address keys: read once, when the catalogue is in; then kept in step with the open garment
+  // (the address is replaced, never a new history step).
+  const addressTile = useRef<URLSearchParams | null>(onStudio(window.location.pathname) ? new URLSearchParams(window.location.search) : null);
+  useEffect(() => {
+    const q = addressTile.current; if (!catalog || !q) return; addressTile.current = null;
+    const sport = catalog.sports.find(s => s.id === q.get('sport')); if (!sport) return;
+    const tiles = (sport.tiles ?? []).filter(t => t.garment && t.fit !== 'soon');
+    const want = q.get('tile'), tile = tiles.find(t => tileKey(t.name) === want) ?? tiles[0]; if (!tile?.garment) return;
+    setDraft(d => {
+      if (d.sport === sport.id && tileOfDesign(sport.tiles, d.design)?.name === tile.name) return d;
+      const fresh = newDraft(), garment = tile.garment as Design['garment'], look = { trackStyle: undefined, neck: undefined, fit: undefined, ...tile.design } as Partial<Design>;
+      const base = { ...fresh.design, ...backForSport(fresh.design, catalog, fresh.sport, sport.id) };
+      return { ...fresh, sport: sport.id, garment, design: { ...base, ...look, ...tileMarks(base, look, garment), garment, productName: tile.name } };
+    });
+  }, [catalog]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!onStudio(location.pathname) || addressTile.current || !catalog) return;
+    const sport = catalog.sports.find(s => s.id === draft.sport), tile = tileOfDesign(sport?.tiles, draft.design);
+    const url = new URL(window.location.href);
+    if (sport && tile) { url.searchParams.set('sport', sport.id); url.searchParams.set('tile', tileKey(tile.name)); } else { url.searchParams.delete('sport'); url.searchParams.delete('tile'); }
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url.href);
+  }, [location.pathname, catalog, draft.sport, draft.design]);
+
   useEffect(() => { setMenuOpen(false); window.scrollTo({ top: 0 }); }, [location.pathname]);
   useEffect(() => { if (notice) { const timer = setTimeout(() => setNotice(''), 6500); return () => clearTimeout(timer); } }, [notice]);
 

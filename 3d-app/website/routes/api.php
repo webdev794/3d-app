@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Preset designs (task 9.148): the 3DEEZI presets; the own ones and saving are under auth below.
     Route::get('/presets', [PresetController::class, 'index']);
+    Route::get('/presets/models', [PresetController::class, 'models']);
     Route::get('/catalog', fn () => response()->json(['data' => array_merge(
         config('catalog'),
         OpenAiDesigner::enabled()
@@ -72,6 +73,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/presets', [PresetController::class, 'store'])->middleware('throttle:uploads');
         Route::patch('/presets/{preset}', [PresetController::class, 'update'])->whereNumber('preset');
         Route::delete('/presets/{preset}', [PresetController::class, 'destroy'])->whereNumber('preset');
+        Route::post('/presets/{preset}/pictures', [PresetController::class, 'picture'])->whereNumber('preset');
         Route::patch('/auth/me', [AuthController::class, 'update'])->middleware('throttle:auth');
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/dashboard', [ProjectController::class, 'dashboard']);

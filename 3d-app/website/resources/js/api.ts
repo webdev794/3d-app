@@ -23,7 +23,11 @@ const tokenKey = '3deezi.session';
 export const draftKey = '3deezi.draft';
 /** Keeps a design where App.tsx reads it; false when the browser refused (a very large design stays in memory only). */
 export function keepDraft(draft: unknown): boolean {
-  try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); return true; } catch { return false; }
+  try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); return true; } catch { /* too big: below */ }
+  // (FIXER40 29 Dec, user: a refresh opened an older kit) Refused (a large picture in it): keep it without its big pictures,
+  // so a reload opens THIS garment with its colours, never an older design left from before; else forget the older one.
+  try { sessionStorage.setItem(draftKey, JSON.stringify(draft, (_, v) => (typeof v === 'string' && v.length > 200000 && v.startsWith('data:') ? null : v))); } catch { try { sessionStorage.removeItem(draftKey); } catch { /* none */ } }
+  return false;
 }
 export const getToken = () => sessionStorage.getItem(tokenKey);
 export const setToken = (token: string | null) => token ? sessionStorage.setItem(tokenKey, token) : sessionStorage.removeItem(tokenKey);

@@ -114,7 +114,7 @@ export function dressColour(design: { main?: string; secondary?: string; zoneCol
     return (key === 'body' ? design.main : design.secondary) ?? '#ffffff';
 }
 /** Bump when public/media/viewer/index.html is rebuilt, so browsers load the new 3D viewer. */
-export const VIEWER_VERSION = '2026-10-20-806';
+export const VIEWER_VERSION = '2026-10-20-827';
 
 /**
  * The browser's own private mode, in its own words and with its own shortcut (LIVEFIX L1 2026-11-12): what works at once
@@ -337,6 +337,8 @@ export interface KitViewerProps {
     objectEdit?: boolean;
     /** A word edited on the 3D kit: the design field (logoText, backName, number) and its new value. */
     onMarkText?: (field: 'logoText' | 'backName' | 'number', value: string) => void;
+    /** The viewer turned the kit to a view itself (a double-tap goes back to Front): the page lights that view's button. */
+    onView?: (view: View) => void;
 }
 /** A part chosen by a tap: its key (null on a piece that is not a part: a hood), the garment piece and where it was tapped. */
 export interface PartPick { partKey: PartKey | null; part: 'top' | 'shorts'; side?: 'front' | 'back'; x?: number; y?: number; slot?: ColourPick['slot'] }
@@ -380,7 +382,7 @@ async function downloadLayout(asset: number | string) {
 
 /** Hosts the same bundled Three.js garment renderer used by the mobile app. */
 export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function KitViewer(
-    { design, view = 'front', rotating = false, onReady, className = '', board = false, onLayers, onMarks, onSelection, onModal, onLayoutError, onShown, colourPick = false, onColourPick, partPick = false, onPartPick, onAreas, objectEdit = false, onMarkText }, ref,
+    { design, view = 'front', rotating = false, onReady, className = '', board = false, onLayers, onMarks, onSelection, onModal, onLayoutError, onShown, colourPick = false, onColourPick, partPick = false, onPartPick, onAreas, objectEdit = false, onMarkText, onView }, ref,
 ) {
     const host = `website-kit-${useId().replace(/:/g, '')}`;
     const appBase = document.querySelector('meta[name="app-base"]')?.getAttribute('content')?.replace(/\/$/, '') || '';
@@ -418,6 +420,9 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
     const layerCallback = useRef(onLayers);
     const marksCallback = useRef(onMarks);
     const modalCallback = useRef(onModal);
+    const viewCallback = useRef(onView);
+    // The view the viewer turned to by itself (its 'view' message): the page then chooses that view, which is not sent back.
+    const viewerSaid = useRef<string | null>(null);
     const layoutErrorCallback = useRef(onLayoutError);
     // Print layout files this page already has (the last one checked here), by asset id.
     const layoutSources = useRef(new Map<number | string, string>());
@@ -443,6 +448,7 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
     layerCallback.current = onLayers;
     marksCallback.current = onMarks;
     modalCallback.current = onModal;
+    viewCallback.current = onView;
     layoutErrorCallback.current = onLayoutError;
     selectionCallback.current = onSelection;
     colourPickCallback.current = onColourPick;
@@ -607,6 +613,10 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
             if (message.type === 'layers' && Array.isArray(message.layers)) layerCallback.current?.(message.layers);
             if (message.type === 'marks' && message.marks && typeof message.marks === 'object') marksCallback.current?.(message.marks);
             if (message.type === 'modal') modalCallback.current?.(!!message.open);
+            if (message.type === 'view' && typeof message.view === 'string') {
+                const turned = (Object.keys(views) as View[]).find((key) => views[key] === message.view);
+                if (turned) { viewerSaid.current = message.view; viewCallback.current?.(turned); }
+            }
             // The design's print layout file: the viewer has not read it yet (allow time to download and read it).
             if (message.type === 'layoutWanted' && (typeof message.asset === 'number' || (typeof message.asset === 'string' && PRESET_DRAWING.test(message.asset)))) {
                 const asset = message.asset;
@@ -731,6 +741,9 @@ export const KitViewer = forwardRef<KitViewerHandle, KitViewerProps>(function Ki
     useEffect(() => { partPickMode.current = partPick; if (engineReady.current) send('partPick', partPick); }, [partPick, send]);
     useEffect(() => { objectEditMode.current = objectEdit; if (engineReady.current) send('objectEdit', objectEdit); }, [objectEdit, send]);
     useEffect(() => {
+        const said = viewerSaid.current;
+        viewerSaid.current = null;
+        if (!rotating && said === views[view]) return; // the viewer turned there itself
         if (engineReady.current) send('setView', rotating ? '360°' : views[view]);
     }, [view, rotating, send]);
 
