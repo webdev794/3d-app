@@ -953,7 +953,13 @@ export function tripoShape(name, frame, neck = null, { dropBand = false, flatKey
   // Waterproof Jacket): per triangle whether it is a sleeve's, for piecepaint.js (a front / back colour kept off the sleeves).)
   if (M.data.sleeveCut && M.data.fit?.tri && M.data.fit.islands) {
     const ft = new Uint16Array(bytes(M.data.fit.tri)), T = geometry.index.count / 3, ord = geometry.userData.triOrder;
-    if (ord || T === ft.length) { const s = new Uint8Array(T); for (let k = 0; k < T; k++) { const d = ord ? ord[k] : k; s[k] = d < ft.length && /^sleeve[LR]$/.test(M.data.fit.islands[ft[d]]?.label ?? '') ? 1 : 0; } geometry.userData.fitSleeve = s; }
+    // (FIXER43 30 Dec, m-wpb3, TESTER18 491: by the part each bit of cloth belongs to: 1 a sleeve's (its inner bits under the
+    // arm too: they took the front colour in spikes) or a cuff's (they kept thin slivers of the front colour), 2 the front's or
+    // back's (piecepaint.js fitSleeveBand: the front's edge along the sleeves; v6: 2 the front's, 3 the back's), 0 any other.)
+    // (v10: only the Waterproof Jacket so far; every other fit model keeps its sleeve areas as before (1 its 'sleeveL' / 'sleeveR'
+    // pieces, else 0), so its print is unchanged and fitSleeveBand finds no line there.)
+    const code = M.data.fit.islands.map((I) => (name !== 'waterproof-jacket' ? (/^sleeve[LR]$/.test(I?.label ?? '') ? 1 : 0) : /^cuff[LR]$/.test(I?.label ?? '') || /^(?:left|right)Sleeve$/.test(I?.part ?? '') ? 1 : /^(?:front|back)$/.test(I?.part ?? '') && /^(?:body|inside)$/.test(I?.label ?? '') ? (I.part === 'back' ? 3 : 2) : 0));
+    if (ord || T === ft.length) { const s = new Uint8Array(T); for (let k = 0; k < T; k++) { const d = ord ? ord[k] : k; s[k] = d < ft.length ? code[ft[d]] ?? 0 : 0; } geometry.userData.fitSleeve = s; }
   }
   if (insideGroup) { geometry.addGroup(0, insideGroup[0], 0); geometry.addGroup(insideGroup[0], insideGroup[1], 1); }
   if (partKey) geometry.setAttribute('partKey', new THREE.BufferAttribute(partKey, 1));

@@ -759,6 +759,28 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     return y;
   };
   const neckCache = new Map(), belowNeckOnce = (r) => neckCache.get(r) ?? neckCache.set(r, belowNeck(r)).get(r);
+  // (FIXER41 30 Dec, TESTER17 RESULT 518 (4): bottoms under a top's flat drawing: the drawing's own hem band (its bottom rows in the
+  // hem colour) laid on the legs row by row by each half's own outline came out at different heights on the front and the back (a
+  // step at the side seams), with the side seams' strip in the body colour down through it (a thin blue line). The legs take the
+  // picture only down to the band's top (hemTop: from the piece's bottom up, its rows mostly in the hem colour, 1.5-30 % of the piece
+  // high), and the band is painted round each leg on the model itself, one height above the leg's own hem (triBand, legHem).)
+  const hemCache = new Map();
+  const hemTop = (r) => {
+    if (!legsMode || !fr || !r?.main) return null;   /* (a design picture or a flat layout of a top's pieces (a drawing with its sleeves drawn apart is laid as one)) */
+    if (hemCache.has(r)) return hemCache.get(r);
+    const m = r.main, H0 = m.y1 - m.y0, n = Math.max(20, Math.min(400, Math.round(0.3 * H0))), w2 = 60, c = canvasOf(w2, n), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(r.src ?? image, m.x0 + 0.2 * (m.x1 - m.x0), m.y1 - 0.3 * H0, 0.6 * (m.x1 - m.x0), 0.3 * H0, 0, 0, w2, n);
+    const d = g.getImageData(0, 0, w2, n).data, bh = hexRGB(boxHex(edgeBox(fr)));
+    const isBand = (row) => { let k = 0; for (let x = 0; x < w2; x++) { const i = (row * w2 + x) * 4; if (Math.max(Math.abs(d[i] - bh[0]), Math.abs(d[i + 1] - bh[1]), Math.abs(d[i + 2] - bh[2])) < 48) k++; } return k >= 0.85 * w2; };
+    let row = n - 1, skip = 0;
+    while (row >= 0 && !isBand(row) && skip < Math.max(2, Math.round(0.07 * n))) { row--; skip++; }   // (the outline's own pixels at its very bottom)
+    let top = -1;
+    for (; row >= 0 && isBand(row); row--) top = row;
+    const yb = top >= 0 && row >= 0 ? m.y1 - 0.3 * H0 + (top / n) * 0.3 * H0 : null, hh = yb === null ? 0 : (m.y1 - yb) / H0;
+    const out = yb !== null && hh >= 0.015 && hh <= 0.3 ? yb : null;
+    hemCache.set(r, out);
+    return out;
+  };
   const flatFit = (r, j, part = 0) => {
     const g = G.gOf[j], [pa, pc] = sidesOf(r, part), [ga, gc] = g ? g.sides : [0, 1], m = r.main, y0 = legsMode && (LEG.test(F.islands[j]?.label) || F.islands[j]?.label === 'waist' || /^cuff[LR]$/.test(F.islands[j]?.label ?? '')) ? belowNeckOnce(r) : m.y0;
     // (bottoms under a top's picture: row by row, the legs' own sides at each height on the picture's sides, so their side
@@ -776,7 +798,8 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     // (FIXER28 16 Dec: with the waistband in its band colour (triBand), the legs laid from its lower edge down: the picture's rows
     // from below its neck start at the waistband's seam, so nothing of them is lost or cut under the band (a badge, a wordmark))
     const yt = triBand && LEG.test(F.islands[j]?.label) ? legTop(F.islands[j].half) : 1;
-    if (rowWise) return (u, v, c) => { const [x, y] = G.gxy(j, u, v, c), [lo, hi] = g.row(y); return [pa + ((x - lo) / Math.max(1e-4, hi - lo)) * (pc - pa), y0 + Math.max(0, (yt - y) / yt) * (m.y1 - y0)]; };
+    const yE = rowWise && LEG.test(F.islands[j]?.label ?? '') ? hemTop(r) ?? m.y1 : m.y1;   /* FIXER41 30 Dec (4): a leg down to the drawing's hem band's top */
+    if (rowWise) return (u, v, c) => { const [x, y] = G.gxy(j, u, v, c), [lo, hi] = g.row(y); return [pa + ((x - lo) / Math.max(1e-4, hi - lo)) * (pc - pa), y0 + Math.max(0, (yt - y) / yt) * (yE - y0)]; };
     return (u, v, c) => { const [x, y] = g ? G.gxy(j, u, v, c) : [u, v]; return [pa + ((x - ga) / Math.max(1e-4, gc - ga)) * (pc - pa), y0 + (1 - y) * (m.y1 - y0)]; };
   };
   // (a band: the whole group (a waistband's two halves, a collar's two ends) laid on the band's box)
@@ -832,14 +855,65 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
       const a = Float64Array.from(R.e, (_, b) => { const k = q(Array.from({ length: 13 }, (_, d) => R.e[(b + d - 6 + NA) % NA])); let m = k; for (let d = -3; d <= 3; d++) { const e = R.e[(b + d + NA) % NA]; if (sg * (e - m) < 0 && sg * (k - e) <= 0.01) m = e; } return m; });
       R.L = Float64Array.from(a, (_, b) => { let m = 0; for (let d = -3; d <= 3; d++) m += a[(b + d + NA) % NA]; return m / 7; });
     }
-    const lineAt = (R, i) => { const a = ((Math.atan2(P[i] - R.cx, P[i + 2] - R.cz) / (2 * Math.PI) + 1) % 1) * NA - 0.5, b = Math.floor(a), f = a - b; return R.L[(b + NA) % NA] * (1 - f) + R.L[(b + 1) % NA] * f; };
+    const lineAt = (R, i) => { if (R.at) return R.at(i); const a = ((Math.atan2(P[i] - R.cx, P[i + 2] - R.cz) / (2 * Math.PI) + 1) % 1) * NA - 0.5, b = Math.floor(a), f = a - b; return R.L[(b + NA) % NA] * (1 - f) + R.L[(b + 1) % NA] * f; };
+    // (FIXER41 30 Dec (4): with the drawing's hem band taken off the legs (hemTop), the band round each leg on the model: per direction
+    // round the leg's lower part its hem (its lowest points, evened as the waistband's edge), the band's top one height above it all
+    // round (the hem band's share of the drawing below its neck, of the leg's length below the waistband), front and back alike; with
+    // a cuff of the model's own, the higher of the two)
+    const hemRoles = ['front', 'back'].map((k) => read[k]).filter((r) => r && hemTop(r) !== null);
+    const legHem = W && W.L && hemRoles.length ? (() => {
+      const fs = hemRoles.map((r) => (r.main.y1 - hemTop(r)) / Math.max(1, r.main.y1 - belowNeckOnce(r))), f = fs.reduce((a, b) => a + b, 0) / fs.length;
+      const wMean = W.L.reduce((a, b) => a + b, 0) / NA, out = {};
+      // (per leg: its hem's lowest point per direction round the leg's lower part, along the triangles' edges near it (every 4 mm),
+      // not only at their corners (a hem ring of few corners left most directions with only higher corners in them: the band's top
+      // in peaks); with the inside pieces there nearest that leg (a piece of the hem's inside set into the leg's cloth: the leg's own
+      // hem higher round it))
+      const legs = ['legL', 'legR'].map((lab) => {
+        const cuffLab = lab === 'legL' ? 'cuffL' : 'cuffR', tris = [];
+        for (let t = 0; t < T; t++) { const j = F.tri[t], lj = legIsl(j), L = lj >= 0 ? F.islands[lj]?.label : F.islands[j]?.label; if (L === lab || L === cuffLab) tris.push(t); }
+        if (tris.length < 10) return null;
+        let ymin = Infinity; for (const t of tris) for (let k = 0; k < 3; k++) { const y = P[pt(t * 3 + k) + 1]; if (y < ymin) ymin = y; }
+        const low = tris.filter((t) => [0, 1, 2].some((k) => P[pt(t * 3 + k) + 1] < ymin + 0.12));
+        let cx = 0, cz = 0, n = 0; for (const t of low) for (let k = 0; k < 3; k++) { const i = pt(t * 3 + k); if (P[i + 1] < ymin + 0.12) { cx += P[i]; cz += P[i + 2]; n++; } }
+        return n ? { lab, ymin, low, cx: cx / n, cz: cz / n } : null;
+      });
+      for (let t = 0; t < T; t++) {
+        if (F.islands[F.tri[t]]?.label !== 'inside' || legIsl(F.tri[t]) >= 0) continue;
+        let x = 0, z = 0, y = -Infinity; for (let k = 0; k < 3; k++) { const i = pt(t * 3 + k); x += P[i] / 3; z += P[i + 2] / 3; y = Math.max(y, P[i + 1]); }
+        const near = legs.filter(Boolean).sort((a, b) => Math.hypot(x - a.cx, z - a.cz) - Math.hypot(x - b.cx, z - b.cz))[0];
+        if (near && y < near.ymin + 0.12) near.low.push(t);
+      }
+      for (const lg of legs) {
+        if (!lg) continue;
+        const lab = lg.lab, low = lg.low;
+        const R = { cx: lg.cx, cz: lg.cz, e: new Float64Array(NA).fill(NaN) };
+        const put = (x, y, z) => { const b = Math.min(NA - 1, Math.floor(((Math.atan2(x - R.cx, z - R.cz) / (2 * Math.PI) + 1) % 1) * NA)); if (Number.isNaN(R.e[b]) || y < R.e[b]) R.e[b] = y; };
+        for (const t of low) for (let k = 0; k < 3; k++) {
+          const a = pt(t * 3 + k), b = pt(t * 3 + ((k + 1) % 3)), m = Math.max(1, Math.ceil(Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]) / 0.004));
+          for (let s = 0; s <= m; s++) { const u = s / m; put(P[a] + (P[b] - P[a]) * u, P[a + 1] + (P[b + 1] - P[a + 1]) * u, P[a + 2] + (P[b + 2] - P[a + 2]) * u); }
+        }
+        for (let b = 0; b < NA; b++) {
+          if (!Number.isNaN(R.e[b])) continue;
+          for (let d = 1; d < NA / 2; d++) { const a = R.e[(b - d + NA) % NA], c = R.e[(b + d) % NA]; if (!Number.isNaN(a) || !Number.isNaN(c)) { R.e[b] = Number.isNaN(a) ? c : Number.isNaN(c) ? a : (a + c) / 2; break; } }
+        }
+        if (R.e.some((v) => Number.isNaN(v))) continue;
+        const q = (l) => { l.sort((a, b) => a - b); return l[Math.floor(0.25 * (l.length - 1))]; };
+        const a = Float64Array.from(R.e, (_, b) => { const k = q(Array.from({ length: 21 }, (_, d) => R.e[(b + d - 10 + NA) % NA])); let m = k; for (let d = -3; d <= 3; d++) { const e = R.e[(b + d + NA) % NA]; if (e - m < 0 && k - e <= 0.01) m = e; } return m; });
+        const hem = Float64Array.from(a, (_, b) => { let m = 0; for (let d = -3; d <= 3; d++) m += a[(b + d + NA) % NA]; return m / 7; });
+        const H = Math.min(0.25, Math.max(0.01, f * (wMean - hem.reduce((x, y) => x + y, 0) / NA)));
+        R.L = Float64Array.from(hem, (v) => v + H);
+        out[lab] = R;
+      }
+      return out;
+    })() : null;
     // (a leg triangle wholly above the waistband's edge there, or wholly below its own leg's cuff edge there, in the band colour;
     // one the edge runs through kept with how far above (below at a cuff) the edge each corner is, for its own small copy below)
     const edge = [];
     for (let t = 0; t < T; t++) {
       const lj = legIsl(F.tri[t]), I = lj < 0 ? null : F.islands[lj];
       if (!I) continue;
-      const Cf = C[I.label === 'legL' ? 'cuffL' : 'cuffR'];
+      const Cf0 = C[I.label === 'legL' ? 'cuffL' : 'cuffR'], Lh = legHem?.[I.label];
+      const Cf = Lh ? { cx: Lh.cx, cz: Lh.cz, at: (i) => Math.max(lineAt(Lh, i), Cf0 ? lineAt(Cf0, i) : -Infinity) } : Cf0;   /* FIXER41 30 Dec (4) */
       for (const [R, sg, ro] of [[W, 1, 0], [Cf, -1, I.label === 'legL' ? 1 : 2]]) {
         if (!R) continue;
         const d = [0, 1, 2].map((k) => { const i = pt(t * 3 + k); return sg * (P[i + 1] - lineAt(R, i)); }), n = d.filter((x) => x > 0).length;
@@ -887,7 +961,14 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     // (FIXER28 16 Dec: straight, where the legs' sides are laid (the piece's sides, flatFit), never along the picture's own outline
     // (its sleeves, its waist): there the strip missed the seam in places and the side seams showed broken stripes and dashes)
     const cw = cv.width, [sa, sc] = sidesOf(r, 0), xa = pc0.at(sa, m.y0)[0] * cw, xc = pc0.at(sc, m.y0)[0] * cw, inX = (F.P && F.VK ? 0.006 : 0.025) * (xc - xa);   /* FIXER28 17 Dec: the seam line (below) instead; only past the picture's own edge pixels */
-    g.fillStyle = plain; g.fillRect(0, 0, Math.max(0, xa + inX), ch); g.fillRect(xc - inX, 0, cw - (xc - inX), ch);
+    // (FIXER41 31 Dec, TESTER17 RESULT 518: in the body plain the strips showed down the side seams as a dark hairline through every
+    // light stripe (the American Football pants); now the colours just inside them carried out to the edge, row by row, so each
+    // side's stripes run up to the seam line)
+    const xl = Math.max(0, Math.min(cw - 1, Math.round(xa + inX))), xr = Math.max(0, Math.min(cw - 1, Math.round(xc - inX) - 1));
+    g.imageSmoothingEnabled = false;
+    if (xl > 0) g.drawImage(pc0.canvas, xl, 0, 1, ch, 0, 0, xl, ch);
+    if (xr < cw - 1) g.drawImage(pc0.canvas, xr, 0, 1, ch, xr + 1, 0, cw - xr - 1, ch);
+    g.imageSmoothingEnabled = true;
     if (bandHex && !triBand) {
       g.fillStyle = bandHex;
       if (gys.waist.length > 20) g.fillRect(0, 0, cv.width, Math.max(0, cy(pct(gys.waist, 0.05))));
@@ -1694,7 +1775,7 @@ export function fitLayout(image, panels, painter, tripo, plain = '#000000', opts
     let pi = 0;
     for (const q of pairs.values()) {
       if (q.pts.length < 6) continue;
-      const chain = legsMode ? chainOf(q) : null;
+      const chain = legsMode || topSeams ? chainOf(q) : null;   /* FIXER41 31 Dec: a top's seams too (Netball dress, Football jersey sides) */
       const qg = new Map();
       for (const r of q.pts) { const g = cell(...r.p); let l = qg.get(g); if (!l) qg.set(g, (l = [])); l.push(r); }
       for (const o of q.pts) {

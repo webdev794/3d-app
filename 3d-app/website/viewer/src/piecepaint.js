@@ -261,7 +261,10 @@ export function pieceFootprints(painter) {
   return out;
 }
 
-/** (FIXER43 30 Dec, m-wpb2) The print places of a model's sleeve triangles on one side (geometry userData.fitSleeve), or none. */
+/**
+ * (FIXER43 30 Dec, m-wpb2) The print places of a model's sleeve triangles on one side (geometry userData.fitSleeve), or none.
+ * (m-wpb3, TESTER18 491: and its cuffs': they kept thin slivers of the front colour.)
+ */
 function fitSleevePaths(painter, side) {
   const geo = painter.pieceGeometry, fs = geo?.userData.fitSleeve, uv = geo?.getAttribute('uv'), index = geo?.index;
   if (!fs || !uv || !index || fs.length * 3 !== index.count) return [];
@@ -269,7 +272,7 @@ function fitSleevePaths(painter, side) {
   if (geo.userData.fitSleevePaths?.key !== key || geo.userData.fitSleevePaths.uv !== uv) {
     const paths = [new Path2D(), new Path2D()], any = [false, false];
     for (let k = 0; k < fs.length; k++) {
-      if (!fs[k]) continue;
+      if (fs[k] !== 1) continue;
       const p = [0, 1, 2].map((j) => { const v = index.getX(k * 3 + j); return [uv.getX(v) * W, (1 - uv.getY(v)) * H]; });
       const sd = (p[0][0] + p[1][0] + p[2][0]) / 3 >= H ? 1 : 0;
       let a = 0; for (let i = 0, j = 2; i < 3; j = i++) a += (p[j][0] - p[i][0]) * (p[j][1] + p[i][1]);
@@ -280,6 +283,193 @@ function fitSleevePaths(painter, side) {
   }
   const p = geo.userData.fitSleevePaths.paths[side];
   return p ? [p] : [];
+}
+
+/**
+ * (FIXER43 30 Dec, m-wpb3, TESTER18 491: the front colour's edge against the sleeves was jagged at both arm holes and on the
+ * right shoulder: the fit's sleeve and body triangles meet there in a row of small steps.) On a fit model (fitSleeve), per
+ * print side, the places that take the body's look again after its sleeves are put back (paintPieceParts): the body's
+ * triangles along its border with the sleeves, and the sleeves' bits on the body's side of a smooth line along that border
+ * (the steps' middle line on the cloth, moved out just past the body's furthest steps), each on its own print side. The colour's edge runs on that line;
+ * nothing of the body is given to the sleeves. Null when there is none.
+ */
+function fitSleeveBand(painter, side) {
+  const geo = painter.pieceGeometry, fs = geo?.userData.fitSleeve, uv = geo?.getAttribute('uv'), pos = geo?.getAttribute('position'), index = geo?.index;
+  if (!fs || !uv || !pos || !index || fs.length * 3 !== index.count) return null;
+  const W = painter.canvas.width, H = painter.canvas.height, key = W + '|' + H;
+  if (geo.userData.fitSleeveBand?.key !== key || geo.userData.fitSleeveBand.uv !== uv) geo.userData.fitSleeveBand = { key, uv, paths: sleeveBand(fs, pos, uv, index, W, H, geo.getAttribute('normal')) };
+  return geo.userData.fitSleeveBand.paths[side];
+}
+/** (v9) fitSleeveBand's cloth kept as it was before the band on that print side (after fitSleeveBand), or null. */
+function fitSleeveBandProt(painter, side) {
+  return painter.pieceGeometry?.userData.fitSleeveBand?.paths?.prot?.[side] ?? null;
+}
+/** fitSleeveBand's two paths [front, back] (canvas pixels) for fit codes `fs` (1 a sleeve's or cuff's triangle, 2 the front's, 3 the back's). */
+function sleeveBand(fs, pos, uv, index, W, H, nor = null) {
+  const T = fs.length, n = T * 3, unit = (p) => { const l = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
+  // (corners welded by their place on the model: the print splits them)
+  const ids = new Map(), X = [], vid = new Int32Array(n);
+  for (let c = 0; c < n; c++) {
+    const v = index.getX(c), x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), q = `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
+    let id = ids.get(q);
+    if (id === undefined) { id = X.length / 3; ids.set(q, id); X.push(x, y, z); }
+    vid[c] = id;
+  }
+  const V = X.length / 3, E = new Map(), P = (v) => [X[v * 3], X[v * 3 + 1], X[v * 3 + 2]];
+  for (let k = 0; k < T; k++) if (fs[k] >= 1 && fs[k] <= 3) for (let j = 0; j < 3; j++) E.set(vid[k * 3 + j] * V + vid[k * 3 + ((j + 1) % 3)], k);
+  const sideOf = (k) => ((uv.getX(index.getX(k * 3)) + uv.getX(index.getX(k * 3 + 1)) + uv.getX(index.getX(k * 3 + 2))) / 3) * W >= H ? 1 : 0;
+  // (the border: a sleeve triangle's edge a -> b with a body triangle across; c the sleeve's third corner, f the body's part)
+  const next = new Map(), inc = new Map();
+  for (let k = 0; k < T; k++) {
+    if (fs[k] !== 1) continue;
+    for (let j = 0; j < 3; j++) {
+      const a = vid[k * 3 + j], b = vid[k * 3 + ((j + 1) % 3)], o = E.get(b * V + a);
+      if (o === undefined || (fs[o] !== 2 && fs[o] !== 3)) continue;
+      let l = next.get(a);
+      if (!l) next.set(a, (l = []));
+      l.push({ a, b, c: vid[k * 3 + ((j + 2) % 3)], f: fs[o] });
+      inc.set(b, (inc.get(b) ?? 0) + 1);
+    }
+  }
+  if (!next.size) return [null, null];
+  const take = (e0) => { const ch = [e0]; let e = e0; while (e.b !== e0.a) { const l = next.get(e.b); if (!l?.length) break; e = l.pop(); ch.push(e); } return ch; };
+  const chains = [];
+  for (const [a, l] of next) if (!inc.get(a)) while (l.length) chains.push(take(l.pop()));
+  for (const l of next.values()) while (l.length) chains.push(take(l.pop()));
+  const lines = [];
+  let len = 0, cnt = 0;
+  for (const ch of chains) {
+    const closed = ch[ch.length - 1].b === ch[0].a, ix = ch.map((e) => e.a), pt = ch.map((e) => e.f);
+    if (!closed) { ix.push(ch[ch.length - 1].b); pt.push(pt[pt.length - 1]); }
+    const m = ix.length;
+    if (m < 4) continue;
+    // (each border edge's way into its sleeve triangle, along the cloth)
+    const into = ch.map((e) => {
+      const A = P(e.a), B = P(e.b), C = P(e.c), ab = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], ac = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      const l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2] || 1, t = (ac[0] * ab[0] + ac[1] * ab[1] + ac[2] * ab[2]) / l2;
+      len += Math.sqrt(l2); cnt++;
+      return unit([ac[0] - t * ab[0], ac[1] - t * ab[1], ac[2] - t * ab[2]]);
+    });
+    let S = ix.map((v) => P(v));
+    let D = ix.map((_, i) => { const e1 = into[Math.min(i, ch.length - 1)], e0 = into[closed ? (i + ch.length - 1) % ch.length : Math.max(i - 1, 0)]; return unit([e0[0] + e1[0], e0[1] + e1[1], e0[2] + e1[2]]); });
+    // (rounds of each point half way to its neighbours' middle: the steps go, the line's course stays; an open line's ends stay)
+    for (let r = 0; r < 16; r++) {
+      const S2 = S.map((p) => p.slice()), D2 = D.map((p) => p.slice());
+      for (let i = 0; i < m; i++) {
+        if (!closed && (i === 0 || i === m - 1)) continue;
+        const u = (i + m - 1) % m, w = (i + 1) % m;
+        for (let a = 0; a < 3; a++) { S2[i][a] = 0.5 * S[i][a] + 0.25 * (S[u][a] + S[w][a]); D2[i][a] = 0.5 * D[i][a] + 0.25 * (D[u][a] + D[w][a]); }
+      }
+      S = S2; D = D2.map(unit);
+    }
+    // (how far the body's steps reach past the smooth line, the most near each point, softened: the line goes out that far)
+    const past = ix.map((v, i) => { const p = P(v); return Math.max(0, (p[0] - S[i][0]) * D[i][0] + (p[1] - S[i][1]) * D[i][1] + (p[2] - S[i][2]) * D[i][2]); });
+    let off = past.map((_, i) => { let b = 0; for (let k = -3; k <= 3; k++) { const j = closed ? (i + k + m) % m : i + k; if (j >= 0 && j < m) b = Math.max(b, past[j]); } return b; });
+    for (let r = 0; r < 4; r++) off = off.map((o, i) => Math.max(o, 0.5 * o + 0.25 * (off[closed ? (i + m - 1) % m : Math.max(i - 1, 0)] + off[closed ? (i + 1) % m : Math.min(i + 1, m - 1)])));
+    lines.push({ S, D, off, closed, pt });
+  }
+  if (!lines.length) return [null, null];
+  // (a corner's place against the nearest line within a few border edges: on the sleeve's side (> 0) or the body's)
+  const band = (4 * len) / cnt;
+  for (const L of lines) {
+    L.lo = [Infinity, Infinity, Infinity]; L.hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of L.S) for (let a = 0; a < 3; a++) { L.lo[a] = Math.min(L.lo[a], p[a] - band); L.hi[a] = Math.max(L.hi[a], p[a] + band); }
+  }
+  const done = new Uint8Array(V), dv = new Float64Array(V), pv = new Uint8Array(V);
+  const at = (v) => {
+    if (done[v]) return;
+    done[v] = 1; dv[v] = Infinity;
+    const x = X[v * 3], y = X[v * 3 + 1], z = X[v * 3 + 2];
+    let best = band;
+    for (const L of lines) {
+      if (x < L.lo[0] || y < L.lo[1] || z < L.lo[2] || x > L.hi[0] || y > L.hi[1] || z > L.hi[2]) continue;
+      const { S, D, off, closed, pt } = L, m = S.length;
+      for (let i = 0; i < (closed ? m : m - 1); i++) {
+        const j = (i + 1) % m, A = S[i], B = S[j], bx = B[0] - A[0], by = B[1] - A[1], bz = B[2] - A[2];
+        let t = ((x - A[0]) * bx + (y - A[1]) * by + (z - A[2]) * bz) / (bx * bx + by * by + bz * bz || 1);
+        // (past an open line's ends is not the border's business)
+        if (!closed && ((i === 0 && t < 0) || (j === m - 1 && t > 1))) continue;
+        t = Math.max(0, Math.min(1, t));
+        const cx = A[0] + t * bx, cy = A[1] + t * by, cz = A[2] + t * bz, dist = Math.hypot(x - cx, y - cy, z - cz);
+        if (dist >= best) continue;
+        best = dist;
+        const nx = D[i][0] + t * (D[j][0] - D[i][0]), ny = D[i][1] + t * (D[j][1] - D[i][1]), nz = D[i][2] + t * (D[j][2] - D[i][2]), nl = Math.hypot(nx, ny, nz) || 1;
+        dv[v] = ((x - cx) * nx + (y - cy) * ny + (z - cz) * nz) / nl - (off[i] + t * (off[j] - off[i]));
+        pv[v] = pt[t < 0.5 ? i : j];
+      }
+    }
+  };
+  // (a triangle the print squeezes (its print place far smaller for its size on the cloth than most) is not cut: a line
+  // through it came out in spikes)
+  const ratio = (k) => {
+    const v = [0, 1, 2].map((j) => index.getX(k * 3 + j)), u = v.map((q) => [uv.getX(q) * W, uv.getY(q) * H]);
+    const a2 = Math.abs((u[1][0] - u[0][0]) * (u[2][1] - u[0][1]) - (u[2][0] - u[0][0]) * (u[1][1] - u[0][1]));
+    const A = P(vid[k * 3]), B = P(vid[k * 3 + 1]), C = P(vid[k * 3 + 2]), ab = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], ac = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const c3 = Math.hypot(ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]);
+    return c3 > 0 ? a2 / c3 : 0;
+  };
+  const rs = [];
+  for (let k = 0; k < T; k++) if (fs[k] === 1 && rs.length < 4000 && k % 7 === 0) rs.push(ratio(k));
+  rs.sort((x, y) => x - y);
+  const squeezed = rs.length ? 0.25 * rs[rs.length >> 1] : 0;
+  const paths = [new Path2D(), new Path2D()], any = [false, false], prot = [new Path2D(), new Path2D()], anyP = [false, false];
+  const GW = 256, GH = 128, grid = [new Uint8Array(GW * GH), new Uint8Array(GW * GH)], cell = (x, y) => [Math.max(0, Math.min(GW - 1, Math.floor((x / W) * GW))), Math.max(0, Math.min(GH - 1, Math.floor((y / H) * GH)))];
+  const mark = (s, poly) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of poly) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } const [a, c] = cell(x0 - 3, y0 - 3), [e, f] = cell(x1 + 3, y1 + 3); for (let j = c; j <= f; j++) for (let i = a; i <= e; i++) grid[s][j * GW + i] = 1; };
+  const hits = (s, poly) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of poly) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } const [a, c] = cell(x0, y0), [e, f] = cell(x1, y1); for (let j = c; j <= f; j++) for (let i = a; i <= e; i++) if (grid[s][j * GW + i]) return true; return false; };
+  // (v11: every shape wound the same way: a path's triangles that share print places and were wound opposite ways cancelled
+  // out under the canvas's nonzero rule, so the cloth kept as it was before the band (`.prot`) kept the band's colour there)
+  const wind = (poly) => { let a = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += (poly[j][0] - poly[i][0]) * (poly[j][1] + poly[i][1]); return a < 0 ? poly.slice().reverse() : poly; };
+  const add = (s, poly0) => { const poly = wind(poly0); paths[s].moveTo(poly[0][0], poly[0][1]); for (let i = 1; i < poly.length; i++) paths[s].lineTo(poly[i][0], poly[i][1]); paths[s].closePath(); any[s] = true; mark(s, poly); };
+  // (only cloth facing its print side's way (the front's half of the print: cloth facing the front, the back's: the back): a
+  // triangle under the arm facing the back but printed from the front's half took the front's colour, a green fleck on the back;
+  // v7: not even edge-on, green slivers on the back by both arm holes)
+  // (v8: by the model's own point normals where it has them: a triangle's corners' order is not always the cloth's outside)
+  const facing = (k) => { let nz = 0, nl = 0; if (nor) { let x = 0, y = 0, z = 0; for (let j = 0; j < 3; j++) { const v = index.getX(k * 3 + j); x += nor.getX(v); y += nor.getY(v); z += nor.getZ(v); } nz = z; nl = Math.hypot(x, y, z); } else { const A = P(vid[k * 3]), B = P(vid[k * 3 + 1]), C = P(vid[k * 3 + 2]), ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz; nz = ux * vy - uy * vx; nl = Math.hypot(nx, ny, nz); } return (sideOf(k) ? -nz : nz) / (nl || 1) > 0; };
+  for (let k = 0; k < T; k++) {
+    if (fs[k] < 1 || fs[k] > 3) continue;
+    const fc = facing(k);
+    const vs = [0, 1, 2].map((j) => vid[k * 3 + j]);
+    vs.forEach(at);
+    const near = vs.find((v) => dv[v] !== Infinity);
+    if (near === undefined) continue;
+    if (!fc) continue;
+    const p = [0, 1, 2].map((j) => { const v = index.getX(k * 3 + j); return [uv.getX(v) * W, (1 - uv.getY(v)) * H]; });
+    let a = 0; for (let i = 0, j = 2; i < 3; j = i++) a += (p[j][0] - p[i][0]) * (p[j][1] + p[i][1]);
+    const o = a < 0 ? [2, 1, 0] : [0, 1, 2], q = o.map((j) => p[j]);
+    // (a body triangle by the border: all of it, on its own print side; v6: only the front's on the front's half of the print
+    // and the back's on the back's: a bit of the back printed from the front's half took the front's colour, green slivers on
+    // the back by both arm holes)
+    if (fs[k] >= 2) { if (fs[k] - 2 === sideOf(k)) add(sideOf(k), q); continue; }
+    // (a sleeve's triangle: its bit on the body's side of the line; a corner away from the line is the sleeve's)
+    const d = o.map((j) => (dv[vs[j]] === Infinity ? 1 : dv[vs[j]]));
+    if (d.every((x) => x >= 0) || ratio(k) < squeezed) continue;
+    // (v6: and only where the body across the line is its print side's part: the front's on the front's half, the back's on the back's)
+    const pn = o.map((j) => vs[j]).filter((v) => dv[v] !== Infinity).sort((u, w) => Math.abs(dv[u]) - Math.abs(dv[w])).map((v) => pv[v])[0];
+    if (pn && pn - 2 !== sideOf(k)) continue;
+    const poly = [];
+    for (let i = 0; i < 3; i++) {
+      const j = (i + 1) % 3;
+      if (d[i] < 0) poly.push(q[i]);
+      if (d[i] < 0 !== d[j] < 0) { const t = d[i] / (d[i] - d[j]); poly.push([q[i][0] + t * (q[j][0] - q[i][0]), q[i][1] + t * (q[j][1] - q[i][1])]); }
+    }
+    // (on its own print side, with that side's look: given the body's side across the line, a sleeve bit on the back's half
+    // of the print took the front's colour, a green fleck on the back by the arm hole)
+    if (poly.length >= 3) add(sideOf(k), poly);
+  }
+  // (v9/v10: cloth that does not face its print side's way, with its print place where the band paints, is kept as it was
+  // before the band (`.prot`): the print shares places there with cloth the band takes, and it showed the front's colour from
+  // behind, green slivers on the back by both arm holes)
+  for (let k = 0; k < T; k++) {
+    if (fs[k] < 1 || fs[k] > 3 || facing(k)) continue;
+    const s = sideOf(k);
+    if (!any[s]) continue;
+    const p = wind([0, 1, 2].map((j) => { const v = index.getX(k * 3 + j); return [uv.getX(v) * W, (1 - uv.getY(v)) * H]; }));
+    if (!hits(s, p)) continue;
+    prot[s].moveTo(p[0][0], p[0][1]); prot[s].lineTo(p[1][0], p[1][1]); prot[s].lineTo(p[2][0], p[2][1]); prot[s].closePath(); anyP[s] = true;
+  }
+  const res = paths.map((p, i) => (any[i] ? p : null));
+  res.prot = prot.map((p, i) => (anyP[i] ? p : null));
+  return res;
 }
 
 /** A box in canvas pixels as the part's box in garment metres (its fade's extent). */
@@ -407,6 +597,14 @@ export function paintPieceParts(painter, design, back) {
       g.restore();
     }
     for (const p of snap ? slv : []) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clip(p); g.drawImage(snap, 0, 0); g.restore(); }
+    // (m-wpb3: on a fit model the look again on the body along the sleeves, up to the smooth line there: fitSleeveBand.)
+    const band = snap && !sleevePieces(painter) ? fitSleeveBand(painter, side) : null;
+    // (v9: and the cloth by that line not facing its print side's way kept as it was before the band: fitSleeveBandProt.)
+    const prot = band ? fitSleeveBandProt(painter, side) : null;
+    let pre = null;
+    if (prot) { pre = document.createElement('canvas'); pre.width = g.canvas.width; pre.height = g.canvas.height; pre.getContext('2d').drawImage(g.canvas, 0, 0); }
+    if (band) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clip(band); painter.side(back); painter.paintPartLook(design, style, boxOf(painter, box), painter.baseFill(design)); g.restore(); }
+    if (pre) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clip(prot); g.drawImage(pre, 0, 0); g.restore(); }
   }
   for (const [part, name] of zones) {
     for (const clip of partClips(painter, fp, fp.parts.get(part), side)) {
